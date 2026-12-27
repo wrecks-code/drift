@@ -159,6 +159,11 @@ if has_qmlformat():
     CASES.append(("QML syntax error", lambda r, h: edit(W(r, "date"), "DatePill {", "DatePill {{"), 1, "QML doesn't parse"))
 
 
+def clean(out):
+    """doctor has nothing to say. On a machine without qsb (GitHub's runner) it says so, and only that."""
+    return not [x for x in out.splitlines() if ("FAIL" in x or "WARN" in x) and "shaders: qsb is not installed" not in x]
+
+
 def run_case(case):
     name, breakit, want_code, want_text = case
     root, repo, home = sandbox()
@@ -169,7 +174,7 @@ def run_case(case):
         shutil.rmtree(root, ignore_errors=True)
     ok = code == want_code and (want_text is None or want_text in out)
     if want_text is None:
-        ok = ok and "FAIL" not in out and "WARN" not in out
+        ok = ok and clean(out)
     return None if ok else f"FAIL {name}: exit {code}, expected {want_code} + {want_text!r}\n{out}"
 
 
@@ -220,7 +225,7 @@ def scaffold():
         (repo / "systemd/drift-probex.service").write_text(unit)
         expect("surface installed", all((home / x).is_symlink() for x in (".config/quickshell/probex", ".config/systemd/user/drift-probex.service")), out)
         code, out = cli(repo, home, "doctor", syntax=True)
-        expect("doctor fully healthy with both new parts", code == 0 and "FAIL" not in out and "WARN" not in out, out)
+        expect("doctor fully healthy with both new parts", code == 0 and clean(out), out)
         doc = (repo / "docs/PARTS.md").read_text()
         expect("docs table lists both", "| Probe | Shows a probe |" in doc and "| Probex | A probe surface |" in doc, doc[-1500:])
         code, out = cli(repo, home, "new", "widget", "Probe", "again")
@@ -759,7 +764,7 @@ def update_back():
 
 # In a terminal too: a question of `drift setup` or sudo would wait for an answer nobody gives.
 os.dup2(os.open(os.devnull, os.O_RDONLY), 0)
-with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 2)) as pool:
+with ThreadPoolExecutor(max_workers=max(min(8, os.cpu_count() or 2), min(16, (os.cpu_count() or 2) // 2))) as pool:
     extra = [pool.submit(f) for f in (scaffold, onoff, uninstall, migration, wallpaper, hypr_module, idle_and_lid, deps, update_back, setup, doctor_fix, dry_runs)]
     case_results = list(pool.map(run_case, CASES))
     extra = [f.result() for f in extra]
