@@ -1,0 +1,50 @@
+{
+    "kind": "surface",
+    "name": "Clipboard",
+    "pageOn": "driftScreenshots",
+    "what": "Clipboard history on Super+V: text, images and copied files with previews; Enter pastes",
+    "icon": "content_paste",
+    "store": "driftClipboard",
+    "qs": "clipboard",
+    "service": "drift-clipboard",
+    "units": ["cliphist", "drift-clip-share"],
+    "files": {
+        "systemd/drift-clip-share.service": ".config/systemd/user/drift-clip-share.service"
+    },
+    "fallbackUnits": ["cliphist"],
+    "helpers": ["drift-clip-store", "drift-clip-share"],
+    "machineKeys": ["sharing"],
+    "rowKeywords": {"Share with another machine": ["sync", "laptop", "pair"]},
+    "shortcuts": [
+        "driftclipboard:click-",
+        "driftclipboard:toggle-"
+    ],
+    "optional": true,
+    "offNote": "Super+V does nothing, and nothing you copy is recorded.",
+    "migrations": [
+        {
+            "from": "width",
+            "to": "size",
+            "values": {
+                "820": "small",
+                "1000": "normal",
+                "1240": "large"
+            }
+        },
+        {
+            "from": "dim",
+            "removed": true
+        }
+    ],
+    "needs": ["cliphist", "wl-clipboard", "wtype", "ffmpegthumbnailer"],
+    "keys": [
+        {"key": "SUPER + V", "description": "clipboard history"}
+    ],
+    "settings": {
+        "enterPastes": {"label": "Enter pastes"},
+        "keyHints": {"label": "Show key hints"},
+        "leaveOutPasswords": {"label": "Leave out passwords"},
+        "sharing": {"label": "Share with another machine"},
+        "maxItems": {"label": "Keep at most", "options": [{"value": 100, "label": "100"}, {"value": 250, "label": "250"}, {"value": 750, "label": "750"}, {"value": 2000, "label": "2000"}]}
+    }
+}

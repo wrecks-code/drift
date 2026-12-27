@@ -1,0 +1,23 @@
+{
+    "kind": "tool",
+    "name": "Game Streaming",
+    "pageOn": "driftGames",
+    "what": "Play on another device: Sunshine streams this computer, Moonlight shows it there",
+    "doc": "Sunshine as a part, off until switched on: a Quick Settings tile starts and stops it and shows when a client is connected; while one is, a display profile of your choice and a dark laptop screen, both undone when the client leaves, times out or Sunshine stops",
+    "icon": "cast",
+    "store": "driftStreaming",
+    "machineKeys": ["*"],
+    "service": "drift-streaming",
+    "helpers": ["drift-streaming"],
+    "needs": [
+        "sunshine"
+    ],
+    "needsWhen": {
+        "enabled": true
+    },
+    "settings": {
+        "enabled": {"label": "Game streaming"},
+        "profile": {"label": "Display profile"},
+        "darkScreen": {"label": "Laptop screen dark"}
+    }
+}

@@ -1,0 +1,61 @@
+{
+    "kind": "surface",
+    "name": "Dock",
+    "what": "A dock of pinned and running apps on each monitor",
+    "doc": "Per-monitor dock without a pane",
+    "icon": "dock_to_bottom",
+    "store": "driftDock",
+    "machineKeys": ["monitors"],
+    "uses": ["landing"],
+    "group": "Desktop",
+    "pageAfter": "driftBar",
+    "qs": "dock",
+    "service": "drift-dock",
+    "shortcuts": [
+        "driftdock:launcher-open-",
+        "driftdock:launcher-closing",
+        "driftdock:launcher-release",
+        "driftdock:launcher-click",
+        "driftdock:report"
+    ],
+    "optional": true,
+    "offNote": "No dock on any monitor.",
+    "migrations": [
+        {
+            "from": "itemSpacing",
+            "removed": true
+        },
+        {
+            "from": "bottomGap",
+            "removed": true
+        },
+        {
+            "from": "triggerWidth",
+            "removed": true
+        },
+        {
+            "from": "triggerHeight",
+            "removed": true
+        },
+        {
+            "from": "hideDelay",
+            "removed": true
+        }
+    ],
+    "needs": ["quickshell", "gtk-launch"],
+    "suites": ["calm", "dockmenu"],
+    "settings": {
+        "hideMode": {"label": "Hide the dock", "options": [{"value": "smart", "label": "Smart"}, {"value": "always", "label": "Always"}, {"value": "never", "label": "Never"}]},
+        "showAfterMs": {"label": "Show after", "options": [{"value": 0, "label": "Instantly"}, {"value": 250, "label": "0.25 s"}, {"value": 500, "label": "0.5 s"}]},
+        "hideAfterMs": {"label": "Hide after", "options": [{"value": 400, "label": "0.4 s"}, {"value": 800, "label": "0.8 s"}, {"value": 1500, "label": "1.5 s"}]},
+        "windowScope": {"label": "Running apps from", "options": [{"value": "monitor", "label": "This monitor"}, {"value": "workspace", "label": "This workspace"}]},
+        "iconSize": {"label": "Size", "min": 48, "max": 160, "step": 4, "unit": "px"},
+        "magnification": {"label": "Magnification on hover", "min": 100, "max": 200, "unit": "%"},
+        "showTooltips": {"label": "App name on hover"},
+        "indicatorStyle": {"label": "Running indicator", "options": [{"value": "outline", "label": "Outline"}, {"value": "dots", "label": "Dots"}, {"value": "line", "label": "Line"}, {"value": "none", "label": "Off"}]},
+        "outlineWidth": {"label": "Outline width", "options": [{"value": "thin", "label": "Thin"}, {"value": "normal", "label": "Normal"}, {"value": "thick", "label": "Thick"}]},
+        "outlineScope": {"label": "Outline on", "options": [{"value": "focused", "label": "Focused app only"}, {"value": "running", "label": "All running apps"}]},
+        "countBadge": {"label": "Window count on the icon"},
+        "attention": {"label": "When an app wants attention", "options": [{"value": "show", "label": "Show the dock"}, {"value": "mark", "label": "Only mark the icon"}]}
+    }
+}

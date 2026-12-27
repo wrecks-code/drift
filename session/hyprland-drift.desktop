@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Hyprland (Drift)
+Comment=Hyprland with Drift
+Exec=start-hyprland-drift
+TryExec=start-hyprland-drift
+Type=Application
+DesktopNames=Hyprland
+Keywords=tiling;wayland;compositor;

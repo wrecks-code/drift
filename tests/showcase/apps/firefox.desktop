@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Firefox
+GenericName=Web Browser
+Comment=Browse the web
+Icon=firefox
+Exec=firefox
+Categories=Network;WebBrowser;

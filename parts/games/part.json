@@ -1,0 +1,38 @@
+{
+    "kind": "tool",
+    "name": "Games",
+    "what": "Game handling for every game (Steam, Proton, Lutris, Wine), off until you switch it on",
+    "doc": "Game handling in Hyprland for every game (Steam, Proton, Lutris, Wine), off until switched on on its page; drift apply writes ~/.config/drift/games-settings.lua, which hypr/drift/games.lua loads",
+    "icon": "sports_esports",
+    "store": "driftGames",
+    "machineKeys": ["monitor"],
+    "pageAfter": "driftPower",
+    "group": "Tools & Games",
+    "helpers": ["drift-wine-tray", "drift-game-share"],
+    "files": {
+        "systemd/drift-xembedsniproxy.service": ".config/systemd/user/drift-xembedsniproxy.service"
+    },
+    "units": ["drift-xembedsniproxy"],
+    "migrations": [
+        {"from": "driftAchievements.enabled", "removed": true, "step": 15},
+        {"from": "driftAchievements.sound", "removed": true, "step": 16},
+        {"from": "driftAchievements.volume", "removed": true, "step": 17},
+        {"from": "driftAchievements.rareBelow", "removed": true, "step": 18},
+        {"from": "driftAchievements.size", "removed": true, "step": 19},
+        {"from": "driftAchievements.monitors", "removed": true, "step": 20},
+        {"from": "driftAchievements.monitor", "removed": true, "step": 21}
+    ],
+    "needs": ["xembedsniproxy", "dbus"],
+    "needsWhen": {
+        "enabled": true,
+        "wineTray": true
+    },
+    "settings": {
+        "enabled": {"label": "Game handling"},
+        "ownWorkspace": {"label": "Each game on its own workspace"},
+        "steamWorkspace": {"label": "Steam client on its own workspace"},
+        "focusedGameFirst": {"label": "Focused game first"},
+        "wineTray": {"label": "Tray icons of Wine apps"},
+        "monitor": {"label": "Monitor", "words": {"": "Focused monitor", "*": "A monitor you picked"}}
+    }
+}

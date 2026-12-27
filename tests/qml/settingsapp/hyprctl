@@ -1,0 +1,12 @@
+#!/bin/sh
+# Stand-in: two monitors, given out of order.
+case "$*" in
+*clients*) echo '[]' ;;
+*binds*) echo '[{"modmask":64,"key":"V","keycode":0,"description":"clipboard history","submap":""},{"modmask":64,"key":"T","keycode":0,"description":"","submap":""}]' ;;
+*getoption*) echo '{"int": 0}' ;;
+*devices*) echo '{"mice":[{"name":"acme0ab1:00-12ab:34cd-touchpad"}],"keyboards":[]}' ;;
+*) cat <<'JSON' ;;
+[{"name":"DP-9","model":"Panel B","description":"Maker B Panel B 0001 (DP-9)","width":2560,"height":1440,"refreshRate":279.961,"x":2560,"y":0,"scale":1,"vrr":false,"disabled":false,"currentFormat":"XBGR2101010","colorManagementPreset":"edid"},
+ {"name":"DP-8","model":"Panel A","description":"Maker A Panel A 0002 (DP-8)","width":2560,"height":1440,"refreshRate":143.998,"x":0,"y":0,"scale":1,"vrr":false,"disabled":false,"currentFormat":"XRGB8888","colorManagementPreset":"srgb","availableModes":["2560x1440@144.00Hz","2560x1440@59.95Hz","1920x1080@60.00Hz","1024x768@60.00Hz"],"hardwareDetails":{"vrrCapable":true,"hdr":false}}]
+JSON
+esac

@@ -1,0 +1,405 @@
+#!/usr/bin/env bash
+# drift-screenshot: a screenshot copied to the clipboard, saved as a file, or both (grimblast save, then wl-copy).
+# "After a screenshot" (driftScreenshots.afterShot in settings.json): copy (default), save or both.
+#   drift-screenshot area     drag a region or click a window, the screen frozen while selecting
+#   drift-screenshot output   the focused monitor
+#   drift-screenshot active   the focused window
+#   drift-screenshot color    pick a colour on the screen: its hex value goes to the clipboard
+#   drift-screenshot text     drag a region: the text in it (tesseract, optional) goes to the clipboard
+#   drift-screenshot stop     end a running selection, a frozen screen included (Ctrl+Alt+Delete)
+# A file (save, both) goes to <pictures>/Screenshots (XDG pictures folder, created when missing) as
+# Screenshot_YYYY-MM-DD_HH-MM-SS.png. Its notification names it; a click on "Open" opens the picture,
+# "Edit" (only with satty installed) opens it in satty: saving there replaces the file, and with copy
+# too the clipboard gets the edited picture. Copy only keeps no file: the capture is a temporary file
+# in the runtime dir, and its notification has "Save" instead, which moves it to that folder and then
+# says so with "Open" and "Edit". Without that click the file goes an hour later, once the notification is gone.
+# Esc or a right click in the selection cancels: nothing saved, nothing said. A click on no window and
+# a selection under MIN_SIDE pixels (a dot) save nothing, leave the clipboard alone and say so.
+#
+# The frozen screen is hyprpicker's picture over every monitor. This script starts it and ends it by
+# its pid, so the freeze never outlives the selection: Esc, a right click, any screenshot key
+# pressed again, `stop`, or LIMIT seconds without a choice end the selection and the freeze with it.
+# The colour picker is hyprpicker too and ends the same ways.
+# While a surface holds the keyboard for itself (the password dialog), nothing is frozen: the region is
+# taken from the live screen and the notification says so.
+# State: $XDG_RUNTIME_DIR/drift/screenshot/pid (the running selection's pid).
+
+set -u
+
+MIN_SIDE=4
+LIMIT=${DRIFT_SCREENSHOT_LIMIT:-30}
+# How long hyprpicker gets to put the frozen picture up before the selection starts.
+SETTLE=${DRIFT_SCREENSHOT_SETTLE:-0.2}
+# Layers that take the keyboard for themselves while they are mapped: no freeze over them.
+HOLDS_KEYBOARD='^drift-polkit$'
+
+mode="${1:-}"
+case "$mode" in
+-h | --help)
+	echo "usage: drift-screenshot area|output|active|color|text|stop"
+	exit 0
+	;;
+area | output | active | color | text | stop) ;;
+*)
+	echo "usage: drift-screenshot area|output|active|color|text|stop" >&2
+	exit 2
+	;;
+esac
+
+state="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/drift/screenshot"
+pidfile="$state/pid"
+
+running() {
+	local pid
+	pid=$(cat "$pidfile" 2>/dev/null) || return 1
+	[[ $pid =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null && echo "$pid"
+}
+
+# Every process below $1, deepest first.
+descendants() {
+	local child
+	for child in $(pgrep -P "$1" 2>/dev/null); do
+		descendants "$child"
+		echo "$child"
+	done
+}
+
+# True while one of the pids runs (an exited child nobody has reaped yet does not count).
+any_alive() {
+	local pid st
+	for pid; do
+		read -r _ _ st _ <"/proc/$pid/stat" 2>/dev/null && [[ $st != Z ]] && return 0
+	done
+	return 1
+}
+
+# TERM, and KILL for whatever is left a moment later.
+end_pids() {
+	(($#)) || return 0
+	kill "$@" 2>/dev/null
+	local tries=10
+	while ((tries--)); do
+		any_alive "$@" || return 0
+		sleep 0.05
+	done
+	kill -KILL "$@" 2>/dev/null
+}
+
+# $1 and everything below it.
+end_tree() {
+	local below
+	mapfile -t below < <(descendants "$1")
+	end_pids "${below[@]}" "$1"
+}
+
+# A selection that is running: end it (its own trap takes the freeze down), wait for it.
+end_running() {
+	local pid tries=20 below
+	pid=$(running) || return 1
+	kill "$pid" 2>/dev/null
+	while ((tries--)); do
+		any_alive "$pid" || return 0
+		sleep 0.1
+	done
+	end_tree "$pid"
+	return 0
+}
+
+if [[ $mode == stop ]]; then
+	# The rescue key: whatever is selecting or frozen, a recording's selection too, goes.
+	end_running
+	mapfile -t left < <(pgrep -u "$UID" -x slurp; pgrep -u "$UID" -x hyprpicker)
+	end_pids "${left[@]}"
+	rm -f "$pidfile"
+	exit 0
+fi
+
+# Any screenshot key while a selection runs ends it, and that is all it does.
+end_running && exit 0
+
+note() {
+	notify-send -a Drift -i "$icon" "$@" 2>/dev/null
+}
+icon=camera-photo
+
+# The colour picker: hyprpicker freezes the screen and prints the colour clicked (nothing on Esc).
+# Like a selection it has the pid file, so a second press, `stop` or LIMIT seconds end it.
+if [[ $mode == color ]]; then
+	icon="color-select"
+	if ! command -v hyprpicker >/dev/null; then
+		note "Colour picker unavailable" "hyprpicker is not installed (drift deps)."
+		exit 1
+	fi
+	mkdir -p "$state" && echo $$ >"$pidfile"
+	picked="$state/color.$$"
+	timed_out="$state/timed-out.$$"
+	picker=""
+	watch_pid=""
+	# shellcheck disable=SC2329 # the EXIT trap runs it
+	finish() {
+		[[ -n $watch_pid ]] && end_tree "$watch_pid"
+		[[ -n $picker ]] && end_pids "$picker"
+		[[ $(cat "$pidfile" 2>/dev/null) == "$$" ]] && rm -f "$pidfile"
+		rm -f "$picked" "$timed_out"
+	}
+	trap finish EXIT
+	trap 'exit 130' TERM INT HUP
+	hyprpicker -f hex -b -q -r >"$picked" 2>/dev/null &
+	picker=$!
+	(
+		trap - EXIT TERM INT HUP
+		# Ended early (a choice, Esc, a key press): its sleep is killed first, and then this must
+		# not go on to report a time-out that never happened.
+		sleep "$LIMIT" || exit 0
+		touch "$timed_out"
+		kill "$picker" 2>/dev/null
+	) </dev/null >/dev/null 2>&1 &
+	watch_pid=$!
+	wait "$picker"
+	picker=""
+	end_tree "$watch_pid"
+	watch_pid=""
+	color=$(tr -d '[:space:]' <"$picked")
+	if [[ ! $color =~ ^#[0-9A-Fa-f]{6}$ ]]; then
+		[[ -e $timed_out ]] && note "Colour picker cancelled" "Nothing was chosen within ${LIMIT} s, so the frozen screen ended."
+		exit 0
+	fi
+	printf '%s' "$color" | wl-copy 2>/dev/null
+	note "Colour copied" "$color"
+	exit 0
+fi
+
+# Opens the picture in satty; saved there (the file changed), the clipboard gets it again unless
+# the shot is not meant to be copied.
+edit() {
+	local before
+	before=$(cksum <"$1")
+	satty --filename "$1" --output-filename "$1" >/dev/null 2>&1
+	[[ $after != save && -s $1 && $(cksum <"$1") != "$before" ]] && wl-copy --type image/png <"$1" 2>/dev/null
+}
+
+# Text: a region as with `area`, then tesseract reads it; the picture is never kept.
+ocr=""
+if [[ $mode == text ]]; then
+	icon=edit-copy
+	if ! command -v tesseract >/dev/null; then
+		note "Copying text unavailable" "tesseract is not installed (drift deps: tesseract and its language data)."
+		exit 1
+	fi
+	ocr=1
+	mode=area
+fi
+
+# The languages tesseract reads: English, and the language of the dates (Region & Location) when it
+# follows the system's; only those whose data is installed.
+ocr_langs() {
+	local lang code want=eng have out="" l
+	lang=$("$(dirname -- "$(readlink -f -- "$0")")/drift" settings get --file "$settings" driftRegion dateLanguage 2>/dev/null)
+	if [[ $lang != english ]]; then
+		code=${LC_ALL:-${LC_TIME:-${LANG:-}}}
+		code=${code%%[_.@]*}
+		case $code in
+		de) want="deu+eng" ;; fr) want="fra+eng" ;; es) want="spa+eng" ;; it) want="ita+eng" ;;
+		nl) want="nld+eng" ;; pt) want="por+eng" ;; pl) want="pol+eng" ;; sv) want="swe+eng" ;;
+		da) want="dan+eng" ;; fi) want="fin+eng" ;; nb | nn | no) want="nor+eng" ;; cs) want="ces+eng" ;;
+		hu) want="hun+eng" ;; tr) want="tur+eng" ;; ru) want="rus+eng" ;; uk) want="ukr+eng" ;;
+		ja) want="jpn+eng" ;; zh) want="chi_sim+eng" ;; ko) want="kor+eng" ;;
+		esac
+	fi
+	have=$(tesseract --list-langs 2>/dev/null | tail -n +2)
+	for l in ${want//+/ }; do
+		grep -qx "$l" <<<"$have" && out+="${out:++}$l"
+	done
+	echo "${out:-eng}"
+}
+
+if ! command -v grimblast >/dev/null; then
+	note "Screenshots unavailable" "grimblast is not installed (drift deps)."
+	exit 1
+fi
+
+settings=${DRIFT_SCREENSHOT_SETTINGS:-${XDG_CONFIG_HOME:-$HOME/.config}/drift/settings.json}
+# As the settings page reads it, its default from parts/screenshots/defaults.js.
+after=$("$(dirname -- "$(readlink -f -- "$0")")/drift" settings get --file "$settings" driftScreenshots afterShot 2>/dev/null)
+[[ $after == save || $after == both ]] || after=copy
+[[ -n $ocr ]] && after=copy
+
+pictures=$(xdg-user-dir PICTURES 2>/dev/null)
+[[ -n $pictures ]] || pictures="$HOME/Pictures"
+dir="${XDG_SCREENSHOTS_DIR:-$pictures/Screenshots}"
+# Named by when the shot was taken, also when "Save" is clicked later.
+saved="$dir/Screenshot_$(date +%Y-%m-%d_%H-%M-%S).png"
+if [[ $after == copy ]]; then
+	mkdir -p "$state" || exit 1
+	# The notification shows this file as its preview, so it outlives the script; shots older than an
+	# hour go, except one whose script still waits for its "Save".
+	while IFS= read -r old; do
+		pid=${old##*/shot.}
+		grep -qs drift-screenshot "/proc/${pid%.png}/cmdline" || rm -f "$old"
+	done < <(find "$state" -maxdepth 1 -name 'shot.*.png' -mmin +60 2>/dev/null)
+	file="$state/shot.$$.png"
+	keep=""
+	trap '[[ -n $keep ]] || rm -f "$file"' EXIT
+else
+	mkdir -p "$dir" || exit 1
+	file=$saved
+fi
+
+# The boxes slurp offers for a click: every mapped window on a visible workspace of any monitor,
+# floating ones last (slurp takes the last box under the pointer, so the top window wins). A window
+# is captured by its region, not as a toplevel: grimblast does that for a box we hand it in
+# SLURP_RECTS, and a region of the screen is right for every window, a Quickshell one too.
+window_boxes() {
+	local monitors workspaces clients
+	monitors=$(hyprctl monitors -j 2>/dev/null) && workspaces=$(hyprctl workspaces -j 2>/dev/null) &&
+		clients=$(hyprctl clients -j 2>/dev/null) || return 1
+	jq -r --argjson m "$monitors" --argjson w "$workspaces" '
+		[$m[] | .activeWorkspace.id, (select(.specialWorkspace.name != "") | .specialWorkspace.id)] as $visible
+		| [$w[] | select(.hasfullscreen) | .id] as $fullscreen
+		| map(select(
+			.mapped and (.hidden | not) and .size[0] > 0 and .size[1] > 0
+			and (.workspace.id as $id | $visible | index($id) != null)
+			and ((.workspace.id as $id | $fullscreen | index($id) == null) or .fullscreen > 0)))
+		| sort_by([.floating, -.focusHistoryID])
+		| .[] | "\(.at[0]),\(.at[1]) \(.size[0])x\(.size[1])"' <<<"$clients"
+}
+
+# Width and height of a PNG from its header, "WxH".
+png_size() {
+	local w h
+	read -r w h < <(od -An -tu1 -j16 -N8 "$1" | awk '{print $1*16777216+$2*65536+$3*256+$4, $5*16777216+$6*65536+$7*256+$8}')
+	echo "${w:-0}x${h:-0}"
+}
+
+# A mapped layer that holds the keyboard for itself (the password dialog): its name, else nothing.
+keyboard_holder() {
+	hyprctl layers -j 2>/dev/null | jq -r --arg re "$HOLDS_KEYBOARD" \
+		'[.[].levels[][] | .namespace | select(test($re))] | first // empty' 2>/dev/null
+}
+
+# grimblast refuses to start while its lock file exists. One left by a grimblast that was killed
+# would make every screenshot after it do nothing.
+lock="${XDG_RUNTIME_DIR:-${XDG_CACHE_DIR:-$HOME/.cache}}/grimblast.lock"
+[[ -e $lock ]] && ! pgrep -u "$UID" -x grimblast >/dev/null && rm -f "$lock"
+
+# grimblast hands slurp the windows as boxes (-B), white by default: they stay as dark as the rest.
+export SLURP_ARGS='-b 00000066 -B 00000066 -c ffffffe6 -w 2'
+freeze=""
+unfrozen=""
+grim_pid=""
+watch_pid=""
+if [[ $mode == area ]]; then
+	if boxes=$(window_boxes); then
+		export SLURP_RECTS="$boxes"
+	fi
+	mkdir -p "$state" && echo $$ >"$pidfile"
+	timed_out="$state/timed-out.$$"
+	rm -f "$timed_out"
+	# Runs on every way out, a kill by `stop` or a second key press included: the selection and the
+	# frozen screen go with this script, never later.
+	# shellcheck disable=SC2329 # the EXIT trap runs it
+	finish() {
+		[[ -n $watch_pid ]] && end_tree "$watch_pid"
+		[[ -n $grim_pid ]] && end_tree "$grim_pid"
+		[[ -n $freeze ]] && end_pids "$freeze"
+		[[ $(cat "$pidfile" 2>/dev/null) == "$$" ]] && rm -f "$pidfile"
+		rm -f "$timed_out"
+	}
+	trap 'finish; [[ $after == copy && -z $keep ]] && rm -f "$file"' EXIT
+	trap 'exit 130' TERM INT HUP
+	if unfrozen=$(keyboard_holder) && [[ -n $unfrozen ]]; then
+		:
+	elif command -v hyprpicker >/dev/null; then
+		hyprpicker -r -z >/dev/null 2>&1 &
+		freeze=$!
+		sleep "$SETTLE"
+	fi
+fi
+# "save", not "copysave": a dot must not reach the clipboard, so the copy waits for the size check.
+grimblast save "$mode" "$file" >/dev/null 2>&1 &
+grim_pid=$!
+if [[ $mode == area ]]; then
+	# No choice within LIMIT seconds: the selection ends as if Esc was pressed.
+	(
+		trap - EXIT TERM INT HUP
+		# Ended early (a choice, Esc, a key press): its sleep is killed first, and then this must
+		# not go on to report a time-out that never happened.
+		sleep "$LIMIT" || exit 0
+		touch "$timed_out"
+		mapfile -t below < <(descendants "$grim_pid")
+		kill "${below[@]}" 2>/dev/null
+	) </dev/null >/dev/null 2>&1 &
+	watch_pid=$!
+fi
+wait "$grim_pid"
+result=$?
+grim_pid=""
+# The selection is over: the freeze and the time limit go now, and the next key press is a new
+# screenshot, not a stop.
+if [[ $mode == area ]]; then
+	end_tree "$watch_pid"
+	watch_pid=""
+	[[ -n $freeze ]] && end_pids "$freeze"
+	freeze=""
+	[[ $(cat "$pidfile" 2>/dev/null) == "$$" ]] && rm -f "$pidfile"
+fi
+if ((result != 0)); then
+	rm -f "$file"
+	[[ $mode == area && -e $timed_out ]] &&
+		note "Screenshot cancelled" "Nothing was chosen within ${LIMIT} s, so the frozen screen ended."
+	exit 0
+fi
+[[ -s $file ]] || exit 0
+
+size=$(png_size "$file")
+if [[ $mode == area ]] && ((${size%x*} < MIN_SIDE || ${size#*x} < MIN_SIDE)); then
+	rm -f "$file"
+	note "Nothing saved" "The selection was too small (${size}), or hit no window. Drag a region or click a window."
+	exit 0
+fi
+if [[ -n $ocr ]]; then
+	# Trailing spaces and the page's form feed go, and the blank lines before the text.
+	text=$(tesseract "$file" - -l "$(ocr_langs)" 2>/dev/null | sed -e 's/[[:space:]]*$//' -e '/./,$!d')
+	rm -f "$file"
+	keep=1
+	if [[ -z ${text//[[:space:]]/} ]]; then
+		note "No text found" "Nothing readable in the region; the clipboard is unchanged."
+		exit 0
+	fi
+	printf '%s' "$text" | wl-copy 2>/dev/null
+	lines=$(grep -c . <<<"$text")
+	if ((lines == 1)); then
+		note "Copied 1 line" "${text:0:120}"
+	else
+		note "Copied $lines lines" "${text:0:120}"
+	fi
+	exit 0
+fi
+[[ $after != save ]] && wl-copy --type image/png <"$file" 2>/dev/null
+
+icon=$file
+keep=1
+# Each waits for its button; a dismissed notification ends it.
+hint=""
+[[ -n $unfrozen ]] && hint="The screen was not frozen: the password dialog had the keyboard."
+title="Screenshot saved"
+if [[ $after == copy ]]; then
+	[[ $(note -A save="Save" "Screenshot copied" "$hint") == save ]] || exit 0
+	hint=""
+	if ! { mkdir -p "$dir" && mv "$file" "$saved"; } 2>/dev/null; then
+		note "Screenshot not saved" "Could not write to $dir."
+		exit 1
+	fi
+	file=$saved
+	icon=$file
+elif [[ $after == both ]]; then
+	title="Screenshot saved and copied"
+fi
+actions=(-A open="Open")
+command -v satty >/dev/null && actions+=(-A edit="Edit")
+action=$(note "${actions[@]}" "$title" "$(basename "$file")${hint:+$'\n'$hint}")
+case $action in
+open) exec xdg-open "$file" ;;
+edit) edit "$file" ;;
+esac
+exit 0

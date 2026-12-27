@@ -1,0 +1,25 @@
+#!/bin/sh
+# greetd's default_session for the Drift greeter: cage with one app, Quickshell running
+# /usr/local/share/drift-greeter/shell.qml as the `greeter` user. `drift greeter install` puts this
+# file into /usr/local/bin and the greeter, a copy of the kit and the look next to it.
+#
+# A greeter that can't start never leaves the machine without a login: with cage or qs missing,
+# the greeter's files gone, or the greeter ending with an error, the login screen of before runs
+# (its command was kept in fallback at install; greetd's own agreety without one). Back for good
+# from a text console: `drift greeter off` (sudo asks).
+share=/usr/local/share/drift-greeter
+cache=/var/cache/drift-greeter
+
+fallback() {
+    if [ -s "$share/fallback" ]; then
+        exec sh -c "$(cat "$share/fallback")"
+    fi
+    exec agreety --cmd start-hyprland
+}
+
+command -v cage >/dev/null 2>&1 && command -v qs >/dev/null 2>&1 && [ -f "$share/shell.qml" ] || fallback
+
+fonts=$(find "$share/fonts" -type f 2>/dev/null | tr '\n' ':')
+export XDG_CONFIG_HOME="$share/look" XDG_CACHE_HOME="$cache/cache" XDG_STATE_HOME="$cache/state" \
+    XDG_DATA_HOME="$cache/data" DRIFT_GREETER_STATE="$cache/state.json" DRIFT_GREETER_FONTS="$fonts"
+cage -s -- qs -p "$share/shell.qml" || fallback

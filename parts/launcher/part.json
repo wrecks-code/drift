@@ -1,0 +1,35 @@
+{
+    "kind": "surface",
+    "name": "Launcher",
+    "what": "Search pill on a bare Super tap",
+    "icon": "search",
+    "store": "driftLauncher",
+    "uses": ["dock", "landing", "settings"],
+    "group": "Desktop",
+    "pageAfter": "driftDock",
+    "qs": "launcher",
+    "service": "drift-launcher",
+    "shortcuts": [
+        "driftlauncher:click-",
+        "driftlauncher:tap-",
+        "driftlauncher:toggle-",
+        "driftlauncher:close"
+    ],
+    "optional": true,
+    "offNote": "A Super tap does nothing; Landing goes with it.",
+    "migrations": [
+        {"from": "windowResults", "to": "windows", "bool": true},
+        {"from": "settingsResults", "to": "settingsPages", "bool": true},
+        {"from": "fileResults", "to": "files", "bool": true},
+        {"from": "recentResults", "to": "recent", "bool": true},
+        {"from": "favoritesStyle", "to": "favoritesTiles", "keep": true, "values": {"off": false, "above": false, "inside": false, "below": true}},
+        {"from": "appResults", "removed": true},
+        {"from": "favoriteSize", "removed": true},
+        {"from": "panelWidth", "removed": true},
+        {"from": "topOffset", "removed": true},
+        {"from": "zoom", "removed": true},
+        {"from": "dim", "to": "driftStyle.dim"},
+        {"from": "scale", "to": "size", "nearest": {"small": 85, "normal": 100, "large": 120}}
+    ],
+    "needs": ["wl-clipboard", "wtype", "xdg-terminal-exec", "xdg-utils", "plocate", "libqalculate", "unicode-emoji", "noto-emoji", "quickshell", "gtk-launch"]
+}

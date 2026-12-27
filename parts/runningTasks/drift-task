@@ -1,0 +1,310 @@
+#!/usr/bin/python3
+"""drift-task: tells the bar's Running Tasks what runs, what waits for you and what is finished.
+
+usage: drift-task run ["Name"] -- <command> [args …]   run a command as a task, with its exit code
+       drift-task start <id> [--title …]    the task runs (again)
+       drift-task waiting <id> [--title …]  it waits for you
+       drift-task resume <id>               you answered: back to what it was before waiting
+       drift-task done <id> [--failed]      it is finished
+       drift-task clear <id>                forget it
+       drift-task clear --finished          forget every finished one
+       drift-task list                      the tasks as JSON
+       drift-task watch                     (the bar) forget tasks whose program ended
+
+  --stdin    the id is `session_id` and the title the folder name of `cwd` in the JSON on stdin,
+             as a coding agent hands it to a hook; then nothing is printed and the exit code is 0
+  --pid <n>  the program the task belongs to (default: the one that called, past a `sh -c`)
+"""
+import fcntl
+import json
+import os
+import signal
+import sys
+import time
+
+BASE = os.environ.get("XDG_RUNTIME_DIR", "")
+FOLDER = (BASE if BASE.startswith("/") else f"/run/user/{os.getuid()}") + "/drift/task"
+FILE = FOLDER + "/tasks.json"
+SHELLS = {"sh", "bash", "dash", "zsh", "fish", "ksh"}
+OPEN = ("running", "waiting")
+FINISHED = ("done", "failed")
+KEEP_MS = 24 * 3600 * 1000
+MOST = 100
+
+
+def now():
+    return int(time.time() * 1000)
+
+
+def stat(pid):
+    """(parent pid, start time) of a process, (0, 0) when it is gone or a zombie."""
+    try:
+        with open(f"/proc/{pid}/stat", encoding="utf-8", errors="replace") as fh:
+            fields = fh.read().rsplit(")", 1)[1].split()
+    except (OSError, IndexError):
+        return 0, 0
+    return (0, 0) if fields[0] in "ZX" else (int(fields[1]), int(fields[19]))
+
+
+def ancestry(pid):
+    """`pid` and its ancestors, nearest first, without init."""
+    chain = []
+    while pid > 1 and len(chain) < 40:
+        chain.append(pid)
+        pid = stat(pid)[0]
+    return chain
+
+
+def one_off_shell(pid):
+    """A shell that only runs one command line (`sh -c …`): it ends with this very call."""
+    try:
+        with open(f"/proc/{pid}/cmdline", "rb") as fh:
+            argv = fh.read().decode(errors="replace").split("\0")
+    except OSError:
+        return False
+    flag = argv[1] if len(argv) > 1 else ""
+    return argv[0].rsplit("/", 1)[-1] in SHELLS and flag[:1] == "-" and flag[1:2] != "-" and "c" in flag
+
+
+def owner():
+    chain = ancestry(os.getppid())
+    return next((p for p in chain if not one_off_shell(p)), 0)
+
+
+def focused_window(chain):
+    """The focused window's address when it belongs to this ancestry: the window the task was started
+    in, for a program that has several. "" without Hyprland."""
+    signature = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")
+    if not signature or not BASE:
+        return ""
+    import socket
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(0.1)
+            s.connect(f"{BASE}/hypr/{signature}/.socket.sock")
+            s.sendall(b"j/activewindow")
+            text = b""
+            while piece := s.recv(8192):
+                text += piece
+        window = json.loads(text)
+        return window["address"] if window["pid"] in chain else ""
+    except (OSError, ValueError, KeyError, TypeError):
+        return ""
+
+
+def read():
+    try:
+        with open(FILE, encoding="utf-8") as fh:
+            tasks = json.load(fh)["tasks"]
+        return [t for t in tasks if isinstance(t, dict) and "id" in t and "state" in t]
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+
+
+def alive(task):
+    return task.get("start") and stat(task["pid"])[1] == task["start"]
+
+
+def update(change):
+    """`change(tasks)` returns the new list; written only when it differs. One writer at a time."""
+    os.makedirs(FOLDER, mode=0o700, exist_ok=True)
+    lock = os.open(FOLDER + "/lock", os.O_RDWR | os.O_CREAT | os.O_CLOEXEC, 0o600)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        old = read()
+        before = json.dumps(old)
+        tasks = [t for t in change(old) if (alive(t) if t["state"] in OPEN else now() - t["changed"] < KEEP_MS)]
+        text = json.dumps(tasks[-MOST:])
+        if text != before:
+            # The lock is held, so one fixed name is enough and nothing is ever left behind.
+            fd = os.open(FILE + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_CLOEXEC, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(f'{{"tasks": {text}}}')
+            os.replace(FILE + ".new", FILE)
+    finally:
+        os.close(lock)
+
+
+def clean(text, most=200):
+    return " ".join("".join(c if c.isprintable() else " " for c in str(text)).split())[:most]
+
+
+def set_state(tid, state, title="", pid=0, fallback=""):
+    """The task `tid` is now `state`: running, waiting, done, failed, or "resume"."""
+    def change(tasks):
+        task = next((t for t in tasks if t["id"] == tid), None)
+        at = now()
+        if state == "resume":
+            if task and task["state"] == "waiting":
+                task["state"], task["changed"] = task.pop("before", None) or ("running", at)
+            return tasks
+        if task and task["state"] == state:
+            if title:
+                task["title"] = title
+            return tasks
+        if not task or (state == "running" and task["state"] in FINISHED):
+            own = pid or owner()
+            chain = ancestry(own)
+            task = {"id": tid, "title": title or (task or {}).get("title") or fallback or tid, "since": at,
+                    "pid": own, "start": stat(own)[1], "chain": chain, "window": focused_window(chain)}
+            tasks = [t for t in tasks if t["id"] != tid] + [task]
+        elif state == "waiting":
+            task["before"] = [task["state"], task["changed"]]
+        else:
+            task.pop("before", None)
+        task["state"], task["changed"] = state, at
+        if title:
+            task["title"] = title
+        return tasks
+    update(change)
+
+
+def run(name, command):
+    """Runs `command` in this terminal, with its signals and its exit code."""
+    import subprocess
+    child = None
+
+    def quietly(*args):
+        try:
+            args[0](*args[1:])
+        except Exception:  # The command matters, the bar does not.
+            pass
+
+    def forward(number, _frame):
+        if child:
+            child.send_signal(number)
+    # Handlers, not SIG_IGN, which the command would inherit. The terminal sends Ctrl+C to both.
+    for number, handler in ((signal.SIGINT, lambda *_: None), (signal.SIGQUIT, lambda *_: None),
+                            (signal.SIGTERM, forward), (signal.SIGHUP, forward)):
+        if signal.getsignal(number) != signal.SIG_IGN:
+            signal.signal(number, handler)
+    try:
+        child = subprocess.Popen(command)
+    except OSError as e:
+        print(f"drift-task: {command[0]}: {e.strerror}", file=sys.stderr)
+        return 127 if isinstance(e, FileNotFoundError) else 126
+    tid = f"run-{os.getpid()}-{stat(os.getpid())[1]}"
+    quietly(set_state, tid, "running", clean(name) or clean(os.path.basename(command[0])), os.getpid())
+    code = child.wait()
+    if code in (-signal.SIGINT, 128 + signal.SIGINT):
+        quietly(update, lambda tasks: [t for t in tasks if t["id"] != tid])
+    else:
+        quietly(set_state, tid, "failed" if code else "done")
+    return 128 - code if code < 0 else code
+
+
+def watch():
+    """Sleeps until a task's program ends (a pidfd each) or the tasks change (inotify), and drops the
+    tasks whose program is gone. No polling; the bar runs it only while a task is open."""
+    import ctypes
+    import select
+    libc = ctypes.CDLL(None, use_errno=True)
+    libc.prctl(1, signal.SIGTERM)  # PR_SET_PDEATHSIG: never outlives the bar.
+    os.makedirs(FOLDER, mode=0o700, exist_ok=True)
+    changes = libc.inotify_init1(os.O_CLOEXEC | os.O_NONBLOCK)
+    if changes < 0 or libc.inotify_add_watch(changes, FOLDER.encode(), 0x80) < 0:  # IN_MOVED_TO
+        print("drift-task: cannot watch the tasks", file=sys.stderr)
+        return 1
+    poll = select.poll()
+    poll.register(changes, select.POLLIN)
+    fds = {}
+    while True:
+        tasks = [t for t in read() if t["state"] in OPEN]
+        wanted = {(t["pid"], t["start"]) for t in tasks}
+        for key in [k for k in fds if k not in wanted]:
+            poll.unregister(fds[key])
+            os.close(fds.pop(key))
+        gone = False
+        for key in wanted - set(fds):
+            try:
+                fds[key] = os.pidfd_open(key[0])
+                poll.register(fds[key], select.POLLIN)
+            except OSError:
+                gone = True
+        if gone or not all(alive(t) for t in tasks):
+            update(lambda tasks: tasks)
+            continue
+        ready = {fd for fd, _ in poll.poll()}
+        if changes in ready:
+            os.read(changes, 65536)
+        if ready - {changes}:
+            update(lambda tasks: tasks)
+
+
+def from_stdin():
+    """(id, title) from the JSON a program hands to its hook."""
+    data = json.loads(sys.stdin.buffer.read())
+    return clean(data["session_id"]), clean(os.path.basename(str(data.get("cwd") or "").rstrip("/")))
+
+
+def wrong(argv, doc=__doc__):
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "../../bin"))
+    sys.dont_write_bytecode = True
+    from drift_lib.helpers import usage
+    return usage(doc, argv)
+
+
+def state_call(argv):
+    """start, waiting, resume, done, clear. False when the words are not one of them."""
+    verb, words, options = argv[0], [], {"--title": "", "--pid": ""}
+    flags = set()
+    rest = iter(argv[1:])
+    for word in rest:
+        if word in options:
+            options[word] = next(rest, "")
+        elif word in ("--stdin", "--failed", "--finished"):
+            flags.add(word)
+        elif word.startswith("-"):
+            return False
+        else:
+            words.append(word)
+    if verb == "clear" and flags == {"--finished"} and not words:
+        update(lambda tasks: [t for t in tasks if t["state"] not in FINISHED])
+        return True
+    fallback = ""
+    if "--stdin" in flags and not words:
+        tid, fallback = from_stdin()
+    elif "--stdin" not in flags and len(words) == 1:
+        tid = clean(words[0])
+    else:
+        return False
+    if not tid or "--finished" in flags or ("--failed" in flags and verb != "done"):
+        return False
+    if verb == "clear":
+        update(lambda tasks: [t for t in tasks if t["id"] != tid])
+        return True
+    state = {"start": "running", "waiting": "waiting", "resume": "resume", "done": "failed" if "--failed" in flags else "done"}[verb]
+    pid = int(options["--pid"]) if options["--pid"].isdigit() else 0
+    set_state(tid, state, clean(options["--title"]), pid, fallback)
+    return True
+
+
+def main(argv):
+    if argv[:1] == ["run"] and "--" in argv:
+        at = argv.index("--")
+        if at <= 2 and argv[at + 1:]:
+            return run(argv[1] if at == 2 else "", argv[at + 1:])
+    elif argv == ["watch"]:
+        return watch()
+    elif argv == ["list"]:
+        print(json.dumps(read(), indent=2))
+        return 0
+    elif argv[:1] and argv[0] in ("start", "waiting", "resume", "done", "clear"):
+        # The caller waits for this and must never notice it: a second at most, and no error.
+        signal.signal(signal.SIGALRM, lambda *_: os._exit(0))
+        signal.setitimer(signal.ITIMER_REAL, 1)
+        try:
+            if state_call(argv) or "--stdin" in argv:
+                return 0
+        except Exception:
+            return 0
+    elif "--stdin" in argv:
+        return 0
+    return wrong(argv)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except KeyboardInterrupt:
+        sys.exit(130)

@@ -1,0 +1,22 @@
+{
+    "kind": "page",
+    "name": "Sound",
+    "what": "Which output and input play, their volume and which ones the lists leave out",
+    "keywords": ["speaker", "speakers", "headphones", "audio", "microphone", "mic"],
+    "doc": "Outputs and inputs: which one plays, volume, which ones the lists leave out; Bluetooth headphones become the output when they connect (in the Drift bar); Volume Control for the rest",
+    "icon": "volume_up",
+    "store": "driftSound",
+    "pageAfter": "driftDisplays",
+    "host": "settings",
+    "group": "Devices",
+    "uses": ["quickSettings"],
+    "needs": ["pavucontrol"],
+    "migrations": [
+        {"from": "driftQuickSettings.audioSwitch", "to": "outputSwitch"}
+    ],
+    "suites": ["shells"],
+    "settings": {
+        "outputSwitch": {"label": "Quick switch outputs", "count": "output"},
+        "inputSwitch": {"label": "Quick switch inputs", "count": "input"}
+    }
+}

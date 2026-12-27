@@ -1,0 +1,10 @@
+[Unit]
+Description=Drift · Session (everything Drift runs in a Hyprland session: bar, dock, launcher, wallpaper, idle …)
+# The session target of "Hyprland (Drift)", started by bin/drift-session: it brings up
+# graphical-session.target (what other programs hang on) and goes down with it. Every Drift unit is
+# WantedBy= and PartOf= this target, never graphical-session.target, so another desktop on the same
+# machine (GNOME at the login screen) starts none of them.
+BindsTo=graphical-session.target
+After=graphical-session.target
+Wants=graphical-session-pre.target
+After=graphical-session-pre.target

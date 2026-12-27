@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Video Player
+GenericName=Video Player
+Comment=Watch videos
+Icon=org.gnome.Showtime
+Exec=showtime
+Categories=GNOME;GTK;AudioVideo;Video;

@@ -1,0 +1,76 @@
+{
+    "$version": 13,
+    "driftBar": {
+        "leftItems": ["windowTitle"],
+        "centerItems": ["weatherMoon", "separator", "time", "separator", "date"],
+        "rightItems": ["quickSettings"],
+        "opacity": 60
+    },
+    "driftDock": {
+        "iconSize": 128,
+        "indicatorStyle": "outline",
+        "outlineWidth": "normal",
+        "outlineScope": "focused"
+    },
+    "driftHypr": {
+        "gapsIn": 12,
+        "gapsOut": 12,
+        "border": 0,
+        "blur": 2
+    },
+    "driftInput": {
+        "kbLayout": ["us"],
+        "cursorTheme": "Bibata-Modern-Classic",
+        "cursorSize": 32
+    },
+    "driftLanding": {
+        "showOnEmpty": false,
+        "afterClose": false
+    },
+    "driftLauncher": {
+        "size": "normal",
+        "favoritesStyle": "above",
+        "favoritesTiles": false
+    },
+    "driftNotifications": {
+        "size": "large",
+        "timerStyle": "water",
+        "sound": false
+    },
+    "driftOsd": {
+        "position": "bottom",
+        "raise": 10,
+        "size": "large",
+        "staySeconds": 2.5
+    },
+    "driftOverview": {
+        "appIcons": true
+    },
+    "driftQuickSettings": {
+        "showBatteryIcon": false,
+        "showDrives": false,
+        "showPowerProfile": false,
+        "showSliders": false,
+        "showTileAudioOutput": true,
+        "showTileDoNotDisturb": false,
+        "showTileKeepAwake": false
+    },
+    "driftRegion": {
+        "latitude": "38.72",
+        "longitude": "-9.14"
+    },
+    "driftStyle": {
+        "style": "pop",
+        "speed": 100,
+        "cascade": false,
+        "panelColor": "dark",
+        "font": "Manrope"
+    },
+    "driftWeatherMoon": {
+        "tempMode": "actual",
+        "shortUnit": true
+    },
+    "driftWallpaper": {
+        "rotate": false
+    }
+}

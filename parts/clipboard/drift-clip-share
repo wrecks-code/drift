@@ -1,0 +1,593 @@
+#!/usr/bin/python3
+"""drift · Clipboard, "Share with another machine": text copied on one of two paired machines can be
+pasted on the other.
+
+  drift-clip-share           the service (drift-clip-share.service)
+  drift-clip-share show      pair, this side shows the code: prints {"code": …}, then {"paired": name}
+  drift-clip-share join      pair, this side reads the code from stdin: prints {"paired": name}
+  drift-clip-share unpair    forget the other machine; while connected it forgets this one too
+  drift-clip-share status    {"paired": "<name>" or ""}
+
+show and join print {"failed": "<why>"} and end with 1 when nothing was paired.
+
+The connection is TLS 1.3 with a pre-shared key (Python's ssl, OpenSSL): both sides prove they hold
+the key before a byte of content moves, every connection has fresh keys (ECDHE), and a recording can't
+be replayed. There are no certificates, so the client keeps CERT_REQUIRED with no CA: a server
+that ignores the key and offers a certificate instead is refused.
+
+Pairing: the code holds the address of the machine that shows it and 88 random bits, good for one
+pairing within five minutes. They are the key (through scrypt) of one TLS connection, in which the showing
+side hands over a fresh 256-bit key. That key is all that is used afterwards; it is kept in
+~/.local/state/drift/clipboard/share.json (0600) and never printed.
+
+The machine that showed the code listens (TCP 47017, only on its private address in the home network, only
+to that subnet), the other one connects to it, and only from the same subnet. What moves is text of at
+most 1 MiB, as it is copied: nothing marked by a password manager, nothing copied while the other
+one was away. Content is never logged.
+
+DRIFT_CLIP_SHARE_LOOPBACK (127.…) and DRIFT_CLIP_SHARE_PORT are for the tests. Standard library only.
+"""
+import asyncio
+import base64
+import contextlib
+import fcntl
+from functools import partial
+import hashlib
+from ipaddress import IPv4Address, IPv4Interface, ip_address
+import json
+import os
+from pathlib import Path
+import secrets
+import signal
+import socket
+import ssl
+import struct
+import subprocess
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "bin"))
+from drift_lib import helpers  # noqa: E402
+from drift_lib.paths import DRIFT_STATE, LIVE, RUNTIME  # noqa: E402
+
+NAME = "drift-clip-share"
+UNIT = f"{NAME}.service"
+KEYFILE = DRIFT_STATE / "clipboard/share.json"
+STATUS = RUNTIME / "drift/clip-share/status.json"
+PORT = int(os.environ.get("DRIFT_CLIP_SHARE_PORT") or 47017)
+
+LIMIT = 1 << 20  # bytes of text
+SMALL = 4096  # a pairing message
+SECRET_BYTES = 11
+PAIR_S = 300
+STEP_S = 5  # a handshake, a pairing message
+BODY_S = 10  # the rest of a message once it began, or sending one
+PENDING = 4  # connections that have not proven the key yet
+RETRY_S = (1, 2, 5, 10, 30)
+ADDRESS_S = 30
+
+HINT = "x-kde-passwordManagerHint"
+PRIVATE = [IPv4Interface(n).network for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")]
+
+TEXT, FORGET, PAIR = b"T", b"F", b"P"
+
+
+log = partial(helpers.log, NAME)
+
+
+# ---- this machine's address -------------------------------------------------------------------
+
+
+def home_network():
+    """This machine's private IPv4 address with its subnet, on the network card of the default route;
+    None without one. A VPN's tunnel is no network card."""
+    loopback = os.environ.get("DRIFT_CLIP_SHARE_LOOPBACK", "")
+    if loopback:
+        own = IPv4Interface(f"{loopback}/8")
+        return own if own.is_loopback else None
+    routes = []
+    with open("/proc/net/route") as fh:
+        for f in map(str.split, list(fh)[1:]):
+            if f[1] == f[7] == "00000000" and int(f[3], 16) & 1:
+                routes.append((int(f[6]), f[0]))
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        for _, card in sorted(routes):
+            try:
+                if Path(f"/sys/class/net/{card}/type").read_text().strip() != "1":
+                    continue
+                ask = struct.pack("256s", card.encode())
+                address, mask = (socket.inet_ntoa(fcntl.ioctl(s.fileno(), what, ask)[20:24]) for what in (0x8915, 0x891B))
+            except OSError:
+                continue
+            own = IPv4Interface(f"{address}/{mask}")
+            if any(own.ip in n for n in PRIVATE):
+                return own
+    return None
+
+
+# ---- the code and the key ---------------------------------------------------------------------
+
+
+def make_code(address, secret):
+    text = base64.b32encode(IPv4Address(address).packed + secret).decode()
+    return "-".join(text[i:i + 4] for i in range(0, len(text), 4))
+
+
+def read_code(text):
+    """(address, secret) of a typed code, or None. Case, spaces and dashes don't matter."""
+    text = "".join(c for c in text.upper() if c.isalnum())
+    try:
+        raw = base64.b32decode(text)
+    except ValueError:
+        return None
+    return (str(IPv4Address(raw[:4])), raw[4:]) if len(raw) == 4 + SECRET_BYTES else None
+
+
+def code_key(address, secret):
+    return hashlib.scrypt(secret, salt=b"drift-clip-share pairing " + address.encode(), n=1 << 14, r=8, p=1, dklen=32)
+
+
+def load():
+    """The pairing, or None."""
+    try:
+        with open(KEYFILE) as fh:
+            mode = os.fstat(fh.fileno()).st_mode
+            if mode & 0o077:
+                log("the key file is readable by others: not used")
+                return None
+            pair = json.load(fh)
+        ok = pair["role"] in ("listen", "dial") and len(bytes.fromhex(pair["key"])) == 32 and pair["id"] and pair["name"]
+        return pair if ok and (pair["role"] == "listen" or ip_address(pair["address"])) else None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def save(pair):
+    KEYFILE.parent.mkdir(parents=True, exist_ok=True)
+    # write_atomic keeps the mode of the file it replaces: there and private before the key is.
+    KEYFILE.unlink(missing_ok=True)
+    os.close(os.open(KEYFILE, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+    helpers.write_atomic(KEYFILE, json.dumps(pair))
+
+
+# ---- TLS --------------------------------------------------------------------------------------
+
+
+def server_context(ident, key):
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_3
+    ctx.num_tickets = 0
+    ctx.set_psk_server_callback(lambda who: key if who == ident else b"")
+    return ctx
+
+
+def client_context(ident, key):
+    # CERT_REQUIRED (this protocol's default) without a CA: only the key gets a server in.
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    ctx.check_hostname = False
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_3
+    ctx.set_psk_client_callback(lambda hint: (ident, key))
+    return ctx
+
+
+def proven(writer):
+    """The handshake used the key (OpenSSL counts that as resumed), and no certificate."""
+    tls = writer.get_extra_info("ssl_object")
+    return tls is not None and tls.version() == "TLSv1.3" and tls.session_reused and not tls.getpeercert(True)
+
+
+def keep_alive(sock):
+    """A peer that went without a word (asleep, out of the house) is noticed within half a minute."""
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+    for option, value in ((socket.TCP_KEEPIDLE, 15), (socket.TCP_KEEPINTVL, 5), (socket.TCP_KEEPCNT, 3), (socket.TCP_USER_TIMEOUT, 30000)):
+        sock.setsockopt(socket.IPPROTO_TCP, option, value)
+    sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+
+
+async def dial(address, ctx):
+    reader, writer = await asyncio.wait_for(
+        asyncio.open_connection(address, PORT, ssl=ctx, server_hostname="", ssl_handshake_timeout=STEP_S, ssl_shutdown_timeout=1), 2 * STEP_S)
+    if not proven(writer):
+        writer.transport.abort()
+        raise ConnectionError("not proven")
+    keep_alive(writer.get_extra_info("socket"))
+    return reader, writer
+
+
+async def serve(own, ctx, handle):
+    """Accept on `own` until cancelled; `handle(reader, writer)` gets a connection that proved the key.
+    One from outside the subnet, or past PENDING unproven ones, is closed unread."""
+    loop = asyncio.get_running_loop()
+    tasks = set()
+    pending = 0
+
+    async def one(sock):
+        nonlocal pending
+        writer = None
+        try:
+            try:
+                reader = asyncio.StreamReader()
+                protocol = asyncio.StreamReaderProtocol(reader)
+                transport, _ = await loop.connect_accepted_socket(
+                    lambda: protocol, sock, ssl=ctx, ssl_handshake_timeout=STEP_S, ssl_shutdown_timeout=1)
+                writer = asyncio.StreamWriter(transport, protocol, reader, loop)
+            finally:
+                pending -= 1
+            if proven(writer):
+                keep_alive(writer.get_extra_info("socket"))
+                await handle(reader, writer)
+        except (OSError, EOFError, ValueError, TimeoutError):
+            pass  # a stranger, a wrong key, or a peer that left
+        finally:
+            if writer:
+                writer.transport.abort()
+            else:
+                sock.close()
+
+    with socket.create_server((str(own.ip), PORT), backlog=PENDING) as server:
+        server.setblocking(False)
+        try:
+            while True:
+                try:
+                    sock, peer = await loop.sock_accept(server)
+                except OSError:
+                    await asyncio.sleep(1)
+                    continue
+                if pending >= PENDING or ip_address(peer[0]) not in own.network:
+                    sock.close()
+                    continue
+                sock.setblocking(False)
+                pending += 1
+                task = loop.create_task(one(sock))
+                tasks.add(task)
+                task.add_done_callback(tasks.discard)
+        finally:
+            for task in list(tasks):
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+
+
+# ---- messages: one letter, the length, the bytes ----------------------------------------------
+
+
+async def send(writer, kind, data=b""):
+    writer.write(kind + struct.pack(">I", len(data)) + data)
+    await asyncio.wait_for(writer.drain(), BODY_S)
+
+
+async def receive(reader, limit):
+    head = await reader.readexactly(5)
+    size = struct.unpack(">I", head[1:])[0]
+    if size > limit:
+        raise ValueError("too long")
+    return head[:1], await asyncio.wait_for(reader.readexactly(size), BODY_S)
+
+
+# ---- pairing ----------------------------------------------------------------------------------
+
+
+def own_name():
+    return socket.gethostname().split(".")[0] or "computer"
+
+
+def clean_name(name):
+    text = "".join(c for c in name if c.isprintable()).strip()[:40] if isinstance(name, str) else ""
+    return text or "computer"
+
+
+async def pair_message(reader):
+    kind, data = await asyncio.wait_for(receive(reader, SMALL), STEP_S)
+    message = json.loads(data)
+    if kind != PAIR or not isinstance(message, dict):
+        raise ValueError("no pairing message")
+    return message
+
+
+def say(**answer):
+    print(json.dumps(answer), flush=True)
+
+
+async def show():
+    own = home_network()
+    if not own:
+        raise ConnectionError("No home network found")
+    secret = secrets.token_bytes(SECRET_BYTES)
+    done = asyncio.get_running_loop().create_future()
+
+    async def handle(reader, writer):
+        name = clean_name((await pair_message(reader)).get("name"))
+        if done.done():
+            return
+        pair = {"id": secrets.token_hex(8), "key": secrets.token_hex(32)}
+        await send(writer, PAIR, json.dumps({**pair, "name": own_name()}).encode())
+        await pair_message(reader)
+        if not done.done():
+            save({**pair, "role": "listen", "name": name})
+            done.set_result(name)
+
+    server = asyncio.create_task(serve(own, server_context("pair", code_key(str(own.ip), secret)), handle))
+    say(code=make_code(own.ip, secret), seconds=PAIR_S)
+    try:
+        await asyncio.wait({server, done}, timeout=PAIR_S, return_when=asyncio.FIRST_COMPLETED)
+        if server.done():
+            server.result()
+        if not done.done():
+            raise ConnectionError("The code has expired")
+        return done.result()
+    finally:
+        server.cancel()
+        await asyncio.gather(server, return_exceptions=True)
+
+
+async def join(text):
+    code = read_code(text)
+    if not code:
+        raise ValueError("That is not a complete code")
+    address, secret = code
+    own = home_network()
+    if not own or ip_address(address) not in own.network:
+        raise ConnectionError("The other machine is in another network")
+    try:
+        reader, writer = await dial(address, client_context("pair", code_key(address, secret)))
+        try:
+            await send(writer, PAIR, json.dumps({"name": own_name()}).encode())
+            answer = await pair_message(reader)
+            pair = {"id": str(answer["id"]), "key": str(answer["key"]), "role": "dial",
+                    "address": address, "name": clean_name(answer.get("name"))}
+            if len(bytes.fromhex(pair["key"])) != 32:
+                raise ValueError("no key")
+            save(pair)
+            # The other side saves it too, then ends the connection.
+            await send(writer, PAIR, b"{}")
+            with contextlib.suppress(OSError, TimeoutError):
+                await asyncio.wait_for(reader.read(), STEP_S)
+        finally:
+            writer.transport.abort()
+    except (ConnectionResetError, ssl.SSLError):
+        raise ConnectionError("The other machine did not accept this code") from None
+    except (OSError, EOFError, ValueError, KeyError, TimeoutError):
+        raise ConnectionError("No answer from the other machine") from None
+    return pair["name"]
+
+
+def pairing(step):
+    if load():
+        say(failed="Already paired")
+        return 1
+    try:
+        name = asyncio.run(step)
+    except (OSError, ValueError) as e:
+        say(failed="Port 47017 is in use" if getattr(e, "errno", None) == 98 else str(e))
+        return 1
+    if LIVE:
+        subprocess.run(["systemctl", "--user", "start", UNIT], check=False)
+    say(paired=name)
+    return 0
+
+
+def unpair():
+    KEYFILE.unlink(missing_ok=True)
+    # The service sees the key gone as it ends, and tells the other machine.
+    if LIVE:
+        subprocess.run(["systemctl", "--user", "stop", UNIT], check=False)
+    return 0
+
+
+# ---- the clipboard ----------------------------------------------------------------------------
+
+
+async def output(*argv, limit=1 << 16):
+    """What a program prints, at most `limit` bytes and 3 s; None when it fails or says more."""
+    p = await asyncio.create_subprocess_exec(*argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    try:
+        async with asyncio.timeout(3):
+            data = bytearray()
+            while part := await p.stdout.read(1 << 16):
+                data += part
+                if len(data) > limit:
+                    return None
+            return bytes(data) if await p.wait() == 0 else None
+    except TimeoutError:
+        return None
+    finally:
+        if p.returncode is None:
+            p.kill()
+            await p.wait()
+
+
+async def text_types():
+    """The clipboard's types, or None when it holds no text or a password manager's copy."""
+    types = await output("wl-paste", "--list-types")
+    lines = (types or b"").decode(errors="replace").split("\n")
+    return types if HINT not in lines and any(t.startswith("text/plain") for t in lines) else None
+
+
+async def clipboard_text():
+    """The text in the clipboard as bytes, None for anything that must not leave. The types are
+    asked before and after the text: a password copied in between is not taken for the text before it
+    (wl-clipboard 2.2.1, Ubuntu 26.04's, does not hand --watch its "sensitive" mark)."""
+    types = await text_types()
+    if not types:
+        return None
+    data = await output("wl-paste", "--no-newline", "--type", "text", limit=LIMIT)
+    if not data or await text_types() != types:
+        return None
+    try:
+        data.decode()
+    except ValueError:
+        return None
+    return data
+
+
+class Share:
+    def __init__(self, pair):
+        self.pair = pair
+        self.key = bytes.fromhex(pair["key"])
+        self.writer = None
+        self.both = None  # digest of the text both machines have
+        self.clipboard = asyncio.Lock()  # one at a time reads or sets it: what is read is never half set
+        self.stop = asyncio.Event()
+
+    def status(self):
+        helpers.write_atomic(STATUS, json.dumps({"connected": self.writer is not None}) + "\n")
+
+    async def copied(self, old=None):
+        """The clipboard changed: send its text, unless it is what the other machine sent, or `old`."""
+        async with self.clipboard:
+            data = await clipboard_text()
+            writer = self.writer
+            if data is None or data == old or not writer:
+                return
+            digest = hashlib.sha256(data).digest()
+            if digest == self.both:
+                return
+            self.both = digest
+        try:
+            await send(writer, TEXT, data)
+        except (OSError, TimeoutError):
+            writer.transport.abort()
+
+    async def watch(self):
+        """One line from wl-paste per change of the clipboard; what it holds is read afterwards. The
+        first one is for what was in it before."""
+        before = await clipboard_text()
+        p = await asyncio.create_subprocess_exec(
+            "wl-paste", "--type", "text", "--watch", "sh", "-c", "cat >/dev/null; echo",
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
+        try:
+            while await p.stdout.read(4096):
+                await self.copied(before)
+                before = None
+            raise ConnectionError("wl-paste ended")
+        finally:
+            if p.returncode is None:
+                p.terminate()
+            await p.wait()
+
+    async def apply(self, data):
+        data.decode()
+        digest = hashlib.sha256(data).digest()
+        async with self.clipboard:
+            self.both = digest
+            p = await asyncio.create_subprocess_exec("wl-copy", "--type", "text/plain;charset=utf-8", stdin=subprocess.PIPE,
+                                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            try:
+                await asyncio.wait_for(p.communicate(data), STEP_S)
+            except TimeoutError:
+                p.kill()
+                await p.wait()
+
+    async def talk(self, reader, writer):
+        """One proven connection, until it ends. A new one takes the place of the last: the peer
+        came back before this side noticed that it had gone."""
+        old, self.writer = self.writer, writer
+        if old:
+            old.transport.abort()
+        self.both = None
+        self.status()
+        log("connected")
+        try:
+            while True:
+                kind, data = await receive(reader, LIMIT)
+                if kind == TEXT and data:
+                    await self.apply(data)
+                elif kind == FORGET:
+                    log("the other machine unpaired")
+                    KEYFILE.unlink(missing_ok=True)
+                    self.stop.set()
+                    return
+                else:
+                    raise ValueError("unknown message")
+        finally:
+            if self.writer is writer:
+                self.writer = None
+                self.status()
+                log("disconnected")
+            writer.transport.abort()
+
+    async def listen(self):
+        ctx = server_context(self.pair["id"], self.key)
+        while True:
+            own = home_network()
+            server = asyncio.create_task(serve(own, ctx, self.talk)) if own else None
+            try:
+                while (now := home_network()) == own and not (server and server.done()):
+                    await asyncio.sleep(ADDRESS_S)
+                if server and server.done() and now == own:
+                    server.result()
+            finally:
+                if server:
+                    server.cancel()
+                    await asyncio.gather(server, return_exceptions=True)
+
+    async def connect(self):
+        ctx = client_context(self.pair["id"], self.key)
+        address, tries = self.pair["address"], 0
+        while True:
+            own = home_network()
+            if own and ip_address(address) in own.network:
+                try:
+                    reader, writer = await dial(address, ctx)
+                    since = asyncio.get_running_loop().time()
+                    try:
+                        await self.talk(reader, writer)
+                    finally:
+                        # A peer that refuses this machine closes at once: no quick retries then.
+                        if asyncio.get_running_loop().time() - since > STEP_S:
+                            tries = 0
+                except (OSError, EOFError, ValueError, TimeoutError):
+                    pass
+            await asyncio.sleep(RETRY_S[min(tries, len(RETRY_S) - 1)])
+            tries += 1
+
+    async def run(self):
+        loop = asyncio.get_running_loop()
+        for s in (signal.SIGTERM, signal.SIGINT):
+            loop.add_signal_handler(s, self.stop.set)
+        self.status()
+        jobs = [asyncio.create_task(j) for j in (self.watch(), self.listen() if self.pair["role"] == "listen" else self.connect(), self.stop.wait())]
+        try:
+            await asyncio.wait(jobs, return_when=asyncio.FIRST_COMPLETED)
+            if self.writer and not KEYFILE.exists():
+                with contextlib.suppress(OSError, TimeoutError):
+                    await send(self.writer, FORGET)
+                    self.writer.close()
+                    await asyncio.wait_for(self.writer.wait_closed(), 2)
+            for j in jobs:
+                if j.done():
+                    j.result()
+        finally:
+            for j in jobs:
+                j.cancel()
+            await asyncio.gather(*jobs, return_exceptions=True)
+            STATUS.unlink(missing_ok=True)
+
+
+def main(argv):
+    helpers.check_args(argv, __doc__, [[], ["show"], ["join"], ["unpair"], ["status"]])
+    os.umask(0o077)
+    pair = load()
+    if argv == ["status"]:
+        say(paired=pair["name"] if pair else "")
+        return 0
+    if argv == ["unpair"]:
+        return unpair()
+    if argv == ["show"]:
+        return pairing(show())
+    if argv == ["join"]:
+        return pairing(join(sys.stdin.readline(200)))
+    if not pair:
+        log("not paired")
+        return 0
+    try:
+        asyncio.run(Share(pair).run())
+    except OSError as e:
+        log(e.strerror or e)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except KeyboardInterrupt:
+        sys.exit(130)

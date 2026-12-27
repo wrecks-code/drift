@@ -1,0 +1,8 @@
+module qs.parts.style
+Backdrop 1.0 Backdrop.qml
+DriftPicker 1.0 DriftPicker.qml
+FontSample 1.0 FontSample.qml
+MotionStage 1.0 MotionStage.qml
+PanelStage 1.0 PanelStage.qml
+SamplePanel 1.0 SamplePanel.qml
+Settings 1.0 Settings.qml

@@ -1,0 +1,60 @@
+{
+    "kind": "core",
+    "name": "Appearance",
+    "what": "Motion and the look of every panel: colour, opacity, rounding, shadow and darkening behind it",
+    "keywords": ["theme", "look"],
+    "rowKeywords": {"Panel colour": ["theme", "dark"], "Panel opacity": ["transparency", "transparent", "see-through"], "Corner rounding": ["rounded", "radius"], "Font": ["font size", "text size", "typeface"]},
+    "doc": "Shared motion (style, speed, cascade) and look (panel colour, opacity, rounding, shadow, darkening behind panels) for every part; drift-heal restarts a surface whose GPU context died",
+    "icon": "palette",
+    "oneWay": "Every part's look comes from here, so the page links back to none of them",
+    "store": "driftStyle",
+    "group": "Desktop",
+    "migrations": [
+        {"from": "cornerRadius", "to": "cornerRounding"},
+        {"from": "surfaceStyle", "removed": true, "step": 3},
+        {"from": "settingsStyle", "removed": true, "step": 4},
+        {"from": "promptStyle", "removed": true, "step": 5},
+        {"from": "lockStyle", "removed": true, "step": 6},
+        {"from": "driftOsd.style", "removed": true, "step": 7},
+        {"from": "driftPower.style", "removed": true, "step": 8},
+        {"from": "driftBar.style", "removed": true, "step": 9},
+        {"from": "driftLauncher.style", "removed": true, "step": 10},
+        {"from": "driftClipboard.style", "removed": true, "step": 11},
+        {"from": "driftOverview.style", "removed": true, "step": 12},
+        {"from": "driftDock.style", "removed": true, "step": 13}
+    ],
+    "pageAfter": "driftDrives",
+    "service": "drift-heal",
+    "files": {
+        "systemd/drift-session.target": ".config/systemd/user/drift-session.target",
+        "hypr/drift.lua": ".config/hypr/drift.lua",
+        "hypr/drift": ".config/hypr/drift",
+        "systemd/drift-lid.service": ".config/systemd/user/drift-lid.service",
+        "systemd/drift-failed@.service": ".config/systemd/user/drift-failed@.service",
+        "docs/media/logo/drift.svg": ".local/share/icons/hicolor/scalable/apps/drift.svg"
+    },
+    "links": {
+        "kit/qs/ui-defaults.js": "../../parts/style/defaults.js",
+        "kit/services/region-defaults.js": "../../parts/region/defaults.js",
+        "kit/qs/region-dates.js": "../../parts/region/dates.js",
+        "kit/services/device-defaults.js": "../../parts/deviceBatteries/defaults.js",
+        "kit/services/power-defaults.js": "../../parts/power/defaults.js",
+        "tests/qml/motion": "../../kit/motion",
+        "tests/qml/services": "../../kit/services",
+        "tests/qml/qs": "../../kit/qs"
+    },
+    "needs": ["brightnessctl", "playerctl", "wpctl", "material-symbols", "adw-gtk3", "qt6ct", "qt-quick-effects", "qt-quick-shapes", "qt-quick-window", "qt-quick-dialogs", "qt-labs-folderlistmodel", "papirus-icon-theme", "manrope", "gtk-launch", "glib", "xdg-terminal-exec", "xdg-utils", "libnotify"],
+    "settings": {
+        "style": {"label": "Style", "options": [{"value": "spring", "label": "Spring · rises, slight settle"}, {"value": "glide", "label": "Glide · fast start, soft landing"}, {"value": "pop", "label": "Pop · grows and bounces once"}, {"value": "focus", "label": "Focus · sharpens out of a blur"}, {"value": "snappy", "label": "Snappy · almost instant"}, {"value": "fade", "label": "Fade · no movement"}]},
+        "speed": {"label": "Speed", "min": 50, "max": 250, "step": 10, "unit": "%", "limit": [25, 400]},
+        "cascade": {"label": "Cascade"},
+        "reduceMotion": {"label": "Reduce motion"},
+        "font": {"label": "Font", "options": "computed"},
+        "monoFont": {"label": "Numbers and codes", "options": "computed"},
+        "panelColor": {"label": "Panel colour", "options": [{"value": "dark", "label": "Like the bar"}, {"value": "theme", "label": "A step lighter"}]},
+        "panelOpacity": {"label": "Panel opacity", "min": 40, "max": 100, "unit": "%"},
+        "cornerRounding": {"label": "Corner rounding", "min": 0, "max": 100, "unit": "%"},
+        "dim": {"label": "Darken the screen behind panels", "min": 0, "max": 90, "unit": "%"},
+        "shadow": {"label": "Shadow"}
+    }
+}

@@ -1,0 +1,15 @@
+{
+    "kind": "page",
+    "name": "Displays",
+    "what": "Resolution, refresh rate, scale, rotation and colour of each monitor and where it sits, with a 10 s way back",
+    "keywords": ["monitor", "screen", "resolution"],
+    "doc": "Resolution, refresh rate, scale, rotation, VRR and colour per monitor, where each sits, mirroring and switching one off, with a 10 s way back (saved to hypr/monitors.lua); a profile per set of monitors that comes back when they do, and named ones such as Laptop only; nwg-displays for free positions",
+    "icon": "monitor",
+    "store": "driftDisplays",
+    "pageAfter": "driftBluetooth",
+    "group": "Devices",
+    "files": {
+        "bin/drift-displays": ".local/bin/drift-displays"
+    },
+    "needs": ["nwg-displays", "libnotify"]
+}

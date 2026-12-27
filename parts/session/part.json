@@ -1,0 +1,12 @@
+{
+    "kind": "tool",
+    "runs": "`drift-session`, at every Hyprland start",
+    "name": "Login session",
+    "what": "\"Hyprland (Drift)\" in the login screen",
+    "doc": "\"Hyprland (Drift)\" in the login screen, the same session as \"Hyprland\": drift-session starts the session's services at every Hyprland start (the optional session files go to /usr/local by hand)",
+    "files": {
+        "bin/drift-session": ".local/bin/drift-session",
+        "bin/drift-rescue": ".local/bin/drift-rescue"
+    },
+    "needs": ["hyprland", "greeter", "xdg-desktop-portal-hyprland", "xdg-desktop-portal-gtk", "gnome-keyring", "gcr-prompter", "pinentry-gnome3"]
+}

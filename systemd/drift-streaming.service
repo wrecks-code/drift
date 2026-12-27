@@ -1,0 +1,24 @@
+[Unit]
+Description=Drift · Game Streaming: follows Sunshine's clients (a display profile and a dark screen while one is connected)
+PartOf=drift-session.target
+After=drift-session.target
+# Only under Hyprland: a drift-session.target started from another desktop (GNOME) starts none of it.
+ConditionEnvironment=HYPRLAND_INSTANCE_SIGNATURE
+# Off until switched on on its page: `drift apply` writes this file while driftStreaming.enabled is true.
+ConditionPathExists=%h/.config/drift/streaming-on
+# A crash loop ends as `failed` after 5 starts in 60 s, and drift-failed@ says so.
+StartLimitIntervalSec=60
+StartLimitBurst=5
+OnFailure=drift-failed@%n.service
+
+[Service]
+# The desktop's own process, not an app: session.slice, so systemd-oomd ends the app that causes memory pressure, not the shell.
+Slice=session.slice
+ExecStart=%h/.local/bin/drift-streaming
+Restart=on-failure
+RestartSec=2
+# Restarts go straight back to activating: OnFailure= only fires once it gives up (systemd 254).
+RestartMode=direct
+
+[Install]
+WantedBy=drift-session.target

@@ -1,0 +1,23 @@
+{
+    "kind": "widget",
+    "name": "Window Title",
+    "what": "Focused window per monitor",
+    "icon": "title",
+    "store": "driftWindowTitle",
+    "display": true,
+    "suites": ["hyprevents"],
+    "migrations": [
+        {"from": "greyInactive", "to": "dimInactive"},
+        {"from": "dimPercent", "removed": true},
+        {"from": "maxWidth", "to": "titleWidth"}
+    ],
+    "exceptions": {
+        "popout": "a click focuses the window; a popout would repeat the window switcher",
+        "activate": "a click focuses the window"
+    },
+    "settings": {
+        "titleMode": {"label": "Shows", "options": [{"value": "title", "label": "Window title"}, {"value": "app", "label": "App name"}, {"value": "appTitle", "label": "App and title"}]},
+        "showIcon": {"label": "App icon"},
+        "dimInactive": {"label": "Dim when another monitor has focus"}
+    }
+}

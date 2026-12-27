@@ -1,0 +1,155 @@
+#!/usr/bin/env bash
+# drift-lock: lock the session. Super+Alt+L, Lock in the power menu, the launcher and
+# Quick Settings, and the lid's "lock" (hypr/drift/lid.lua) all run this.
+#
+#   drift-lock                 lock. While drift-idle (hypridle) runs, through logind
+#                              (`loginctl lock-session`), so hypridle's lock_cmd starts the lock
+#                              screen as for the idle timeout and before sleep. With Screen & Sleep
+#                              off, or drift-idle stopped or failed, or when nothing is up 3 s after
+#                              asking logind: the lock screen directly. Nothing when one is up.
+#   drift-lock --hold <cmd…>   run the lock screen <cmd…> and start it again when it ends without
+#                              unlocking (a crash, a GPU reset, a kill). Hyprland keeps the session
+#                              locked and, with misc:allow_session_lock_restore (hypr/drift/look.lua),
+#                              takes the new one, so the user is back at a password field instead of
+#                              Hyprland's "locker crashed" screen. hypridle's lock_cmd runs this too
+#                              (parts/idle/apply.py). It moves itself into a scope of its own
+#                              (drift-lock.scope), so a restart of drift-idle does not take the lock
+#                              screen with it. One hold at a time; three quick failures in a row and
+#                              it gives up (Super+Alt+L at the lock screen tries again).
+#
+# A lock screen that exits 0 was unlocked. One that ends while Hyprland is gone (log out) is not
+# started again. Exit code: 0 locked (or already locked), 1 no lock screen came up (the message on
+# stderr is what the power menu's notification shows); --hold: 0 unlocked, 3 gave up.
+#
+# DRIFT_LOCK_LOCKER (the lock screen's program, default hyprlock), DRIFT_LOCK_WAIT (seconds to wait
+# for it, default 3), DRIFT_LOCK_START_WAIT (seconds to wait for one started directly, default
+# DRIFT_LOCK_WAIT) and DRIFT_LOCK_QUICK (a run shorter than this many seconds counts as a quick
+# failure, default 5) are for the tests.
+set -u
+
+self=$(readlink -f -- "$0")
+locker=${DRIFT_LOCK_LOCKER:-hyprlock}
+conf=${XDG_CONFIG_HOME:-$HOME/.config}/drift/hyprlock.conf
+runtime=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+guard=$runtime/drift-lock.hold
+wait_s=${DRIFT_LOCK_WAIT:-3}
+start_wait=${DRIFT_LOCK_START_WAIT:-$wait_s}
+quick=${DRIFT_LOCK_QUICK:-5}
+
+# shellcheck source=SCRIPTDIR/drift_lib/log.sh
+. "$(dirname "$self")/drift_lib/log.sh"
+log() { drift_log drift-lock "$*"; }
+
+# A hold runs (it keeps the lock file locked), or a lock screen of this user does.
+up() {
+	! flock -n "$guard" true 2>/dev/null || pgrep -u "$(id -u)" -x -- "${locker##*/}" >/dev/null
+}
+
+# Microseconds since the epoch (EPOCHREALTIME has the locale's decimal separator).
+now_us() {
+	echo "${EPOCHREALTIME//[.,]/}"
+}
+
+# Up within $1 seconds? By the clock, not by a count of rounds: on a busy machine each round
+# (flock, pgrep, sleep) takes much longer than its 0.1 s.
+came_up() {
+	local end=$(($(now_us) + $1 * 1000000))
+	while (($(now_us) < end)); do
+		up && return 0
+		sleep 0.1
+	done
+	up
+}
+
+# Hyprland's Wayland socket is gone: logged out, nothing left to lock.
+gone() {
+	[[ -n ${WAYLAND_DISPLAY:-} ]] || return 1
+	local sock=$WAYLAND_DISPLAY
+	[[ $sock == /* ]] || sock=$runtime/$sock
+	[[ ! -S $sock ]]
+}
+
+hold() {
+	(($# > 0)) || { log "--hold needs the lock screen's command"; exit 2; }
+	# Out of the caller's cgroup (hypridle's service, Hyprland's): stopping that does not end the
+	# lock screen. Taken already (a hold runs): run here, the lock file below decides.
+	if [[ -z ${DRIFT_LOCK_SCOPED:-} ]] && command -v systemd-run >/dev/null; then
+		export DRIFT_LOCK_SCOPED=1
+		systemd-run --user --scope --quiet --collect --unit=drift-lock \
+			--description="Drift lock screen (drift-lock --hold)" -- "$self" --hold "$@"
+		local rc=$?
+		# The hold itself exits 0 or 3; 1 is systemd-run that could not make the scope (no user
+		# manager, or a drift-lock.scope still there): hold here.
+		((rc != 1)) && exit "$rc"
+	fi
+	mkdir -p -- "$runtime"
+	exec 9>"$guard"
+	# Taken: another hold runs, or up() looks (its `flock -n … true` holds the file for a moment, and
+	# longer on a busy machine): wait a little before leaving it to the other hold (the lock
+	# screen never started when a press's own came_up probe met its hold here).
+	flock -w 2 9 || exit 0
+	# One already up that no hold watches (its hold was killed): leave it.
+	pgrep -u "$(id -u)" -x -- "${1##*/}" >/dev/null && exit 0
+	local fails=0 start code
+	while :; do
+		start=$SECONDS
+		"$@" 9>&-
+		code=$?
+		if ((code == 0)); then
+			exit 0
+		fi
+		if gone; then
+			log "the lock screen ended (code $code) and Hyprland is gone: not starting it again"
+			exit 0
+		fi
+		if ((SECONDS - start < quick)); then
+			fails=$((fails + 1))
+		else
+			fails=0
+		fi
+		if ((fails >= 3)); then
+			log "the lock screen failed $fails times in a row (code $code): giving up; Super+Alt+L tries again"
+			exit 3
+		fi
+		log "the lock screen ended without unlocking (code $code): starting it again"
+		sleep 0.5
+	done
+}
+
+lock() {
+	up && exit 0
+	if systemctl --user --quiet is-active drift-idle.service 2>/dev/null; then
+		if out=$(loginctl lock-session 2>&1); then
+			came_up "$wait_s" && exit 0
+			log "drift-idle did not start the lock screen within ${wait_s} s: starting it directly"
+		else
+			log "loginctl lock-session failed (${out:-no message}): starting the lock screen directly"
+		fi
+	fi
+	if ! command -v "$locker" >/dev/null; then
+		echo "$locker is not installed." >&2
+		exit 1
+	fi
+	setsid -f "$self" --hold "$locker" -c "$conf" </dev/null >/dev/null 2>&1
+	came_up "$start_wait" && exit 0
+	echo "The lock screen ($locker) did not start." >&2
+	exit 1
+}
+
+case "${1:-}" in
+-h | --help)
+	echo "usage: drift-lock [--hold <lock screen command…>]"
+	exit 0
+	;;
+--hold)
+	shift
+	hold "$@"
+	;;
+"")
+	lock
+	;;
+*)
+	echo "usage: drift-lock [--hold <lock screen command…>]" >&2
+	exit 2
+	;;
+esac

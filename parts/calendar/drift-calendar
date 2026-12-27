@@ -1,0 +1,382 @@
+#!/usr/bin/python3
+"""drift-calendar: the events of a time window from an iCalendar feed, as JSON.
+
+  drift-calendar [--past DAYS] [--future DAYS] [--from ISO --to ISO] [--source URL|FILE] [--no-cache]
+  drift-calendar --write [--source URL|FILE] [--no-cache]
+  drift-calendar --test        every feed downloaded now: how many events each holds, or why not
+  drift-calendar --set-feeds   the feeds from stdin, one per line, into ~/.config/drift/calendar-url
+
+Prints {"events": [...]} in the shape the calendar widgets read (the one `dcal ipc events.list`
+had): allDay, start, end (UTC, "2026-10-07T09:00:00Z"; an all-day event is UTC midnight of its
+calendar day), summary, location, meetingUrl (Teams, Zoom, Meet, Webex), url (the event's own URL property), uid, status. Recurring events are expanded.
+
+System Python on purpose (the shebang): it has the distro packages in deps.json, a venv first on PATH has not.
+
+The feed is any ICS URL or file: Outlook on the web's "Publish calendar" link (no login),
+Google's secret iCal address, a Nextcloud/Radicale ICS export. Where it comes from is a setting
+of the machine, never of the repo: --source, $DRIFT_CALENDAR_SOURCE, or ~/.config/drift/calendar-url,
+one feed per line ("URL" or "URL name"; # starts a comment), whose events merge. The file is
+0600 and the address is never printed: messages name a feed by its name, else "feed 2". A downloaded feed is cached for drift · Calendar's "Fetch every"
+(driftCalendar.refreshMinutes in ~/.config/drift/settings.json, default in parts/calendar/defaults.js);
+if the download fails the last copy is used. With no feed or an unreadable one it prints {"events": []} and exits 1, so a
+widget shows "no events" and `drift doctor` can say why.
+
+--write is what the bar runs (parts/calendar/CalendarFeed.qml, once per "Fetch every"): it parses
+the window the widgets need (WRITE_PAST days back, WRITE_FUTURE ahead) once and writes it to
+~/.cache/drift/calendar/events.json, with "error" (why the last fetch failed, "" if it did not) and
+"fetched" (when the copy in use was downloaded). Without --no-cache it does nothing while that file
+is newer than a fresh copy of the feed and was written today, so a restart of the bar parses nothing.
+"""
+import argparse
+import json
+import os
+import re
+import sys
+import time
+import urllib.request
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(os.path.realpath(__file__)).parents[2] / "bin"))
+from drift_lib.helpers import USER_AGENT  # noqa: E402
+from drift_lib.paths import CACHE_HOME, CONFIG_HOME  # noqa: E402
+
+FETCH_TIMEOUT = 20
+# The window of events.json: a multi-day event that began up to a month ago still counts today
+# (All-Day Events), the agenda shows up to 14 days (Next Meeting's agendaDays) from today.
+WRITE_PAST = 31
+WRITE_FUTURE = 15
+
+
+def config_home():
+    return CONFIG_HOME
+
+
+def cache_home():
+    return CACHE_HOME
+
+
+def refresh_minutes():
+    """drift · Calendar's "Fetch every" in minutes, as the settings page reads it: the stored
+    value typed by defaults.js beside this script, its default when unset. At least 1."""
+    from drift_lib.settings import conf
+    return max(1, int(conf("driftCalendar")["refreshMinutes"]))
+
+
+def feeds_file():
+    return config_home() / "drift" / "calendar-url"
+
+
+def parse_feeds(text):
+    """[{"source", "name"}] of the feeds file: one per line, "URL" or "URL name", # a comment."""
+    out = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        source, _, name = line.partition(" ")
+        out.append({"source": source, "name": name.strip()})
+    return out
+
+
+def find_sources(arg):
+    """The feeds to read: --source, $DRIFT_CALENDAR_SOURCE, else every line of the feeds file."""
+    if arg:
+        return [{"source": arg, "name": ""}]
+    if os.environ.get("DRIFT_CALENDAR_SOURCE"):
+        return [{"source": os.environ["DRIFT_CALENDAR_SOURCE"], "name": ""}]
+    try:
+        return parse_feeds(feeds_file().read_text())
+    except OSError:
+        return []
+
+
+def label(feed, i, count):
+    """How a message names a feed: its name, "feed 2", or nothing when it is the only one."""
+    return feed["name"] or (f"feed {i + 1}" if count > 1 else "")
+
+
+def set_feeds(text):
+    """--set-feeds: the feeds file written from `text` (stdin), 0600 from the start and atomically,
+    so the addresses never pass through a command line or a log. Prints how many feeds it holds."""
+    feeds = parse_feeds(text)
+    for i, f in enumerate(feeds):
+        if feed_url(f["source"]) is None and not Path(f["source"]).expanduser().is_absolute():
+            print(f"drift-calendar: {label(f, i, len(feeds)) or 'the feed'} is neither an http(s)/webcal address nor a file path", file=sys.stderr)
+            return 2
+    path = feeds_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write("".join(f"{x['source']} {x['name']}".rstrip() + "\n" for x in feeds))
+    os.chmod(tmp, 0o600)
+    tmp.replace(path)
+    print(json.dumps({"feeds": len(feeds)}))
+    return 0
+
+
+def test_feeds(sources):
+    """--test: every feed downloaded now, {"feeds": [{"name", "events", "error"}]}; 1 if one failed."""
+    midnight = datetime.combine(date.today(), datetime.min.time()).astimezone()
+    out = []
+    for i, f in enumerate(sources):
+        row = {"name": label(f, i, len(sources)) or "the feed", "events": 0, "error": ""}
+        try:
+            data, failed = load(f["source"], True)
+            if failed:
+                raise ValueError(failed)
+            row["events"] = len(events(data, midnight - timedelta(days=WRITE_PAST), midnight + timedelta(days=WRITE_FUTURE)))
+        except Exception as err:  # noqa: BLE001 - every failure is a line on the page
+            row["error"] = reason(err)
+        out.append(row)
+    print(json.dumps({"feeds": out}, ensure_ascii=False))
+    return 1 if not sources or any(r["error"] for r in out) else 0
+
+
+def feed_url(source):
+    """The URL of a feed source, None for a file."""
+    if not source.startswith(("http://", "https://", "webcal://")):
+        return None
+    return "https://" + source[len("webcal://"):] if source.startswith("webcal://") else source
+
+
+def cache_file(url):
+    import hashlib
+    return cache_home() / "drift" / "calendar" / (hashlib.sha256(url.encode()).hexdigest()[:16] + ".ics")
+
+
+def copy_of(source):
+    """The file that holds the feed's bytes: the cached copy of a URL, else the file itself."""
+    url = feed_url(source)
+    return cache_file(url) if url else Path(source).expanduser()
+
+
+def fresh_copy(source):
+    """The feed's copy needs no download: a file always, a URL's cache younger than "Fetch every"."""
+    copy = copy_of(source)
+    if feed_url(source) is None:
+        return copy.exists()
+    return copy.exists() and time.time() - copy.stat().st_mtime < refresh_minutes() * 60
+
+
+def load(source, fresh=False):
+    """(the feed's bytes, why a download failed or ""): a file as is, a URL through a cache that
+    survives being offline. A failed download with a cached copy returns that copy and the reason."""
+    url = feed_url(source)
+    if url is None:
+        return Path(source).expanduser().read_bytes(), ""
+    cache = cache_file(url)
+    if not fresh and fresh_copy(source):
+        return cache.read_bytes(), ""
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": USER_AGENT}), timeout=FETCH_TIMEOUT) as r:
+            data = r.read()
+        if b"BEGIN:VCALENDAR" not in data[:4096]:
+            raise ValueError("not an iCalendar feed")
+        # Only a feed that parses may replace the cached copy.
+        import icalendar
+        try:
+            icalendar.Calendar.from_ical(data)
+        except Exception as e:
+            raise ValueError(f"feed does not parse: {e}") from e
+    except (OSError, ValueError) as err:
+        if cache.exists():
+            return cache.read_bytes(), reason(err)
+        raise
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    tmp = cache.with_suffix(".tmp")
+    tmp.write_bytes(data)
+    os.chmod(tmp, 0o600)
+    tmp.replace(cache)
+    return data, ""
+
+
+def reason(err):
+    """A failure in a few words, for the popout: never the feed's URL (it may be secret)."""
+    import urllib.error
+    if isinstance(err, urllib.error.HTTPError):
+        return f"HTTP {err.code} {err.reason}"
+    if isinstance(err, urllib.error.URLError):
+        return f"no connection ({err.reason})"
+    if isinstance(err, TimeoutError):
+        return "the download timed out"
+    if isinstance(err, OSError) and err.strerror:
+        return f"the feed file: {err.strerror}"
+    return str(err) or type(err).__name__
+
+
+def utc(value):
+    """date -> UTC midnight, naive datetime -> local time, aware -> converted; as '...Z'."""
+    if not isinstance(value, datetime):
+        value = datetime(value.year, value.month, value.day, tzinfo=timezone.utc)
+    elif value.tzinfo is None:
+        value = value.astimezone()
+    return value.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def text(component, key):
+    value = component.get(key)
+    return str(value).strip() if value is not None else ""
+
+
+# The join link of an online meeting: the first video-call address in the event's own fields.
+JOIN = re.compile(r"https://(?:[\w.-]*teams\.microsoft\.com|[\w.-]*zoom\.us|meet\.google\.com|[\w.-]*webex\.com)/[^\s<>\"')\]]+", re.I)
+
+
+def meeting_url(ev):
+    for key in ("X-MICROSOFT-SKYPETEAMSMEETINGURL", "LOCATION", "URL", "DESCRIPTION"):
+        m = JOIN.search(text(ev, key))
+        if m:
+            return m.group(0)
+    return ""
+
+
+def events(data, start, end):
+    import icalendar
+    import recurring_ical_events
+
+    cal = icalendar.Calendar.from_ical(data)
+    out = []
+    for ev in recurring_ical_events.of(cal).between(start, end):
+        s = ev.get("DTSTART").dt
+        e = ev["DTEND"].dt if ev.get("DTEND") else (s + timedelta(days=1) if not isinstance(s, datetime) else s)
+        out.append({
+            "allDay": not isinstance(s, datetime),
+            "start": utc(s),
+            "end": utc(e),
+            "summary": text(ev, "SUMMARY"),
+            "location": text(ev, "LOCATION"),
+            "meetingUrl": meeting_url(ev),
+            "url": text(ev, "URL"),
+            "uid": text(ev, "UID"),
+            "status": text(ev, "STATUS").lower() or "confirmed",
+        })
+    out.sort(key=lambda x: (x["start"], x["end"], x["summary"]))
+    return out
+
+
+def parse_iso(value):
+    return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(timezone.utc)
+
+
+def events_file():
+    return cache_home() / "drift" / "calendar" / "events.json"
+
+
+def source_key(sources):
+    import hashlib
+    return hashlib.sha256("\n".join(f["source"] + " " + f["name"] for f in sources).encode()).hexdigest()[:16]
+
+
+def up_to_date(sources, today):
+    """events.json already holds these feeds' events of today's window, parsed from copies that
+    are all still fresh: nothing to do."""
+    out = events_file()
+    try:
+        for f in sources:
+            if not fresh_copy(f["source"]) or out.stat().st_mtime < copy_of(f["source"]).stat().st_mtime:
+                return False
+        old = json.loads(out.read_text())
+    except (OSError, ValueError):
+        return False
+    return isinstance(old, dict) and old.get("source") == source_key(sources) and old.get("day") == today.isoformat() and not old.get("error")
+
+
+def write(result):
+    out = events_file()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_name(out.name + ".tmp")
+    tmp.write_text(json.dumps(result, ensure_ascii=False))
+    os.chmod(tmp, 0o600)
+    tmp.replace(out)
+
+
+def write_feed(sources, fresh):
+    """--write: parse once, write events.json. 0 when every feed was read as asked, 1 when one could
+    not be fetched or read (the file then says why, naming that feed, with the last copy's events if
+    there is one). The events of all feeds merge; each carries its feed's name in "feed"."""
+    today = date.today()
+    midnight = datetime.combine(today, datetime.min.time()).astimezone()
+    if sources and not fresh and up_to_date(sources, today):
+        return 0
+    result = {"events": [], "day": today.isoformat(), "from": utc(midnight - timedelta(days=WRITE_PAST)),
+              "to": utc(midnight + timedelta(days=WRITE_FUTURE)), "source": source_key(sources) if sources else "",
+              "fetched": "", "error": "", "feeds": []}
+    errors, fetched = [], []
+    if not sources:
+        errors.append("no calendar feed: set one on the Calendar page (~/.config/drift/calendar-url)")
+    for i, f in enumerate(sources):
+        name = label(f, i, len(sources))
+        row = {"name": name or "the feed", "events": 0, "error": ""}
+        try:
+            data, row["error"] = load(f["source"], fresh)
+            fetched.append(utc(datetime.fromtimestamp(copy_of(f["source"]).stat().st_mtime, timezone.utc)))
+            got = events(data, midnight - timedelta(days=WRITE_PAST), midnight + timedelta(days=WRITE_FUTURE))
+            for e in got:
+                e["feed"] = name
+            row["events"] = len(got)
+            result["events"] += got
+        except Exception as err:  # noqa: BLE001 - every failure ends in the file, for the popout
+            row["error"] = reason(err)
+        if row["error"]:
+            errors.append(f"{name}: {row['error']}" if name else row["error"])
+        result["feeds"].append(row)
+    result["events"].sort(key=lambda x: (x["start"], x["end"], x["summary"]))
+    result["error"] = "; ".join(errors)
+    # The oldest copy in use: what the page says the widgets show.
+    result["fetched"] = min(fetched) if fetched else ""
+    if result["error"]:
+        print(f"drift-calendar: {result['error']}", file=sys.stderr)
+    write(result)
+    return 1 if result["error"] else 0
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description="Events of a time window from an ICS feed, as JSON")
+    p.add_argument("--source", help="ICS URL or file (default: $DRIFT_CALENDAR_SOURCE, ~/.config/drift/calendar-url)")
+    p.add_argument("--from", dest="start", help="window start, ISO 8601 (default: today's local midnight - --past days)")
+    p.add_argument("--to", dest="end", help="window end, ISO 8601 (default: today's local midnight + --future days)")
+    p.add_argument("--past", type=int, default=7, help="days back from today (default 7)")
+    p.add_argument("--future", type=int, default=30, help="days ahead from today (default 30)")
+    p.add_argument("--no-cache", action="store_true", help="download again even if the cached copy is younger than drift · Calendar's Fetch every")
+    p.add_argument("--test", action="store_true", help="download every feed now and print how many events each holds, or why not")
+    p.add_argument("--set-feeds", action="store_true", help="write the feeds read from stdin (one per line, \"URL name\") to ~/.config/drift/calendar-url, 0600")
+    p.add_argument("--write", action="store_true", help=f"write {WRITE_PAST} days back and {WRITE_FUTURE} ahead to ~/.cache/drift/calendar/events.json for the bar instead of printing")
+    args = p.parse_args(argv)
+
+    if args.set_feeds:
+        return set_feeds(sys.stdin.read())
+    sources = find_sources(args.source)
+    if args.test:
+        return test_feeds(sources)
+    if args.write:
+        return write_feed(sources, args.no_cache)
+
+    midnight = datetime.combine(date.today(), datetime.min.time()).astimezone()
+    start = parse_iso(args.start) if args.start else (midnight - timedelta(days=args.past))
+    end = parse_iso(args.end) if args.end else (midnight + timedelta(days=args.future))
+
+    try:
+        if not sources:
+            raise ValueError("no calendar feed: set ~/.config/drift/calendar-url or $DRIFT_CALENDAR_SOURCE")
+        result = []
+        for i, f in enumerate(sources):
+            data, failed = load(f["source"], args.no_cache)
+            if failed:
+                print(f"drift-calendar: {label(f, i, len(sources)) or 'the feed'}: using the last copy: {failed}", file=sys.stderr)
+            got = events(data, start, end)
+            for e in got:
+                e["feed"] = label(f, i, len(sources))
+            result += got
+        result.sort(key=lambda x: (x["start"], x["end"], x["summary"]))
+    except Exception as err:  # noqa: BLE001 - every failure ends as an empty list for the widget
+        print(f"drift-calendar: {type(err).__name__}: {err}", file=sys.stderr)
+        print('{"events": []}')
+        return 1
+    print(json.dumps({"events": result}, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

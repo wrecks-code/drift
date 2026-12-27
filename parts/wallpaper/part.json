@@ -1,0 +1,37 @@
+{
+    "kind": "tool",
+    "name": "Wallpaper",
+    "what": "Picking, fitting and rotating the wallpaper",
+    "doc": "Picking, fitting and rotating the wallpaper: awww shows it, drift-wallpaper rotates it",
+    "icon": "wallpaper",
+    "store": "driftWallpaper",
+    "machineKeys": ["*"],
+    "pageAfter": "driftStyle",
+    "group": "Desktop",
+    "service": "drift-wallpaper",
+    "files": {
+        "bin/drift-wallpaper": ".local/bin/drift-wallpaper"
+    },
+    "helpers": ["drift-wallpaper-source"],
+    "optional": true,
+    "offNote": "No wallpaper; the picture stays as it is.",
+    "migrations": [
+        {"from": "rotateInterval", "to": "rotateIntervalSeconds"},
+        {"from": "style", "to": "search", "values": {"landscapes": "landscape", "minimal": "minimalism", "space": "space", "cityNight": "cityscape night", "abstract": "abstract", "dark": "dark", "own": ""}}
+    ],
+    "needs": ["awww"],
+    "settings": {
+        "perMonitor": {"label": "Monitors", "options": [{"value": false, "label": "Same on every monitor"}, {"value": true, "label": "One per monitor"}]},
+        "fit": {"label": "Fit", "options": [{"value": "fill", "label": "Fill"}, {"value": "fit", "label": "Fit"}, {"value": "centre", "label": "Centre"}]},
+        "transition": {"label": "Transition", "options": [{"value": "fade", "label": "Fade"}, {"value": "wipe", "label": "Wipe"}, {"value": "disc", "label": "Disc"}, {"value": "stripes", "label": "Stripes"}, {"value": "iris bloom", "label": "Iris bloom"}, {"value": "pixelate", "label": "Pixelate"}, {"value": "portal", "label": "Portal"}, {"value": "random", "label": "Random"}, {"value": "none", "label": "Off"}]},
+        "source": {"label": "Take pictures from", "options": [{"value": "folder", "label": "Folder"}, {"value": "wallhaven", "label": "Wallhaven"}]},
+        "shuffle": {"label": "Shuffle"},
+        "subfolders": {"label": "Include subfolders"},
+        "search": {"label": "Search for"},
+        "moreLikeKept": {"label": "More like the ones I kept"},
+        "rotate": {"label": "Change the picture by itself"},
+        "rotateMode": {"label": "When", "options": [{"value": "interval", "label": "At intervals"}, {"value": "time", "label": "Once a day"}]},
+        "rotateIntervalSeconds": {"label": "How often", "options": [{"value": 300, "label": "5 min"}, {"value": 900, "label": "15 min"}, {"value": 3600, "label": "1 h"}, {"value": 7200, "label": "2 h"}, {"value": 21600, "label": "6 h"}]},
+        "shownLimit": {"label": "Recent pictures kept", "options": [{"value": 20, "label": "20"}, {"value": 50, "label": "50"}, {"value": 100, "label": "100"}, {"value": 200, "label": "200"}]}
+    }
+}

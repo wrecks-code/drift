@@ -1,0 +1,62 @@
+#!/bin/sh
+# drift-game-share: gives the systemd units named in $XDG_RUNTIME_DIR/drift-games-want (one a line,
+# written by hypr/drift/games.lua while a game has the focus) a larger CPU share, and every other
+# unit it raised before its own share back. The share counts only while the CPU is full.
+#
+# Usage: drift-game-share      do what the file says now
+#
+# drift-games-raised keeps what each raised unit had ("<unit> <weight>", "-" for none set). Both files
+# and the weights (--runtime) last one login. A weight somebody set meanwhile stays, and so does one
+# that is as large already, or "idle".
+set -u
+case "${1:-}" in
+"") ;;
+-h | --help)
+	sed -n '2,10s/^# \{0,1\}//p' "$0"
+	exit 0
+	;;
+*)
+	echo "drift-game-share: unknown word '$1'" >&2
+	exit 2
+	;;
+esac
+# systemd's default is 100. Ten times it: measured in parts/games/README.md.
+SHARE=1000
+dir=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+want=$dir/drift-games-want
+raised=$dir/drift-games-raised
+exec 9>"$dir/drift-games-lock"
+flock 9
+touch "$want" "$raised"
+
+weight() { systemctl --user show -p CPUWeight --value -- "$1"; }
+set_weight() { systemctl --user set-property --runtime -- "$1" "CPUWeight=$2" 2>/dev/null; }
+
+keep=""
+while read -r unit before; do
+	[ "$(weight "$unit")" = "$SHARE" ] || continue
+	if grep -qxF -- "$unit" "$want"; then
+		keep="$keep$unit $before
+"
+	else
+		[ "$before" != - ] || before=""
+		set_weight "$unit" "$before"
+	fi
+done <"$raised"
+printf '%s' "$keep" >"$raised"
+
+while read -r unit; do
+	case "
+$keep" in *"
+$unit "*) continue ;; esac
+	before=$(weight "$unit")
+	case $before in
+	"[not set]") before=- ;;
+	"" | *[!0-9]*) continue ;;
+	*) [ "$before" -lt "$SHARE" ] || continue ;;
+	esac
+	# Noted first: a kill in between leaves a note about nothing, never a raised unit without one.
+	echo "$unit $before" >>"$raised"
+	set_weight "$unit" "$SHARE"
+done <"$want"
+exit 0 # a unit that went away meanwhile is no failure

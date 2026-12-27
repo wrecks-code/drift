@@ -1,0 +1,22 @@
+[Unit]
+Description=Drift · Screen & Sleep (hypridle: screens off, lock and suspend after the times set there)
+PartOf=drift-session.target
+After=drift-session.target
+# Only under Hyprland: a drift-session.target started from another desktop (GNOME) starts none of it.
+ConditionEnvironment=HYPRLAND_INSTANCE_SIGNATURE
+# A crash loop ends as `failed` after 5 starts in 60 s, and drift-failed@ says so.
+StartLimitIntervalSec=60
+StartLimitBurst=5
+OnFailure=drift-failed@%n.service
+
+[Service]
+# The desktop's own process, not an app: session.slice, so systemd-oomd ends the app that causes memory pressure, not the shell.
+Slice=session.slice
+ExecStart=hypridle -c %h/.config/drift/hypridle.conf
+Restart=on-failure
+RestartSec=2
+# Restarts go straight back to activating: OnFailure= only fires once it gives up (systemd 254).
+RestartMode=direct
+
+[Install]
+WantedBy=drift-session.target

@@ -1,0 +1,216 @@
+#!/usr/bin/python3
+"""What `drift try` runs inside its sandbox (bin/drift_lib/trying.py): a home as after `drift install`,
+two buses, a PipeWire without devices and a nested Hyprland with Drift's module. From there it is the
+session every login has: Hyprland starts drift-session, which starts drift-session.target; the
+`systemctl` that does it is the stand-in beside this file. Ends when Hyprland does.
+
+Prints "ready" once the bar and the dock are up, and Hyprland's last words when it did not get there."""
+import json
+import os
+import random
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import threading
+import time
+import zlib
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[1]
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(REPO / "bin"))
+from drift_lib.trying import PRIVATE_BUS  # noqa: E402
+
+HOME = Path(os.environ["HOME"])
+RUNTIME = Path(os.environ["XDG_RUNTIME_DIR"])
+LOGS = HOME / ".local/state/drift/try"
+# The programs that would act on the computer, or do nothing without its services.
+STAND_INS = ("systemctl", "systemd-run", "systemd-inhibit", "loginctl", "drift-lock")
+# What Hyprland's window has before its rule is read (aquamarine's default).
+FIRST_SIZE = "1280x720"
+# What the dock starts with: the first app here of each kind, then Drift's settings.
+PINS = ("FileManager", "TerminalEmulator", "WebBrowser", "TextEditor", "Calculator")
+# The wallpapers: two colours each, dark enough for the bar's text.
+WALLPAPERS = {"Dusk": ((24, 26, 44), (116, 72, 96)), "Lagoon": ((14, 30, 40), (44, 108, 112)), "Ember": ((34, 22, 24), (142, 80, 52))}
+
+
+def png(path, start, finish, width=1920, height=1200):
+    """A soft diagonal gradient. Every row is a piece of one long line, taken from one of a few copies
+    with different noise, or the few dark shades would show as bands."""
+    noise = random.Random(1)
+    length = width + height
+    lines = []
+    for _ in range(12):
+        line = bytearray()
+        for i in range(length):
+            t = i / length
+            t = t * t * (3 - 2 * t)
+            line += bytes(int(a + (b - a) * t + noise.random()) for a, b in zip(start, finish))
+        lines.append(bytes(line))
+    rows = b"".join(b"\0" + noise.choice(lines)[y * 3:(y + width) * 3] for y in range(height))
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+                     + chunk(b"IDAT", zlib.compress(rows, 1)) + chunk(b"IEND", b""))
+
+
+def first_app(category):
+    """The first installed app of a menu category, as the dock names it."""
+    for entry in sorted(Path("/usr/share/applications").glob("*.desktop")):
+        text = entry.read_text(errors="replace").split("\n[Desktop Action", 1)[0]
+        fields = dict(l.split("=", 1) for l in text.splitlines() if "=" in l)
+        if category in fields.get("Categories", "").split(";") and "true" not in (fields.get("NoDisplay"), fields.get("Hidden")):
+            return entry.stem
+    return None
+
+
+def drift(*args, **env):
+    r = subprocess.run([sys.executable, str(REPO / "bin/drift"), *args, "-q"], capture_output=True, text=True, env={**os.environ, **env})
+    if r.returncode:
+        sys.exit(f"drift {' '.join(args)}: {r.stdout}{r.stderr}")
+
+
+def make_home():
+    LOGS.mkdir(parents=True)
+    for d in ("Desktop", "Documents", "Downloads", "Music", "Pictures", "Videos"):
+        (HOME / d).mkdir(exist_ok=True)
+    # The one setting that is not Drift's default: icons for a window, not for a whole screen.
+    (HOME / ".config/drift").mkdir(parents=True)
+    (HOME / ".config/drift/settings.json").write_text(json.dumps({"$version": 1, "driftDock": {"iconSize": 80}}, indent=4) + "\n")
+    # DRIFT_HOME: it writes the files and leaves the services to the session.
+    drift("install", DRIFT_HOME=str(HOME))
+    for name, colours in WALLPAPERS.items():
+        png(HOME / f"Pictures/{name}.png", *colours)
+    (HOME / ".local/state/drift/session.json").write_text(json.dumps({"wallpaperPath": str(HOME / "Pictures/Dusk.png")}) + "\n")
+    # Settings open on the page they were closed on; the first one, Network, has nothing to show here.
+    state = HOME / ".local/state/drift"
+    (state / "settings").mkdir(parents=True, exist_ok=True)
+    (state / "settings/last-page").write_text("driftStyle\n")
+    # A new dock is empty and out of sight until something is pinned to it.
+    pins = [a for a in map(first_app, PINS) if a] + ["drift-settings"]
+    (state / "dock").mkdir(exist_ok=True)
+    (state / "dock/pins.json").write_text(json.dumps(list(dict.fromkeys(pins))) + "\n")
+    shutil.copy(HERE / "hyprland.lua", HOME / ".config/hypr/hyprland.lua")
+    # First on PATH, and where Drift looks for its own.
+    folder = RUNTIME / "stand-ins"
+    folder.mkdir()
+    for name in STAND_INS:
+        (folder / name).symlink_to(HERE / "stand-in")
+    lock = HOME / ".local/bin/drift-lock"
+    lock.unlink(missing_ok=True)
+    lock.symlink_to(folder / "drift-lock")
+    os.environ["PATH"] = f"{folder}:{HOME}/.local/bin:{os.environ['PATH']}"
+    # Without it: the colours go to the apps' settings (gsettings) too.
+    drift("theme")
+
+
+def spawn(name, *argv, **kwargs):
+    with open(LOGS / f"{name}.log", "w") as log:
+        return subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, **kwargs)
+
+
+def wait_for(condition, seconds):
+    until = time.monotonic() + seconds
+    while time.monotonic() < until:
+        found = condition()
+        if found:
+            return found
+        time.sleep(0.05)
+    return None
+
+
+def start_bus():
+    """One bus of its own, for the session's and the system's. The only services it can start are the
+    apps that open over D-Bus: no keyring that asks for a password, no portal, no other desktop's."""
+    services = RUNTIME / "services"
+    services.mkdir()
+    for entry in Path("/usr/share/applications").glob("*.desktop"):
+        service = Path("/usr/share/dbus-1/services") / f"{entry.stem}.service"
+        if service.is_file() and "\nDBusActivatable=true" in entry.read_text(errors="replace"):
+            command = re.search(r"^Exec=(\S+)(.*)$", service.read_text(), re.M)
+            program = command and shutil.which(command[1])
+            if program:  # some name it without its path, which only systemd finds
+                (services / service.name).write_text(f"[D-BUS Service]\nName={entry.stem}\nExec={program}{command[2]}\n")
+    conf = RUNTIME / "bus.conf"
+    conf.write_text(PRIVATE_BUS.replace("  <auth>", f"  <servicedir>{services}</servicedir>\n  <auth>"))
+    address = RUNTIME / "bus.address"
+    with open(address, "w") as out:
+        subprocess.Popen(["dbus-daemon", "--nofork", f"--config-file={conf}", "--print-address=1"], stdin=subprocess.DEVNULL, stdout=out,
+                         stderr=subprocess.DEVNULL)
+    found = wait_for(lambda: address.read_text().strip(), 10)
+    if not found:
+        sys.exit("dbus-daemon did not start")
+    os.environ["DBUS_SESSION_BUS_ADDRESS"] = os.environ["DBUS_SYSTEM_BUS_ADDRESS"] = found
+
+
+def start_sound():
+    """A PipeWire with one made-up speaker and microphone, the one the showcase has, so the volume has
+    something to turn. Without the programs there is no sound at all."""
+    conf = REPO / "tests/showcase"
+    if not (conf / "pipewire.conf").is_file() or not all(shutil.which(p) for p in ("pipewire", "wireplumber")):
+        return
+    spawn("pipewire", "pipewire", "-c", str(conf / "pipewire.conf"))
+    if wait_for((RUNTIME / "pipewire-0").exists, 5):
+        profile = HOME / ".config/wireplumber/wireplumber.conf.d"
+        profile.mkdir(parents=True)
+        shutil.copy(conf / "wireplumber.conf", profile / "try.conf")
+        spawn("wireplumber", "wireplumber", "-p", "showcase")
+        for node, volume in (("SINK", "0.4"), ("SOURCE", "0.7")):
+            wait_for(lambda n=node, v=volume: subprocess.run(["wpctl", "set-volume", f"@DEFAULT_AUDIO_{n}@", v], capture_output=True).returncode == 0, 3)
+
+
+def ask(instance, *words):
+    return subprocess.run(["hyprctl", "-i", instance, *words], capture_output=True, text=True).stdout
+
+
+def right_size(instance):
+    """The size a new output has before its rule is read sometimes wins over the rule: ask once more.
+    Any other size is the desktop's, which may tile its windows."""
+    size = os.environ["DRIFT_TRY_SIZE"]
+    if size != FIRST_SIZE and f"{FIRST_SIZE}@" in ask(instance, "monitors"):
+        ask(instance, "eval", f'hl.monitor({{ output = "WAYLAND-1", mode = "{size}@60", position = "0x0", scale = 1 }})')
+
+
+def say_ready(hyprland):
+    """In a thread: Hyprland is up and the first surfaces are on its window."""
+    folder = RUNTIME / "hypr"
+    def up():
+        for instance in folder.glob("*") if folder.is_dir() else ():
+            out = ask(instance.name, "layers", "-j")
+            if '"drift-bar"' in out and '"drift-dock' in out:
+                return instance.name
+        return hyprland.poll() is not None
+    found = wait_for(up, 60)
+    if found and hyprland.poll() is None:
+        right_size(found)
+        print("ready", flush=True)
+    elif hyprland.poll() is None:
+        print("the bar and the dock did not come up within a minute", flush=True)
+        hyprland.terminate()
+
+
+def main():
+    # The connection to the desktop is for Hyprland alone: no other program here gets it.
+    window = int(os.environ.pop("WAYLAND_SOCKET"))
+    os.set_inheritable(window, False)
+    make_home()
+    start_bus()
+    start_sound()
+    config = HOME / ".config/hypr/hyprland.lua"
+    hyprland = spawn("hyprland", "Hyprland", "-c", str(config), pass_fds=(window,), cwd=HOME, env={**os.environ, "WAYLAND_SOCKET": str(window)})
+    os.close(window)
+    threading.Thread(target=say_ready, args=(hyprland,), daemon=True).start()
+    code = hyprland.wait()
+    if code:
+        logs = sorted((RUNTIME / "hypr").glob("*/hyprland.log")) + [LOGS / "hyprland.log"]
+        for log in logs:
+            print("\n".join(log.read_text(errors="replace").splitlines()[-12:]), flush=True)
+    return 1 if code else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

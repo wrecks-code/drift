@@ -1,0 +1,5 @@
+hwmon /sys/class/hwmon/hwmon0 ACAD
+hwmon /sys/class/hwmon/hwmon1 nvme
+zone /sys/class/thermal/thermal_zone0 acpitz
+zone /sys/class/thermal/thermal_zone1 TCPU
+zone /sys/class/thermal/thermal_zone2 x86_pkg_temp

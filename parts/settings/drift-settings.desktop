@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Drift Settings
+Comment=Every setting of the Drift desktop
+Exec=drift settings
+TryExec=drift
+Icon=drift
+StartupWMClass=drift-settings
+Categories=Settings;
+Keywords=drift;settings;preferences;desktop;

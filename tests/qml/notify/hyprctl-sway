@@ -1,0 +1,8 @@
+#!/bin/sh
+# Stand-in for hyprctl in the popups' window test (popups.qml): one monitor, named as the headless
+# sway's output, focused, no fullscreen window. Anything else is only logged.
+case "$*" in
+"-j monitors") echo '[{"id":0,"name":"HEADLESS-1","model":"headless","description":"headless","x":0,"y":0,"focused":true,"activeWorkspace":{"id":1}}]' ;;
+"-j clients") echo '[]' ;;
+*) echo "hyprctl $*" >>"$HOME/calls.log" ;;
+esac

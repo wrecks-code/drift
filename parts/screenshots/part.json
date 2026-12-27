@@ -1,0 +1,22 @@
+{
+    "kind": "page",
+    "name": "Screenshots",
+    "pageName": "Screenshots & Clipboard",
+    "what": "What a screenshot does (copy, save or both) and whether a screen recording includes sound",
+    "keywords": ["screen recording", "capture", "print screen"],
+    "doc": "Screenshots (Print keys: region, monitor, window) copied, saved or both, the colour picker, the text of a region (Super+Print, tesseract), and screen recordings (Shift+Print) with or without sound; the keys come with the Drift bar",
+    "icon": "screenshot_region",
+    "store": "driftScreenshots",
+    "pageAfter": "driftKeys",
+    "host": "settings",
+    "group": "Tools & Games",
+    "files": {
+        "bin/drift-record": ".local/bin/drift-record",
+        "bin/drift-screenshot": ".local/bin/drift-screenshot"
+    },
+    "migrations": [
+        {"from": "driftPrivacyIndicator.afterShot", "to": "afterShot"},
+        {"from": "driftPrivacyIndicator.recordSound", "to": "recordSound"}
+    ],
+    "needs": ["wf-recorder", "pactl", "grimblast", "hyprpicker", "slurp", "jq", "libnotify", "xdg-utils", "xdg-user-dirs", "wl-clipboard"]
+}

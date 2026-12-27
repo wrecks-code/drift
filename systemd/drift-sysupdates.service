@@ -1,0 +1,15 @@
+[Unit]
+Description=Drift · System updates (counts pending package, Flatpak and firmware updates; never installs)
+# Started by drift-sysupdates.timer, and by Settings → Updates' "Check now" (drift-sysupdates itself).
+PartOf=drift-session.target
+# A check that fails shows, instead of the count only getting older.
+OnFailure=drift-failed@%n.service
+
+[Service]
+# differs: Slice: a short read of the package manager's state, behind everything the user does, not part of the desktop.
+Type=oneshot
+ExecStart=%h/.local/bin/drift-sysupdates
+Nice=19
+IOSchedulingClass=idle
+CPUWeight=idle
+TimeoutStartSec=10min

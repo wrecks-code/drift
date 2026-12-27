@@ -1,0 +1,9 @@
+{
+    "items": [
+        { "app": "Ghostty", "version": "1.3", "time": "2026-12-05T10:00:00Z", "text": "Tabs in the title bar" },
+        { "app": "Firefox", "version": "146", "time": "2026-11-20T10:00:00Z", "text": "Split view" }
+    ],
+    "attention": [{ "text": "Merge pacnew for /etc/pacman.conf" }],
+    "lastRun": { "time": "2026-12-05T10:00:00Z", "status": "ok", "counts": { "repo": 12, "aur": 2 } },
+    "rebootRecommendedAt": "2000-01-01T00:00:00Z"
+}

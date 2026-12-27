@@ -1,0 +1,82 @@
+#!/usr/bin/python3
+"""drift-rescue: the keyboard back from a Drift surface that hangs, part of the rescue key
+Ctrl+Alt+Delete (hypr/drift/binds.lua).
+
+A surface that is open holds the keyboard for itself (its layer's keyboard focus is exclusive). If its
+process hangs, no key reaches any window, and the keys typed meanwhile are acted on once it runs again.
+This asks Hyprland (`hyprctl layers -j`) which of those layers are mapped, kills each one's process at
+once (SIGKILL: the keys it holds go with it, the layer goes and the keyboard goes back to the window) and
+restarts its unit without waiting. It needs no Drift process to answer: Hyprland runs it, and it talks
+only to Hyprland and systemd. With none of those layers mapped it does nothing.
+
+The password dialog (drift-polkit) is left to the rescue key's own restart of its unit; the launcher's
+layer counts only on the overlay level, where it is open (Empty Workspace keeps it on the top level and
+never takes the keyboard there for itself).
+
+  drift-rescue          free the keyboard (what the rescue key runs)
+  drift-rescue --list   print "<pid> <unit> <namespace>" for each layer it would end, end nothing
+"""
+import json
+import os
+import signal
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(os.path.realpath(__file__)).parent))
+from drift_lib.helpers import check_args  # noqa: E402
+
+# Layer namespace -> the unit that owns it, for every layer that takes the keyboard for itself.
+HOLDERS = {
+    "drift-launcher": "drift-launcher",
+    "drift-overview": "drift-overview",
+    "drift-switcher": "drift-switcher",
+    "drift-clipboard": "drift-clipboard",
+    "drift-power": "drift-power",
+    "drift-bar-popout": "drift-bar",
+    "drift-bar-wifi": "drift-bar",
+    "drift-bar-bluetooth": "drift-bar",
+}
+# Only on this level does the namespace hold the keyboard (3: overlay).
+LEVEL = {"drift-launcher": "3"}
+
+
+def holders(layers):
+    """[(pid, unit, namespace)] for the mapped layers that hold the keyboard, one per pid."""
+    out, seen = [], set()
+    for monitor in layers.values():
+        for level, items in monitor.get("levels", {}).items():
+            for layer in items:
+                ns, pid = layer.get("namespace", ""), layer.get("pid", 0)
+                if ns not in HOLDERS or LEVEL.get(ns, level) != level or not pid or pid in seen:
+                    continue
+                seen.add(pid)
+                out.append((pid, HOLDERS[ns], ns))
+    return out
+
+
+def main(argv):
+    check_args(argv, __doc__, ([], ["--list"]))
+    try:
+        text = subprocess.run(["hyprctl", "layers", "-j"], capture_output=True, text=True, timeout=3).stdout
+        found = holders(json.loads(text or "{}"))
+    except (OSError, ValueError, subprocess.TimeoutExpired) as e:
+        print(f"drift-rescue: no layers from Hyprland: {e}", file=sys.stderr)
+        return 1
+    if argv == ["--list"]:
+        for pid, unit, ns in found:
+            print(pid, unit, ns)
+        return 0
+    for pid, unit, ns in found:
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except OSError:
+            pass
+        print(f"drift-rescue: {ns} held the keyboard: ended pid {pid}, restarting {unit}", file=sys.stderr)
+    for unit in dict.fromkeys(unit for _, unit, _ in found):
+        subprocess.run(["systemctl", "--user", "restart", "--no-block", unit + ".service"], timeout=5)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

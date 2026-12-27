@@ -1,0 +1,54 @@
+{
+    "kind": "surface",
+    "name": "Window Switcher",
+    "pageOn": "driftOverview",
+    "what": "Window switcher on Alt+Tab with live previews",
+    "icon": "web_asset",
+    "store": "driftSwitcher",
+    "qs": "switcher",
+    "service": "drift-switcher",
+    "shortcuts": [
+        "driftswitcher:click-",
+        "driftswitcher:next-",
+        "driftswitcher:prev-",
+        "driftswitcher:commit",
+        "driftswitcher:release"
+    ],
+    "optional": true,
+    "offNote": "Alt+Tab and the mouse's top button do nothing.",
+    "migrations": [
+        {
+            "from": "previewHeight",
+            "to": "size",
+            "values": {
+                "90": "small",
+                "100": "small",
+                "110": "small",
+                "120": "small",
+                "130": "normal",
+                "140": "normal",
+                "150": "normal",
+                "160": "normal",
+                "170": "normal",
+                "180": "large",
+                "190": "large",
+                "200": "large",
+                "210": "large",
+                "220": "large",
+                "230": "large",
+                "240": "large",
+                "250": "large",
+                "260": "large"
+            }
+        },
+        {
+            "from": "dim",
+            "removed": true
+        }
+    ],
+    "settings": {
+        "scope": {"label": "Which windows", "options": [{"value": "monitor", "label": "This monitor"}, {"value": "all", "label": "All monitors"}]},
+        "titles": {"label": "Window titles"},
+        "livePreviews": {"label": "Live window previews"}
+    }
+}

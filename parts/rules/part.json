@@ -1,0 +1,13 @@
+{
+    "kind": "page",
+    "name": "Window Rules",
+    "pageOn": "driftHypr",
+    "what": "Your own rules per app: float or tile, size, workspace, monitor",
+    "doc": "Rules per app (float or tile, size, centre, workspace, monitor, pin, opaque); drift apply writes them to ~/.config/drift/rules-settings.lua, which hypr/drift/rules.lua applies after Drift's own rules",
+    "icon": "rule",
+    "store": "driftRules",
+    "needs": ["hyprland"],
+    "settings": {
+        "rules": {"label": "Rules", "count": "rule"}
+    }
+}

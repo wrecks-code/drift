@@ -1,0 +1,20 @@
+#!/bin/sh
+# drift · the bar's tray: asks a tray item for its own context menu. Usage: drift-tray-contextmenu <item id> <x> <y>
+# An item without a DBusMenu (a Wine app through xembedsniproxy) offers no menu to draw: the host
+# calls org.kde.StatusNotifierItem.ContextMenu(x, y) and the item opens its own at that point.
+# Quickshell does not expose the call or the item's bus name, so the item is found by its Id
+# among the watcher's registered items.
+id=$1
+x=${2:-0}
+y=${3:-0}
+[ -n "$id" ] || exit 2
+busctl --user get-property org.kde.StatusNotifierWatcher /StatusNotifierWatcher org.kde.StatusNotifierWatcher RegisteredStatusNotifierItems |
+    grep -o '"[^"]*"' | tr -d '"' |
+    while read -r entry; do
+        svc=${entry%%/*}
+        path=/${entry#*/}
+        got=$(busctl --user get-property "$svc" "$path" org.kde.StatusNotifierItem Id 2>/dev/null) || continue
+        [ "$got" = "s \"$id\"" ] || continue
+        busctl --user call "$svc" "$path" org.kde.StatusNotifierItem ContextMenu ii "$x" "$y"
+        exit $?
+    done

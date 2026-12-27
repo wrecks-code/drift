@@ -1,0 +1,23 @@
+{
+    "$version": 1,
+    "driftBar": {
+        "leftItems": ["windowTitle"],
+        "centerItems": ["nextMeeting", "separator", "weatherMoon", "time", "date", "separator", "workTime", "allDayEvents"],
+        "rightItems": ["updateNews", "media", "tray", "notificationBell", "privacyIndicator", "keyboardLayout", "quickSettings"]
+    },
+    "driftDock": {
+        "hideMode": "smart"
+    },
+    "driftNotifications": {
+        "sound": false,
+        "monitors": "all"
+    },
+    "driftWorkTime": {
+        "workFile": "~/.local/state/worktime/work.json"
+    },
+    "driftRegion": {
+        "latitude": "38.72",
+        "longitude": "-9.14",
+        "elevation": "50"
+    }
+}

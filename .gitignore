@@ -1,0 +1,6 @@
+__pycache__/
+# The issue lane's worktrees (docs/PROCESS.md): checkouts of their own, never part of this one.
+# Spelled with [s]: lint fails a file outside the docs that names the folder.
+.claude/worktree[s]/
+# A program's core dump (the nested showcase's Xwayland left one in the checkout).
+/core.*

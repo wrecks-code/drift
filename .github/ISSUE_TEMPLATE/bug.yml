@@ -1,0 +1,46 @@
+name: Report a bug
+description: Something looks wrong, does nothing or broke.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "English or German, both are fine. Everything you write here is public. Not looked yet? [HELP.md](https://github.com/wrecks-code/drift/blob/main/docs/HELP.md) goes by what you see."
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, and what did you expect instead?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The first line of `drift version`.
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options: [Arch Linux or a distribution based on it, Ubuntu 26.04, Something else]
+    validations:
+      required: true
+  - type: dropdown
+    id: gpu
+    attributes:
+      label: Graphics
+      options: [Intel, AMD, NVIDIA, "A laptop with two", I don't know]
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: What `drift doctor` says
+      description: Only the lines with FAIL or WARN.
+      render: text
+  - type: textarea
+    id: report
+    attributes:
+      label: Report and pictures
+      description: "`drift report` writes a text file with versions, checks and the last log lines; the values of your settings are cut out. Read it through, take out names and addresses that nobody should see, then drag it in here. The same for pictures."

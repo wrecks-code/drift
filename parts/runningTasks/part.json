@@ -1,0 +1,14 @@
+{
+    "kind": "widget",
+    "name": "Running Tasks",
+    "what": "Long jobs that run, and which of them waits for you or is finished; a click goes to its window",
+    "doc": "Long jobs that run (builds, downloads, coding agents), and which of them waits for you or is finished; a click goes to its window. `drift-task` says what runs: it wraps a command or is called from a program's hook",
+    "icon": "hourglass_top",
+    "store": "driftRunningTasks",
+    "helpers": ["drift-task", "drift-claude-tasks"],
+    "settings": {
+        "showRunning": {"label": "Show while tasks only run"},
+        "keepMinutes": {"label": "Keep finished tasks for", "options": [{"value": 10, "label": "10 min"}, {"value": 30, "label": "30 min"}, {"value": 120, "label": "2 h"}, {"value": 0, "label": "Until clicked"}]},
+        "claudeSessions": {"label": "Claude Code sessions"}
+    }
+}

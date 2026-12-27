@@ -1,0 +1,12 @@
+{
+  "name": "Command",
+  "icon": "terminal",
+  "description": "Shows what a command prints",
+  "zone": "right",
+  "popoutWidth": 340,
+  "display": true,
+  "defaults": {
+    "command": "date +'Week %V%nDay %j of the year'",
+    "everyMinutes": 5
+  }
+}

@@ -1,0 +1,4 @@
+module qs.parts.bar
+BarLayoutEditor 1.0 BarLayoutEditor.qml
+NewWidget 1.0 NewWidget.qml
+Settings 1.0 Settings.qml

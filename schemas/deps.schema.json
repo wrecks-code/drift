@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "deps.json",
+  "description": "The programs Drift's parts run, with what stops working without each and its package on Arch and Ubuntu (docs/INSTALL.md; `drift deps`). Checked by drift lint, which also checks what a schema can't: ids once, sources that exist, every entry needed by a part.",
+  "type": "object",
+  "required": ["deps", "sources"],
+  "additionalProperties": false,
+  "properties": {
+    "$comment": {"type": "string"},
+    "deps": {"type": "array", "items": {"$ref": "#/$defs/dep"}},
+    "sources": {"type": "object", "additionalProperties": {"$ref": "#/$defs/source"}}
+  },
+  "$defs": {
+    "package": {"type": ["string", "null"], "minLength": 1},
+    "dep": {
+      "type": "object",
+      "required": ["id", "check", "what", "without", "arch", "ubuntu"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "check": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "additionalProperties": false,
+          "properties": {
+            "command": {"type": "string", "minLength": 1},
+            "anyPath": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+            "font": {"type": "string", "minLength": 1}
+          }
+        },
+        "what": {"type": "string", "minLength": 1},
+        "without": {"type": "string", "minLength": 1},
+        "arch": {"$ref": "#/$defs/package"},
+        "ubuntu": {"$ref": "#/$defs/package"},
+        "aur": {"type": "boolean", "description": "the arch package is in the AUR"},
+        "source": {"type": "string", "minLength": 1},
+        "group": {"type": "string", "minLength": 1},
+        "optional": {"type": "boolean"},
+        "commands": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "minVersion": {
+          "type": "object",
+          "required": ["argv", "min"],
+          "additionalProperties": false,
+          "properties": {
+            "argv": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+            "min": {"type": "string", "pattern": "^[0-9]+(\\.[0-9]+)+$"}
+          }
+        }
+      }
+    },
+    "source": {
+      "type": "object",
+      "required": ["title", "steps"],
+      "additionalProperties": false,
+      "properties": {
+        "title": {"type": "string", "minLength": 1},
+        "version": {"type": "string", "pattern": "^[0-9]+(\\.[0-9]+)+$"},
+        "commit": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+        "arch": {"type": "boolean", "description": "the steps work on Arch too (no apt), so an AUR program can be built without an AUR helper"},
+        "steps": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+        "needs": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "note": {"type": "string"}
+      }
+    }
+  }
+}

@@ -1,0 +1,50 @@
+{
+    "kind": "surface",
+    "name": "Overview",
+    "pageName": "Overview & Switcher",
+    "what": "Live workspace cards on Super+Tab",
+    "icon": "view_agenda",
+    "store": "driftOverview",
+    "machineKeys": ["monitors"],
+    "uses": ["wallpaper"],
+    "group": "Windows & Workspaces",
+    "pageAfter": "driftWorkspaces",
+    "qs": "overview",
+    "service": "drift-overview",
+    "shortcuts": [
+        "driftoverview:click-",
+        "driftoverview:toggle-"
+    ],
+    "optional": true,
+    "offNote": "Super+Tab and Super+O do nothing.",
+    "migrations": [
+        {
+            "from": "perColumn",
+            "removed": true
+        },
+        {
+            "from": "gap",
+            "removed": true
+        },
+        {
+            "from": "zoom",
+            "removed": true
+        },
+        {
+            "from": "dim",
+            "removed": true
+        },
+        {"from": "openOn", "to": "monitors", "values": {"pointer": "focused", "all": "all"}}
+    ],
+    "keys": [
+        {"key": "SUPER + TAB", "description": "workspace overview"},
+        {"key": "SUPER + O", "description": "workspace overview"}
+    ],
+    "settings": {
+        "cardSize": {"label": "Size", "min": 15, "max": 45, "unit": "%"},
+        "livePreviews": {"label": "Live window previews"},
+        "appIcons": {"label": "App icon on every window"},
+        "wallpaper": {"label": "Wallpaper behind the windows"},
+        "numbers": {"label": "Workspace numbers"}
+    }
+}

@@ -1,0 +1,15 @@
+{
+    "kind": "widget",
+    "name": "Device Batteries",
+    "what": "Battery of the controller while it is connected, and of any other device that is nearly empty",
+    "icon": "battery_horiz_075",
+    "store": "driftDeviceBatteries",
+    "helpers": ["drift-controller-battery"],
+    "suites": ["powerprofiles"],
+    "needs": ["upower", "libnotify"],
+    "settings": {
+        "others": {"label": "Mouse, keyboard and others", "options": [{"value": "low", "label": "When nearly empty"}, {"value": "always", "label": "Always"}, {"value": "never", "label": "Never"}]},
+        "lowPercent": {"label": "Nearly empty from", "min": 5, "max": 50, "step": 5, "unit": "%"},
+        "lowAlert": {"label": "Warn when one is nearly empty"}
+    }
+}

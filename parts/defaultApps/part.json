@@ -1,0 +1,13 @@
+{
+    "kind": "page",
+    "name": "Default Apps",
+    "what": "Which app opens links, mail, folders, pictures, PDFs, videos, music and text, and which terminal apps run in",
+    "keywords": ["browser", "mail client", "file manager"],
+    "doc": "Which app opens links, mail, folders, pictures, PDFs, videos, music and text, and which terminal apps run in: written to ~/.config/mimeapps.list and xdg-terminals.list, read fresh when the page opens (drift-default-apps)",
+    "icon": "apps",
+    "store": "driftDefaultApps",
+    "pageAfter": "driftAutostart",
+    "group": "System",
+    "helpers": ["drift-default-apps"],
+    "needs": ["xdg-terminal-exec"]
+}

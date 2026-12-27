@@ -1,0 +1,132 @@
+#!/usr/bin/python3
+"""drift-controller-battery: the battery of a wireless controller neither the kernel nor UPower reports.
+
+  drift-controller-battery
+
+Knows the ASUS ROG Raikiri II on its 2.4 GHz dongle (0b05:1c92, hidraw interface 1, report 0xb0).
+Prints a JSON line on every change until the dongle goes, then ends:
+
+  {"connected": true, "level": 80, "charging": false}    level null: not told yet
+  {"connected": false}
+
+Without the dongle, or without the right to open it (a udev rule with uaccess), it ends at once and
+says nothing. The bar's Peripherals service starts it while the dongle is plugged in.
+
+It sends two questions and never anything else: the firmware updater uses the same report. The
+dongle answers "connected" itself, also while the controller is off. The controller sleeps after 3
+minutes idle, so its battery is asked for less often than that (BATTERY_S): even if the question
+counted as use, the controller would still go to sleep in between.
+"""
+import json
+import os
+import select
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(os.path.realpath(__file__)).parents[2] / "bin"))
+from drift_lib.helpers import check_args  # noqa: E402
+
+HID_ID = "0B05:00001C92"
+INTERFACE = 1
+REPORT = 0xB0
+CONNECTED = bytes([0x12, 0x00, 0x02, 0x00])
+BATTERY = bytes([0x12, 0x04, 0x00, 0x00])
+CONNECTED_S = 10
+BATTERY_S = 240
+ANSWER_S = 0.5
+# Asked again at the next look when the first answers after connecting hold no level.
+TRIES = 3
+
+
+def find(sysfs="/sys/class/hidraw"):
+    """The dongle's /dev/hidraw*, None without one."""
+    for node in sorted(Path(sysfs).glob("hidraw*")):
+        try:
+            if HID_ID not in (node / "device/uevent").read_text().upper():
+                continue
+        except OSError:
+            continue
+        # …/<usb interface, "3-2:1.1">/<hid device>
+        if (node / "device").resolve().parent.name.endswith(f".{INTERFACE}"):
+            return f"/dev/{node.name}"
+    return None
+
+
+def ask(fd, query, wait=ANSWER_S):
+    """The answer's payload (after the report id), None when none came. Other reports are skipped:
+    ASUS's own page may be talking to the dongle too."""
+    os.write(fd, bytes([REPORT]) + query.ljust(63, b"\0"))
+    end = time.monotonic() + wait
+    while (left := end - time.monotonic()) > 0:
+        if not select.select([fd], [], [], left)[0]:
+            break
+        data = os.read(fd, 64)
+        if len(data) >= 11 and data[0] == REPORT and data[1:3] == query[:2]:
+            return data[1:]
+    return None
+
+
+def drain(fd):
+    """Drops what came in between two looks, so an old answer is never taken for the new one."""
+    while select.select([fd], [], [], 0)[0]:
+        if not os.read(fd, 64):
+            return
+
+
+class Reader:
+    def __init__(self, fd):
+        self.fd = fd
+        self.connected = None
+        self.level = None
+        self.charging = False
+        self.due = 0
+        self.tries = 0
+
+    def look(self, now):
+        """One look; the state to print."""
+        drain(self.fd)
+        a = ask(self.fd, CONNECTED)
+        if a is not None:
+            on = a[4] == 1
+            if on != self.connected:
+                self.level, self.charging, self.due, self.tries = None, False, 0, TRIES
+            self.connected = on
+        if self.connected and now >= self.due:
+            b = ask(self.fd, BATTERY)
+            if b is not None and 1 <= b[4] <= 100:
+                self.level, self.charging = b[4], b[9] == 1
+                self.due = now + BATTERY_S
+            else:
+                self.tries -= 1
+                self.due = 0 if self.tries > 0 else now + BATTERY_S
+        if not self.connected:
+            return {"connected": False}
+        return {"connected": True, "level": self.level, "charging": self.charging}
+
+
+def main():
+    path = find()
+    if path is None:
+        return 0
+    try:
+        fd = os.open(path, os.O_RDWR | os.O_NONBLOCK)
+    except OSError:
+        return 0
+    reader, last = Reader(fd), None
+    try:
+        while True:
+            state = reader.look(time.monotonic())
+            if state != last:
+                print(json.dumps(state), flush=True)
+                last = state
+            time.sleep(CONNECTED_S)
+    except OSError:
+        return 0
+    finally:
+        os.close(fd)
+
+
+if __name__ == "__main__":
+    check_args(sys.argv[1:], __doc__, [[]])
+    sys.exit(main())

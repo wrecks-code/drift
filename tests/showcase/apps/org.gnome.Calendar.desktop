@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Calendar
+GenericName=Calendar
+Comment=Manage your calendars
+Icon=org.gnome.Calendar
+Exec=gnome-calendar
+Categories=GNOME;GTK;Office;Calendar;

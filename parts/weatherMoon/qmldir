@@ -1,0 +1,10 @@
+module qs.parts.weatherMoon
+MoonDisc 1.0 MoonDisc.qml
+Popout 1.0 Popout.qml
+Settings 1.0 Settings.qml
+SkyIcon 1.0 SkyIcon.qml
+SkyPopout 1.0 SkyPopout.qml
+WeatherIcon 1.0 WeatherIcon.qml
+WeatherMoon 1.0 WeatherMoon.qml
+WeatherPill 1.0 WeatherPill.qml
+Widget 1.0 Widget.qml

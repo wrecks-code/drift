@@ -1,0 +1,20 @@
+module qs.parts.quickSettings
+AppVolumes 1.0 AppVolumes.qml
+AudioPage 1.0 AudioPage.qml
+BluetoothPage 1.0 BluetoothPage.qml
+DriveLine 1.0 DriveLine.qml
+DriveMeter 1.0 DriveMeter.qml
+singleton KeepAwake 1.0 KeepAwake.qml
+PageHead 1.0 PageHead.qml
+PageRow 1.0 PageRow.qml
+Popout 1.0 Popout.qml
+PowerPage 1.0 PowerPage.qml
+ProfileSwitch 1.0 ProfileSwitch.qml
+QuickPill 1.0 QuickPill.qml
+QuickSlider 1.0 QuickSlider.qml
+Settings 1.0 Settings.qml
+Status 1.0 Status.qml
+Tile 1.0 Tile.qml
+UserLine 1.0 UserLine.qml
+Widget 1.0 Widget.qml
+WifiPage 1.0 WifiPage.qml

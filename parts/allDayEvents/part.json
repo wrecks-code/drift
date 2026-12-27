@@ -1,0 +1,10 @@
+{
+    "kind": "widget",
+    "name": "All-Day Events",
+    "what": "Today's all-day events from the calendar feed, with the full titles in the popout",
+    "doc": "Today's all-day events from the calendar feed (holidays, birthdays and the like), the full titles in the popout; hidden without one",
+    "icon": "event",
+    "store": "driftAllDayEvents",
+    "uses": ["calendar"],
+    "display": true
+}

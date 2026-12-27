@@ -1,0 +1,345 @@
+#!/usr/bin/python3
+"""drift · Game Streaming: Sunshine on and off, and the screen while a client is connected.
+
+  drift-streaming            the service (drift-streaming.service): follows Sunshine and its clients
+  drift-streaming status     what the Quick Settings tile shows, as JSON: {"sunshine": "missing" |
+                             "stopped" | "starting" | "running", "clients": <number>}
+  drift-streaming start | stop | toggle
+                             start or stop Sunshine's user unit (the tile)
+
+Sunshine says when a client comes and goes only in its log: "CLIENT CONNECTED" and "CLIENT
+DISCONNECTED", the second also when the client timed out (then Sunshine runs no "undo" of its own
+prep commands: a screen it darkened stays dark). So the service reads the log as it grows (a stat a
+second, no process) and, while Sunshine runs, its main pid (/proc). When the first client comes:
+- the display profile picked on the page is put into effect for now (`drift-displays use`, nothing
+  chosen; `drift-displays unuse` puts the monitors back as they were);
+- with "Screen dark" the laptop's backlight goes to 0 through logind (the panel keeps drawing, or
+  there would be nothing to stream).
+When the last one leaves or times out, when Sunshine stops, and when this service stops, both come
+back. What to undo is kept in ~/.local/state/drift/streaming/restore.json, so a crash or a new login
+still finds the way back.
+
+The service writes what it sees to $XDG_RUNTIME_DIR/drift/streaming/status.json (the tile watches
+it) and removes it when it stops. The settings are driftStreaming's, read at each connect.
+Sunshine's unit: sunshine.service (Arch) or app-dev.lizardbyte.app.Sunshine.service (its .deb).
+Its log: `log_path` in ~/.config/sunshine/sunshine.conf, else sunshine.log next to it.
+DRIFT_DISPLAYS, DRIFT_STREAMING_SYSFS and DRIFT_STREAMING_TICK are for the tests.
+Standard library only.
+"""
+from functools import partial
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+REPO = Path(os.path.realpath(__file__)).parent.parent.parent
+sys.path.insert(0, str(REPO / "bin"))
+from drift_lib.helpers import log as drift_log  # noqa: E402
+from drift_lib.helpers import usage, write_atomic  # noqa: E402
+from drift_lib.paths import CONFIG_HOME, DRIFT_STATE, RUNTIME as RUNTIME_HOME  # noqa: E402
+from drift_lib.registry import read_defaults  # noqa: E402
+from drift_lib.settings import load_store  # noqa: E402
+
+HOME = Path.home()
+CONFIG = CONFIG_HOME
+RUNTIME = RUNTIME_HOME / "drift/streaming"
+# Where a service started by an older version keeps its pid, for one release.
+OLD_PIDFILE = RUNTIME_HOME / "drift-streaming/pid"
+STATUS = RUNTIME / "status.json"
+PIDFILE = RUNTIME / "pid"
+RESTORE = DRIFT_STATE / "streaming/restore.json"
+SYSFS = Path(os.environ.get("DRIFT_STREAMING_SYSFS") or "/sys/class/backlight")
+DISPLAYS = os.environ.get("DRIFT_DISPLAYS") or str(HOME / ".local/bin/drift-displays")
+DEFAULTS = Path(os.path.realpath(__file__)).with_name("defaults.js")
+TICK = float(os.environ.get("DRIFT_STREAMING_TICK") or 1)
+UNITS = ("sunshine.service", "app-dev.lizardbyte.app.Sunshine.service")
+# While Sunshine is not running, how often its unit is asked again (a start by the tile pokes at once).
+ASK_EVERY = 10
+CONNECTED = "CLIENT CONNECTED"
+DISCONNECTED = "CLIENT DISCONNECTED"
+# The first line of every Sunshine start: the clients counted before it are gone.
+STARTED = re.compile(r"Info: Sunshine version")
+
+
+log = partial(drift_log, "drift-streaming")
+
+
+def run(*argv, timeout=15):
+    try:
+        r = subprocess.run(argv, capture_output=True, text=True, timeout=timeout)
+        return r.returncode, r.stdout
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return 1, str(e)
+
+
+# ---- Sunshine's unit and log ----
+
+def unit_state():
+    """(unit, ActiveState, MainPID) of the first Sunshine unit systemd knows; (None, "missing", 0)."""
+    for unit in UNITS:
+        code, out = run("systemctl", "--user", "show", "-p", "LoadState", "-p", "ActiveState", "-p", "MainPID", unit)
+        props = dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
+        if code == 0 and props.get("LoadState") == "loaded":
+            return unit, props.get("ActiveState", "inactive"), int(props.get("MainPID") or 0)
+    return None, "missing", 0
+
+
+def shown(active):
+    return {"active": "running", "activating": "starting", "reloading": "running", "missing": "missing"}.get(active, "stopped")
+
+
+def log_path():
+    folder = CONFIG / "sunshine"
+    try:
+        for line in (folder / "sunshine.conf").read_text().splitlines():
+            key, _, value = line.partition("=")
+            if key.strip() == "log_path" and value.strip():
+                p = Path(os.path.expanduser(value.strip()))
+                return p if p.is_absolute() else folder / p
+    except OSError:
+        pass
+    return folder / "sunshine.log"
+
+
+def count(lines, clients=0):
+    """The clients connected after these log lines, from `clients` before them."""
+    for line in lines:
+        if STARTED.search(line):
+            clients = 0
+        elif CONNECTED in line and DISCONNECTED not in line:
+            clients += 1
+        elif DISCONNECTED in line:
+            clients = max(0, clients - 1)
+    return clients
+
+
+class Log:
+    """Sunshine's log, read as it grows. A new file (Sunshine rotates it at each start) or a shorter
+    one is read from its start."""
+
+    def __init__(self, path):
+        self.path, self.ino, self.pos, self.rest = path, None, 0, ""
+
+    def skip(self):
+        """Start at the end: what is there now was counted (or is history)."""
+        try:
+            st = self.path.stat()
+            self.ino, self.pos = st.st_ino, st.st_size
+        except OSError:
+            self.ino, self.pos = None, 0
+
+    def new_lines(self):
+        try:
+            st = self.path.stat()
+        except OSError:
+            return []
+        if st.st_ino != self.ino or st.st_size < self.pos:
+            self.ino, self.pos, self.rest = st.st_ino, 0, ""
+        if st.st_size == self.pos:
+            return []
+        try:
+            with open(self.path, "rb") as f:
+                f.seek(self.pos)
+                data = f.read()
+        except OSError:
+            return []
+        self.pos += len(data)
+        text = self.rest + data.decode("utf-8", "replace")
+        lines = text.split("\n")
+        self.rest = lines.pop()
+        return lines
+
+
+# ---- the screen while a client is connected ----
+
+def settings():
+    defaults, _ = read_defaults(DEFAULTS)
+    store, _ = load_store()
+    own = (store or {}).get("driftStreaming")
+    return {**(defaults or {}), **(own if isinstance(own, dict) else {})}
+
+
+def backlight():
+    """The laptop's backlight device, by the kernel's preference: firmware, platform, raw."""
+    rank = {"firmware": 0, "platform": 1, "raw": 2}
+    found = []
+    for d in sorted(SYSFS.glob("*")):
+        try:
+            found.append((rank.get((d / "type").read_text().strip(), 3), d.name))
+        except OSError:
+            continue
+    return min(found)[1] if found else None
+
+
+def brightness(device):
+    try:
+        return int((SYSFS / device / "brightness").read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def set_brightness(device, value):
+    """Through logind (no write right on sysfs needed), else brightnessctl."""
+    code, out = run("busctl", "--json=short", "get-property", "org.freedesktop.login1", "/org/freedesktop/login1/user/self",
+                    "org.freedesktop.login1.User", "Display")
+    try:
+        session = json.loads(out)["data"][1]
+    except (ValueError, KeyError, IndexError, TypeError):
+        session = ""
+    if code == 0 and session and session != "/":
+        code, _ = run("busctl", "call", "org.freedesktop.login1", session, "org.freedesktop.login1.Session",
+                      "SetBrightness", "ssu", "backlight", device, str(value))
+        if code == 0:
+            return True
+    code, _ = run("brightnessctl", "-q", "-d", device, "set", str(value))
+    return code == 0
+
+
+def darken():
+    """Called when the first client comes: what to undo first, then the change."""
+    s = settings()
+    undo = {"at": time.time()}
+    profile = s.get("profile") if isinstance(s.get("profile"), str) else ""
+    device = backlight() if s.get("darkScreen") is True else None
+    value = brightness(device) if device else None
+    if profile:
+        undo["profile"] = profile
+    if device and value:
+        undo["backlight"] = {"device": device, "value": value}
+    if len(undo) > 1:
+        RESTORE.parent.mkdir(parents=True, exist_ok=True)
+        write_atomic(RESTORE, json.dumps(undo) + "\n")
+    if profile:
+        code, out = run(DISPLAYS, "use", profile)
+        if code:
+            log(f"display profile {profile!r} not used:", out.strip()[:200])
+    if "backlight" in undo:
+        set_brightness(device, 0)
+
+
+def restore():
+    """The way back, whatever was changed (also after a crash, from the file)."""
+    try:
+        undo = json.loads(RESTORE.read_text())
+    except (OSError, ValueError):
+        return
+    if undo.get("profile"):
+        code, out = run(DISPLAYS, "unuse")
+        if code:
+            log("display profile not put back:", out.strip()[:200])
+    b = undo.get("backlight")
+    if isinstance(b, dict) and b.get("device") and brightness(b["device"]) == 0:
+        set_brightness(b["device"], int(b.get("value") or 1))
+    RESTORE.unlink(missing_ok=True)
+
+
+# ---- the service ----
+
+class Watcher:
+    def __init__(self):
+        self.log = Log(log_path())
+        self.unit, self.active, self.pid = unit_state()
+        self.clients = 0
+        self.asked = time.monotonic()
+        self.written = None
+        if self.active == "active" and self.pid:
+            # Sunshine runs already: its log since this start says who is connected.
+            self.clients = count(self.log.new_lines())
+        else:
+            self.log.skip()
+        if self.clients:
+            if not RESTORE.exists():
+                darken()
+        else:
+            restore()
+
+    def poke(self, *_):
+        self.asked = 0
+
+    def write(self):
+        status = {"sunshine": shown(self.active), "clients": self.clients}
+        if status != self.written:
+            RUNTIME.mkdir(parents=True, exist_ok=True)
+            write_atomic(STATUS, json.dumps(status) + "\n")
+            self.written = status
+
+    def step(self):
+        lines = self.log.new_lines()
+        running = self.active == "active" and self.pid and Path(f"/proc/{self.pid}").exists()
+        if lines or (self.active == "active" and not running) or time.monotonic() - self.asked > (ASK_EVERY if not running else 600):
+            self.unit, self.active, self.pid = unit_state()
+            self.asked = time.monotonic()
+        before = self.clients
+        self.clients = count(lines, self.clients) if self.active in ("active", "activating", "reloading") else 0
+        if before == 0 and self.clients > 0:
+            darken()
+        elif before > 0 and self.clients == 0:
+            restore()
+        self.write()
+
+    def stop(self):
+        restore()
+        STATUS.unlink(missing_ok=True)
+        PIDFILE.unlink(missing_ok=True)
+
+
+def serve():
+    w = Watcher()
+    RUNTIME.mkdir(parents=True, exist_ok=True)
+    PIDFILE.write_text(str(os.getpid()))
+    signal.signal(signal.SIGUSR1, w.poke)
+
+    def bye(*_):
+        w.stop()
+        sys.exit(0)
+    signal.signal(signal.SIGTERM, bye)
+    signal.signal(signal.SIGINT, bye)
+    w.write()
+    while True:
+        time.sleep(TICK)
+        w.step()
+
+
+def status():
+    try:
+        s = json.loads(STATUS.read_text())
+    except (OSError, ValueError):
+        unit, active, _ = unit_state()
+        s = {"sunshine": shown(active), "clients": 0}
+    print(json.dumps(s))
+
+
+def control(what):
+    unit, active, _ = unit_state()
+    if not unit:
+        sys.exit("Sunshine is not installed (no sunshine.service).")
+    if what == "toggle":
+        what = "stop" if active in ("active", "activating", "reloading") else "start"
+    code, out = run("systemctl", "--user", "--no-block", what, unit)
+    for pidfile in (PIDFILE, OLD_PIDFILE):
+        try:
+            os.kill(int(pidfile.read_text()), signal.SIGUSR1)
+            break
+        except (OSError, ValueError):
+            pass
+    if code:
+        sys.exit(out.strip()[:200])
+
+
+def main(args):
+    if not args:
+        serve()
+    elif args == ["status"]:
+        status()
+    elif len(args) == 1 and args[0] in ("start", "stop", "toggle"):
+        control(args[0])
+    else:
+        sys.exit(usage(__doc__, args))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

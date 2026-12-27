@@ -1,0 +1,360 @@
+#!/usr/bin/python3
+"""drift-wallpaper-source: drift · Wallpaper's online source. It only fills and prunes a cache
+folder; drift-wallpaper shows the pictures and rotates over them as over a folder.
+
+  drift-wallpaper-source fill             top up the pool of new pictures (drift-wallpaper runs it in the background)
+  drift-wallpaper-source next [CURRENT]   print the next picture, moved from the pool to the shown ones
+  drift-wallpaper-source keep             copy the current picture into the keep folder
+
+The cache is ~/.cache/drift/wallpapers/<source>/: `pool/` holds pictures not shown yet (POOL of them),
+`shown/` the ones shown, the newest `shownLimit` kept (never the picture of session.json), and
+`state.json` what the pool was fetched for, the search results not downloaded yet and the ids
+already taken, so no picture comes twice. When the settings that decide the pictures change (the
+search terms, "More like the ones I kept"), the pool goes and is fetched again. Without network `next` goes round the
+shown pictures, `fill` logs one line and tries again after RETRY_SECONDS; nothing pops up.
+
+More like the ones I kept: a kept picture keeps its source's name and id (`wallhaven-<id>.jpg` in the
+keep folder), so the source knows which of its pictures were kept for as long as the file is there. With
+`moreLikeKept` every other search is for one tag of one kept picture (the one kept last right after
+a keep), the others for the search terms; each then gives MIX pictures, so both reach the pool.
+
+A source is a class with `name`, `params(conf)` (what decides its pictures, or None when there is
+nothing to fetch), `search(params, screen, tag)` (pictures as {"id", "url"}; with a tag, pictures
+with it instead of the search terms) and `tags(id)` (a picture's tags); Wallhaven is the one now.
+
+DRIFT_WALLPAPER_SETTINGS, DRIFT_WALLPAPER_SESSION, XDG_CACHE_HOME, HYPRCTL and DRIFT_WALLHAVEN_URL are
+for the tests.
+"""
+from functools import partial
+import fcntl
+import json
+import os
+import random
+import re
+import shutil
+import subprocess
+import sys
+import time
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+sys.path.insert(0, str(Path(os.path.realpath(__file__)).parents[2] / "bin"))
+from drift_lib.helpers import log as drift_log  # noqa: E402
+from drift_lib.helpers import USER_AGENT, usage, write_atomic  # noqa: E402
+from drift_lib.paths import CACHE_HOME, CONFIG_HOME, STATE_HOME  # noqa: E402
+from drift_lib.settings import conf  # noqa: E402
+
+SETTINGS = Path(os.environ.get("DRIFT_WALLPAPER_SETTINGS") or CONFIG_HOME / "drift/settings.json")
+SESSION = Path(os.environ.get("DRIFT_WALLPAPER_SESSION") or STATE_HOME / "drift/session.json")
+CACHE = CACHE_HOME / "drift/wallpapers"
+HYPRCTL = os.environ.get("HYPRCTL") or "hyprctl"
+
+POOL = 5                # new pictures kept ready
+SEEN = 2000             # ids remembered, so a picture does not come again
+RETRY_SECONDS = 300     # after a failed fetch, `fill` waits this long (a `next` on an empty pool does not)
+SEARCH_GAP_SECONDS = 3  # at least this between two searches: far below Wallhaven's 45 a minute
+TIMEOUT_SECONDS = 10
+MAX_BYTES = 60 << 20
+EXTS = {".jpg", ".jpeg", ".png", ".webp"}
+MIX = 6                 # pictures taken from one search while searches take turns (terms, kept)
+
+
+log = partial(drift_log, "drift-wallpaper-source")
+
+
+def get(url, limit=MAX_BYTES):
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(req, timeout=TIMEOUT_SECONDS) as r:
+        data = r.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError(f"more than {limit >> 20} MB")
+    return data
+
+
+def largest_screen():
+    """The largest connected monitor as "WxH", landscape (a turned one counts as its long side), or None."""
+    try:
+        mons = json.loads(subprocess.run([HYPRCTL, "-j", "monitors"], capture_output=True, text=True, timeout=5).stdout)
+        sizes = [(int(m["width"]), int(m["height"])) for m in mons if not m.get("disabled")]
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        return None
+    if not sizes:
+        return None
+    w, h = max(sizes, key=lambda s: s[0] * s[1])
+    return f"{max(w, h)}x{min(w, h)}"
+
+
+class Wallhaven:
+    """wallhaven.cc's search: no key, always safe for work, category General (photos and art, no anime,
+    no people), landscape, at least the largest screen, random order (each search gives 24 others).
+    One search fills the pool several times over. Its `like:<id>` search would fit "more like this",
+    but it answers programs with a browser check (403); a tag search (`id:<tag>`) does not."""
+    name = "wallhaven"
+    API = os.environ.get("DRIFT_WALLHAVEN_URL") or "https://wallhaven.cc/api/v1/search"
+    INFO = API.rsplit("/", 1)[0] + "/w/"
+
+    def params(self, c):
+        """The search terms as typed (Wallhaven's syntax: words, +tag, -tag) and whether kept
+        pictures' tags take turns with them; None with neither."""
+        q, kept = c["search"].strip(), bool(c["moreLikeKept"])
+        return {"q": q, "categories": "100", "kept": kept} if q or kept else None
+
+    def tags(self, pid):
+        data = json.loads(get(self.INFO + pid, 1 << 20)).get("data") or {}
+        return [{"id": t["id"], "name": str(t.get("name", ""))} for t in data.get("tags") or []
+                if isinstance(t, dict) and isinstance(t.get("id"), int)]
+
+    def search(self, params, screen, tag=None):
+        query = {"q": f"id:{tag}" if tag is not None else params["q"], "categories": params["categories"],
+                 "purity": "100", "ratios": "landscape", "sorting": "random", "atleast": screen}
+        data = json.loads(get(f"{self.API}?{urllib.parse.urlencode(query)}", 1 << 20))
+        return [{"id": d["id"], "url": d["path"]} for d in data.get("data", [])
+                if isinstance(d, dict) and re.fullmatch(r"[A-Za-z0-9]+", str(d.get("id", "")))
+                and str(d.get("path", "")).startswith(("https://", "http://"))]
+
+
+SOURCES = {s.name: s for s in (Wallhaven(),)}
+
+
+class Cache:
+    def __init__(self, source):
+        self.source = source
+        self.dir = CACHE / source.name
+        self.pool = self.dir / "pool"
+        self.shown = self.dir / "shown"
+        self.state_file = self.dir / "state.json"
+        for d in (self.pool, self.shown):
+            d.mkdir(parents=True, exist_ok=True)
+
+    def lock(self, wait):
+        """The one `fill` or `next` that fetches; None when another one has it and `wait` is False."""
+        fh = open(self.dir / ".lock", "a")
+        try:
+            fcntl.flock(fh, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
+        except BlockingIOError:
+            fh.close()
+            return None
+        return fh
+
+    def state(self):
+        try:
+            s = json.loads(self.state_file.read_text())
+        except (OSError, ValueError):
+            s = {}
+        return s if isinstance(s, dict) else {}
+
+    def save(self, s):
+        write_atomic(self.state_file, json.dumps(s, indent=1) + "\n")
+
+    def kept(self, c):
+        """Ids of the kept pictures from this source, the one kept last first."""
+        folder = Path(os.path.expanduser(c["keepFolder"]))
+        name = re.compile(rf"{re.escape(self.source.name)}-([A-Za-z0-9]+)\.\w+")
+        try:
+            files = [p for p in folder.iterdir() if p.is_file() and name.fullmatch(p.name)]
+        except OSError:
+            return []
+        files.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+        return [name.fullmatch(p.name)[1] for p in files]
+
+    def tag(self, s, c):
+        """The tag for this search: None for the search terms, else one tag id of a kept picture (the
+        kept picture's tags are asked for once and remembered). Raises when asking fails."""
+        kept = self.kept(c) if s["params"]["kept"] else []
+        if not kept or (s["params"]["q"] and s.get("turn", 0) % 2):
+            return None
+        pid = s.pop("fresh", None)
+        pid = pid if pid in kept else random.choice(kept)
+        known = s.setdefault("tags", {})
+        if pid not in known:
+            known[pid] = [t["id"] for t in self.source.tags(pid)]
+            for old in set(known) - set(kept):
+                del known[old]
+        return random.choice(known[pid]) if known[pid] else None
+
+    @staticmethod
+    def pictures(folder):
+        """Oldest first (by when it came into that folder), the name breaking ties."""
+        files = [p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in EXTS]
+        return sorted(files, key=lambda p: (p.stat().st_mtime, p.name))
+
+    def fill(self, c, want=POOL, retry=True):
+        """Tops up the pool to `want` pictures; True when it holds at least one."""
+        s = self.state()
+        params = self.source.params(c)
+        if params != s.get("params"):
+            for p in self.pictures(self.pool):
+                p.unlink(missing_ok=True)
+            s.update(params=params, results=[])
+            # Picked by hand just now: fetched at once.
+            s.pop("failedAt", None)
+            s.pop("searchedAt", None)
+            self.save(s)
+        if params is None:
+            return False
+        seen = s.setdefault("seen", [])
+        while len(self.pictures(self.pool)) < want:
+            now = time.time()
+            if retry and now - s.get("failedAt", 0) < RETRY_SECONDS:
+                break
+            results = s.get("results") or []
+            if not results:
+                if now - s.get("searchedAt", 0) < SEARCH_GAP_SECONDS:
+                    break
+                s["searchedAt"] = now
+                screen = largest_screen() or s.get("screen") or "1920x1080"
+                s["screen"] = screen
+                try:
+                    tag = self.tag(s, c)
+                    if tag is None and not params["q"]:
+                        break
+                    results = [r for r in self.source.search(params, screen, tag) if r["id"] not in seen]
+                except (OSError, ValueError, AttributeError, TypeError, KeyError) as e:
+                    log(f"{self.source.name} search failed ({e}); the rotation goes on over the cache")
+                    s["failedAt"] = now
+                    self.save(s)
+                    break
+                if params["q"] and params["kept"] and self.kept(c):
+                    results = results[:MIX]
+                s["turn"] = s.get("turn", 0) + 1
+                s["results"] = results
+                self.save(s)
+                if not results:
+                    break
+            r = results.pop(0)
+            seen.append(r["id"])
+            del seen[:-SEEN]
+            ext = Path(urllib.parse.urlparse(r["url"]).path).suffix.lower()
+            target = self.pool / f"{self.source.name}-{r['id']}{ext if ext in EXTS else '.jpg'}"
+            part = self.dir / f".{target.name}.part"
+            try:
+                part.write_bytes(get(r["url"]))
+                os.replace(part, target)
+            except (OSError, ValueError) as e:
+                part.unlink(missing_ok=True)
+                log(f"download of {r['id']} failed ({e})")
+                s["failedAt"] = time.time()
+                self.save(s)
+                break
+            s.pop("failedAt", None)
+            self.save(s)
+        return bool(self.pictures(self.pool))
+
+    def take(self, current):
+        """The next picture: the oldest of the pool, moved to the shown ones; without one the shown
+        picture shown longest ago (round the cache). Never `current` again. None if there is none."""
+        for folder in (self.pool, self.shown):
+            for p in self.pictures(folder):
+                if str(p) == current:
+                    continue
+                target = self.shown / p.name
+                os.replace(p, target)
+                os.utime(target)
+                return target
+        return None
+
+    def prune(self, limit):
+        """Keeps the newest `limit` shown pictures and every one session.json names."""
+        try:
+            s = json.loads(SESSION.read_text())
+            keep = {s.get("wallpaperPath")} | set((s.get("monitorWallpapers") or {}).values())
+        except (OSError, ValueError, AttributeError):
+            return
+        shown = self.pictures(self.shown)
+        for p in shown[:max(0, len(shown) - limit)]:
+            if str(p) not in keep:
+                p.unlink(missing_ok=True)
+
+
+def settings():
+    return conf("driftWallpaper", SETTINGS)
+
+
+def cache_of(c):
+    src = SOURCES.get(c["source"])
+    return Cache(src) if src else None
+
+
+def fill():
+    c = settings()
+    cache = cache_of(c)
+    if not cache:
+        return 0
+    held = cache.lock(wait=False)
+    if held:
+        with held:
+            cache.fill(c)
+    cache.prune(c["shownLimit"])
+    return 0
+
+
+def next_picture(current):
+    c = settings()
+    cache = cache_of(c)
+    if not cache:
+        log(f"no source {c['source']!r}")
+        return 1
+    if not any(str(p) != current for p in cache.pictures(cache.pool)):
+        # Asked for now: one picture at once, even right after a failure (a fill running meanwhile
+        # is waited for).
+        with cache.lock(wait=True):
+            cache.fill(c, want=1, retry=False)
+    pic = cache.take(current)
+    if not pic:
+        return 1
+    print(pic)
+    return 0
+
+
+def keep():
+    """The common picture into the keep folder, under its own name (a source's picture keeps its id in
+    it). Nothing there is replaced. A source's pool then goes: the next pictures are of the kept one's kind."""
+    try:
+        pic = Path(json.loads(SESSION.read_text()).get("wallpaperPath") or "")
+    except (OSError, ValueError, AttributeError):
+        pic = Path()
+    if not pic.is_file():
+        log("no picture to keep")
+        return 1
+    c = settings()
+    folder = Path(os.path.expanduser(c["keepFolder"]))
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / pic.name
+    if target.exists():
+        print(target)
+        return 0
+    part = folder / f".{pic.name}.part"
+    shutil.copyfile(pic, part)
+    try:
+        os.link(part, target)  # never replaces a file that came meanwhile
+    except FileExistsError:
+        pass
+    finally:
+        part.unlink()
+    cache = cache_of(c)
+    if cache and pic.parent == cache.shown and cache.source.name + "-" in pic.name:
+        with cache.lock(wait=True):
+            for p in cache.pictures(cache.pool):
+                p.unlink(missing_ok=True)
+            s = cache.state()
+            s.update(fresh=pic.stem.split("-", 1)[1], turn=0, results=[], searchedAt=0)
+            s.pop("failedAt", None)
+            cache.save(s)
+    print(target)
+    return 0
+
+
+def main(argv):
+    cmd = argv[1] if len(argv) > 1 else ""
+    if cmd == "fill" and len(argv) == 2:
+        return fill()
+    if cmd == "next" and len(argv) <= 3:
+        return next_picture(argv[2] if len(argv) == 3 else "")
+    if cmd == "keep" and len(argv) == 2:
+        return keep()
+    return usage(__doc__, argv[1:])
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

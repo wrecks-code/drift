@@ -1,0 +1,8 @@
+module qs.parts.runningTasks
+Popout 1.0 Popout.qml
+Settings 1.0 Settings.qml
+singleton TaskFile 1.0 TaskFile.qml
+TaskIcon 1.0 TaskIcon.qml
+TaskPill 1.0 TaskPill.qml
+Tasks 1.0 Tasks.qml
+Widget 1.0 Widget.qml

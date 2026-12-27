@@ -1,0 +1,1 @@
+../../parts/deviceBatteries/defaults.js

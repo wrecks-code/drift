@@ -1,0 +1,4 @@
+module qs.parts.region
+PlaceRows 1.0 PlaceRows.qml
+PlaceSearch 1.0 PlaceSearch.qml
+Settings 1.0 Settings.qml

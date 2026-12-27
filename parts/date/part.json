@@ -1,0 +1,14 @@
+{
+    "kind": "widget",
+    "name": "Date",
+    "what": "Date in a choosable format",
+    "icon": "calendar_today",
+    "uses": ["region"],
+    "store": "driftDate",
+    "settings": {
+        "format": {"label": "Format"},
+        "customFormat": {"label": "Your own format"},
+        "showWeek": {"label": "Calendar week"},
+        "muted": {"label": "Muted colour"}
+    }
+}

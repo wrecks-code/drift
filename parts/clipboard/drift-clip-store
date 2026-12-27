@@ -1,0 +1,17 @@
+#!/bin/sh
+# What cliphist.service runs for each copy (wl-paste --watch hands it the copy on stdin); the unit
+# is the clipboard part's, so Clipboard switched off records nothing. It leaves out a copy a password
+# manager marks as secret (the MIME type x-kde-passwordManagerHint with the value "secret", KeePassXC
+# and others) unless drift · Clipboard's "Leave out passwords" is off, then stores the rest with
+# cliphist, the history's size as -max-items (every cliphist version knows the flag; it wins over a
+# config file of cliphist's). `drift apply` writes both (parts/clipboard/apply.py); without the file:
+# leave out, and cliphist's own size.
+conf=${XDG_CONFIG_HOME:-$HOME/.config}/drift/clipboard-store.conf
+if ! grep -qx 'leave-out-passwords false' "$conf" 2>/dev/null &&
+	wl-paste --list-types 2>/dev/null | grep -qx 'x-kde-passwordManagerHint' &&
+	[ "$(wl-paste --type x-kde-passwordManagerHint 2>/dev/null)" = secret ]; then
+	cat >/dev/null
+	exit 0
+fi
+n=$(sed -n 's/^max-items *//p' "$conf" 2>/dev/null)
+exec cliphist ${n:+-max-items "$n"} store

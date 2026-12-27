@@ -1,0 +1,7 @@
+#!/bin/sh
+# Stand-in for pw-play (no sound in a test) and wl-paste (a 1 px PNG as the clipboard's picture):
+# every call is logged.
+echo "${0##*/} $*" >>"$HOME/calls.log"
+case "${0##*/}" in
+wl-paste) printf '%s' 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNoAAAAggCBd81ytgAAAABJRU5ErkJggg==' | base64 -d ;;
+esac

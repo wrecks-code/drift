@@ -1,0 +1,4 @@
+# gpu        pid  type    sm   mem   enc   dec    fb   command
+# Idx          #   C/G     %     %     %     %    MB   name
+    0       1234     G    12     3     -     -   512   SomeGame.exe
+    0       2345   C+G     -     -     -     -    64   Steam Web Helper

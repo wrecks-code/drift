@@ -1,0 +1,12 @@
+#!/bin/sh
+# Stand-in hyprctl on real-shaped content (tests/fixtures/real): the monitors of
+# $DRIFT_FIXTURE_MONITORS (monitors-3.json by default), no windows, two binds.
+here=$(dirname -- "$(readlink -f -- "$0")")
+case "$*" in
+*clients*) echo '[]' ;;
+*binds*) echo '[{"modmask":64,"key":"V","keycode":0,"description":"clipboard history","submap":""}]' ;;
+*getoption*) echo '{"int": 0}' ;;
+*devices*) echo '{"mice":[{"name":"acme0ab1:00-12ab:34cd-touchpad"}],"keyboards":[]}' ;;
+*workspaces*) echo '[]' ;;
+*) cat "${DRIFT_FIXTURE_MONITORS:-$here/monitors-3.json}" ;;
+esac

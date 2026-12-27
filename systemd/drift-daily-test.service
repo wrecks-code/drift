@@ -1,0 +1,22 @@
+[Unit]
+Description=Drift · Daily test (origin/main in a clean copy, `drift test --fresh`)
+# Started by drift-daily-test.timer only, on the machine that switched it on (`drift test --daily on`).
+# Ends with the Drift session; the next hour's timer tries again.
+PartOf=drift-session.target
+# Not on battery: the timer comes back the next hour.
+ConditionACPower=true
+# A run that could not finish shows (exit 2, a crash, the 2 h limit); a red run is not a failure (below).
+OnFailure=drift-failed@%n.service
+
+[Service]
+# differs: Slice: a test run of up to 2 h at idle priority belongs next to the apps, where memory pressure ends it first, not in the desktop's slice.
+Type=oneshot
+ExecStart=%h/.local/bin/drift test --daily run
+# Behind everything the user does: lowest CPU and I/O priority, a small CPU share.
+Nice=19
+CPUSchedulingPolicy=idle
+IOSchedulingClass=idle
+CPUWeight=idle
+TimeoutStartSec=2h
+# Exit 1 is a red run: its own notification says so, not a failed unit (drift-failed@).
+SuccessExitStatus=1

@@ -1,0 +1,5 @@
+module qs.parts.bluetooth
+PairAsk 1.0 PairAsk.qml
+PairCard 1.0 PairCard.qml
+PairPrompt 1.0 PairPrompt.qml
+Settings 1.0 Settings.qml

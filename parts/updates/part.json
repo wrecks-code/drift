@@ -1,0 +1,21 @@
+{
+    "kind": "tool",
+    "name": "Updates",
+    "what": "The Drift version you run, what an update brings, the programs it needs, its health and the system's pending updates",
+    "keywords": ["version", "upgrade"],
+    "doc": "Drift itself: the version running, what an update brings and running it with its steps (drift update), the programs it needs (drift deps), the last health check (drift doctor), and the system's own pending updates (drift-sysupdates: packages, Flatpak, firmware, restart)",
+    "icon": "system_update",
+    "store": "driftUpdates",
+    "pageAfter": "driftDefaultApps",
+    "host": "settings",
+    "group": "System",
+    "helpers": ["drift-sysupdates"],
+    "files": {
+        "systemd/drift-daily-test.service": ".config/systemd/user/drift-daily-test.service",
+        "systemd/drift-daily-test.timer": ".config/systemd/user/drift-daily-test.timer",
+        "systemd/drift-sysupdates.service": ".config/systemd/user/drift-sysupdates.service",
+        "systemd/drift-sysupdates.timer": ".config/systemd/user/drift-sysupdates.timer"
+    },
+    "units": ["drift-sysupdates.timer"],
+    "needs": ["pkexec", "wl-clipboard", "sway", "lua", "qmlformat", "qsb", "shellcheck", "node", "dbus-run-session", "curl", "package-updates", "flatpak", "fwupd", "xdg-terminal-exec"]
+}

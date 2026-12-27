@@ -1,0 +1,29 @@
+[Unit]
+Description=Drift · Bar (Quickshell: the top bar, tray and workspaces)
+PartOf=drift-session.target
+After=drift-session.target
+# Only under Hyprland: a drift-session.target started from another desktop (GNOME) starts none of it.
+ConditionEnvironment=HYPRLAND_INSTANCE_SIGNATURE
+# A crash loop ends as `failed` after 5 starts in 60 s, and drift-failed@ says so.
+StartLimitIntervalSec=60
+StartLimitBurst=5
+OnFailure=drift-failed@%n.service
+
+[Service]
+# The desktop's own process, not an app: session.slice, so systemd-oomd ends the app that causes memory pressure, not the shell.
+Slice=session.slice
+# Qt finds no theme icon by name for some tray items without this.
+Environment=QS_ICON_THEME=Papirus-Dark
+# differs: Environment: bo_reuse: the bar draws every few seconds, so Mesa empties its buffer cache anyway; the setting saved nothing here (docs/MEMORY.md).
+# differs: Environment: QSG_ATLAS_WIDTH, QSG_ATLAS_HEIGHT: a window up on every monitor all the time; a 512 px texture atlas per window instead of one sized to the monitor holds 25 MiB less on three monitors, same pixels and frame times (docs/MEMORY.md).
+Environment=QSG_ATLAS_WIDTH=512 QSG_ATLAS_HEIGHT=512
+# No transparent huge pages: drift-bar.service.d/memory-thp.conf, which `drift install` links
+# only where systemd knows the key (260 or newer; docs/MEMORY.md).
+ExecStart=qs -c bar
+Restart=on-failure
+RestartSec=2
+# Restarts go straight back to activating: OnFailure= only fires once it gives up (systemd 254).
+RestartMode=direct
+
+[Install]
+WantedBy=drift-session.target

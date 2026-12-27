@@ -1,0 +1,15 @@
+{
+    "kind": "page",
+    "name": "Keys",
+    "what": "Every key: what it does and where it comes from; add, change and remove your own",
+    "keywords": ["shortcut", "hotkey", "keybind", "keybinding", "binding"],
+    "doc": "Every key Hyprland has (`hyprctl binds -j`, through `drift keys`), grouped and searchable, with where it comes from; keys added on the page are driftKeys in settings.json, which drift apply writes to ~/.config/drift/keys-settings.lua for hypr/drift/keys.lua",
+    "icon": "keyboard_keys",
+    "store": "driftKeys",
+    "pageAfter": "driftOverview",
+    "group": "Tools & Games",
+    "needs": ["hyprland", "gtk-launch"],
+    "settings": {
+        "binds": {"label": "Your own keys", "count": "key"}
+    }
+}

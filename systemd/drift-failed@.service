@@ -1,0 +1,9 @@
+[Unit]
+Description=Drift · Failed (tells the user that %i stopped, with Restart and Journal)
+# Started by OnFailure= of every Drift unit once it gives up restarting. No OnFailure= of its own.
+PartOf=drift-session.target
+
+[Service]
+# The desktop's own process, not an app: session.slice, so systemd-oomd ends the app that causes memory pressure, not the shell.
+Slice=session.slice
+ExecStart=%h/.local/bin/drift heal --failed %i

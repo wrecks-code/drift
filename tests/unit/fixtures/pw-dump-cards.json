@@ -1,0 +1,455 @@
+{
+ "_about": "pw-dump Device objects. 'usb' is recorded on a laptop (props trimmed). The two Bluetooth cards are written in pw-dump's shape: their profile names come from WirePlumber's state (~/.local/state/wireplumber: a2dp-sink, a2dp-sink-sbc_xq, headset-head-unit, headset-head-unit-cvsd) and the descriptions and priorities from PipeWire 1.6.2 spa/plugins/bluez5/bluez5-device.c.",
+ "dump": [
+  {
+   "id": 66,
+   "type": "PipeWire:Interface:Device",
+   "info": {
+    "props": {
+     "device.api": "alsa",
+     "device.bus": "usb",
+     "device.description": "Aria Pro Wireless",
+     "device.form-factor": "headset",
+     "device.name": "alsa_card.usb-Acme_Aria_Pro_Wireless-00",
+     "media.class": "Audio/Device"
+    },
+    "params": {
+     "EnumProfile": [
+      {
+       "index": 0,
+       "name": "off",
+       "description": "Off",
+       "priority": 0,
+       "available": "yes",
+       "classes": [
+        0
+       ]
+      },
+      {
+       "index": 1,
+       "name": "output:mono-chat+output:stereo-game+input:mono-chat",
+       "description": "Chat Output + Game Output + Chat Input",
+       "priority": 5100,
+       "available": "unknown",
+       "classes": [
+        2,
+        [
+         "Audio/Source",
+         1,
+         "card.profile.devices",
+         [
+          2
+         ]
+        ],
+        [
+         "Audio/Sink",
+         2,
+         "card.profile.devices",
+         [
+          0,
+          1
+         ]
+        ]
+       ]
+      },
+      {
+       "index": 2,
+       "name": "output:stereo-game",
+       "description": "Game Output",
+       "priority": 5000,
+       "available": "unknown",
+       "classes": [
+        1,
+        [
+         "Audio/Sink",
+         1,
+         "card.profile.devices",
+         [
+          1
+         ]
+        ]
+       ]
+      },
+      {
+       "index": 3,
+       "name": "output:stereo-game+input:mono-chat",
+       "description": "Game Output + Chat Input",
+       "priority": 5000,
+       "available": "unknown",
+       "classes": [
+        2,
+        [
+         "Audio/Source",
+         1,
+         "card.profile.devices",
+         [
+          2
+         ]
+        ],
+        [
+         "Audio/Sink",
+         1,
+         "card.profile.devices",
+         [
+          1
+         ]
+        ]
+       ]
+      },
+      {
+       "index": 4,
+       "name": "pro-audio",
+       "description": "Pro Audio",
+       "priority": 1,
+       "available": "yes",
+       "classes": [
+        2,
+        [
+         "Audio/Source",
+         1,
+         "card.profile.devices",
+         [
+          5
+         ]
+        ],
+        [
+         "Audio/Sink",
+         2,
+         "card.profile.devices",
+         [
+          3,
+          4
+         ]
+        ]
+       ]
+      },
+      {
+       "index": 5,
+       "name": "input:mono-chat",
+       "description": "Chat Input",
+       "priority": 1,
+       "available": "unknown",
+       "classes": [
+        1,
+        [
+         "Audio/Source",
+         1,
+         "card.profile.devices",
+         [
+          2
+         ]
+        ]
+       ]
+      },
+      {
+       "index": 6,
+       "name": "output:mono-chat",
+       "description": "Chat Output",
+       "priority": 1,
+       "available": "unknown",
+       "classes": [
+        1,
+        [
+         "Audio/Sink",
+         1,
+         "card.profile.devices",
+         [
+          0
+         ]
+        ]
+       ]
+      },
+      {
+       "index": 7,
+       "name": "output:mono-chat+input:mono-chat",
+       "description": "Chat Output + Chat Input",
+       "priority": 1,
+       "available": "unknown",
+       "classes": [
+        2,
+        [
+         "Audio/Source",
+         1,
+         "card.profile.devices",
+         [
+          2
+         ]
+        ],
+        [
+         "Audio/Sink",
+         1,
+         "card.profile.devices",
+         [
+          0
+         ]
+        ]
+       ]
+      }
+     ],
+     "Profile": [
+      {
+       "index": 1,
+       "name": "output:mono-chat+output:stereo-game+input:mono-chat",
+       "description": "Chat Output + Game Output + Chat Input",
+       "priority": 5100,
+       "available": "unknown",
+       "classes": [
+        2,
+        [
+         "Audio/Source",
+         1,
+         "card.profile.devices",
+         [
+          2
+         ]
+        ],
+        [
+         "Audio/Sink",
+         2,
+         "card.profile.devices",
+         [
+          0,
+          1
+         ]
+        ]
+       ],
+       "save": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": 201,
+   "type": "PipeWire:Interface:Device",
+   "info": {
+    "props": {
+     "api.bluez5.address": "AA:BB:CC:00:00:01",
+     "device.api": "bluez5",
+     "device.bus": "bluetooth",
+     "device.description": "BT-1000X",
+     "device.form-factor": "headset",
+     "device.name": "bluez_card.AA_BB_CC_00_00_01",
+     "device.string": "AA:BB:CC:00:00:01",
+     "media.class": "Audio/Device"
+    },
+    "params": {
+     "EnumProfile": [
+      {
+       "index": 0,
+       "name": "off",
+       "description": "Off",
+       "priority": 0,
+       "available": "yes",
+       "classes": [
+        0
+       ]
+      },
+      {
+       "index": 1,
+       "name": "a2dp-sink-sbc",
+       "description": "High Fidelity Playback (A2DP Sink, codec SBC)",
+       "priority": 129,
+       "available": "yes",
+       "classes": [
+        2,
+        [
+         "Audio/Source",
+         1,
+         "card.profile.devices",
+         [
+          0
+         ]
+        ],
+        [
+         "Audio/Sink",
+         1,
+         "card.profile.devices",
+         [
+          1
+         ]
+        ]
+       ]
+      },
+      {
+       "index": 2,
+       "name": "a2dp-sink",
+       "description": "High Fidelity Playback (A2DP Sink, codec SBC-XQ)",
+       "priority": 130,
+       "available": "yes",
+       "classes": [
+        2,
+        [
+         "Audio/Source",
+         1,
+         "card.profile.devices",
+         [
+          0
+         ]
+        ],
+        [
+         "Audio/Sink",
+         1,
+         "card.profile.devices",
+         [
+          1
+         ]
+        ]
+       ]
+      },
+      {
+       "index": 3,
+       "name": "headset-head-unit-cvsd",
+       "description": "Headset Head Unit (HSP/HFP, codec CVSD)",
+       "priority": 2,
+       "available": "yes",
+       "classes": [
+        2,
+        [
+         "Audio/Source",
+         1,
+         "card.profile.devices",
+         [
+          0
+         ]
+        ],
+        [
+         "Audio/Sink",
+         1,
+         "card.profile.devices",
+         [
+          1
+         ]
+        ]
+       ]
+      },
+      {
+       "index": 4,
+       "name": "headset-head-unit",
+       "description": "Headset Head Unit (HSP/HFP, codec mSBC)",
+       "priority": 3,
+       "available": "yes",
+       "classes": [
+        2,
+        [
+         "Audio/Source",
+         1,
+         "card.profile.devices",
+         [
+          0
+         ]
+        ],
+        [
+         "Audio/Sink",
+         1,
+         "card.profile.devices",
+         [
+          1
+         ]
+        ]
+       ]
+      }
+     ],
+     "Profile": [
+      {
+       "index": 2,
+       "name": "a2dp-sink",
+       "description": "High Fidelity Playback (A2DP Sink, codec SBC-XQ)",
+       "priority": 130,
+       "available": "yes",
+       "classes": [
+        2,
+        [
+         "Audio/Source",
+         1,
+         "card.profile.devices",
+         [
+          0
+         ]
+        ],
+        [
+         "Audio/Sink",
+         1,
+         "card.profile.devices",
+         [
+          1
+         ]
+        ]
+       ],
+       "save": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": 202,
+   "type": "PipeWire:Interface:Device",
+   "info": {
+    "props": {
+     "api.bluez5.address": "AA:BB:CC:00:00:02",
+     "device.api": "bluez5",
+     "device.bus": "bluetooth",
+     "device.description": "Speaker",
+     "device.form-factor": "speaker",
+     "device.name": "bluez_card.AA_BB_CC_00_00_02",
+     "device.string": "AA:BB:CC:00:00:02",
+     "media.class": "Audio/Device"
+    },
+    "params": {
+     "EnumProfile": [
+      {
+       "index": 0,
+       "name": "off",
+       "description": "Off",
+       "priority": 0,
+       "available": "yes",
+       "classes": [
+        0
+       ]
+      },
+      {
+       "index": 1,
+       "name": "a2dp-sink",
+       "description": "High Fidelity Playback (A2DP Sink, codec SBC)",
+       "priority": 129,
+       "available": "yes",
+       "classes": [
+        1,
+        [
+         "Audio/Sink",
+         1,
+         "card.profile.devices",
+         [
+          1
+         ]
+        ]
+       ]
+      }
+     ],
+     "Profile": [
+      {
+       "index": 1,
+       "name": "a2dp-sink",
+       "description": "High Fidelity Playback (A2DP Sink, codec SBC)",
+       "priority": 129,
+       "available": "yes",
+       "classes": [
+        1,
+        [
+         "Audio/Sink",
+         1,
+         "card.profile.devices",
+         [
+          1
+         ]
+        ]
+       ],
+       "save": false
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

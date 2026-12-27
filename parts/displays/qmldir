@@ -1,0 +1,3 @@
+module qs.parts.displays
+Arrange 1.0 Arrange.qml
+Settings 1.0 Settings.qml

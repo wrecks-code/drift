@@ -1,0 +1,2 @@
+hwmon /sys/class/hwmon/hwmon* 
+zone /sys/class/thermal/thermal_zone* 

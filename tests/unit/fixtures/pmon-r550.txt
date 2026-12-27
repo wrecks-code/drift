@@ -1,0 +1,5 @@
+# gpu         pid   type     sm    mem    enc    dec    jpg    ofa     fb   ccpm   command
+# Idx           #    C/G      %      %      %      %      %      %     MB     MB   name
+    0       1234     G     12      3      -      -      -      -    512      0   SomeGame.exe
+    0       2345   C+G      -      -      -      -      -      -     64      0   Steam Web Helper
+    0          -     -      -      -      -      -      -      -      -      -   -

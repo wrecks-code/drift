@@ -1,0 +1,43 @@
+#!/bin/sh
+# Stand-in for systemctl, systemd-run, hyprctl, busctl, notify-send, hyprlock and drift-lock in the power menu test:
+# nothing is ever run, only logged. Hyprland's windows are files in $HOME/clients (name = address,
+# text = title); a close request removes one unless its address is a line of $HOME/refuse.
+# $HOME/fail-<program>: that program writes the file's text to stderr and fails.
+# logind's inhibitors (busctl … ListInhibitors) are the text of $HOME/inhibitors, none without it.
+me=${0##*/}
+case "$me $*" in
+*--version*)
+	echo "systemd 262"
+	exit 0
+	;;
+"hyprctl -j clients")
+	printf '['
+	sep=
+	for f in "$HOME"/clients/*; do
+		[ -f "$f" ] || continue
+		printf '%s{"address":"%s","title":"%s"}' "$sep" "${f##*/}" "$(cat "$f")"
+		sep=,
+	done
+	printf ']\n'
+	exit 0
+	;;
+"busctl "*CanHibernate)
+	printf '{"type":"s","data":["%s"]}\n' "$(cat "$HOME/canhibernate" 2>/dev/null || echo no)"
+	exit 0
+	;;
+"busctl "*ListInhibitors)
+	cat "$HOME/inhibitors" 2>/dev/null || echo '{"type":"a(ssssuu)","data":[[]]}'
+	exit 0
+	;;
+esac
+echo "$me $*" >>"$HOME/calls.log"
+case "$me $*" in
+"hyprctl dispatch hl.dsp.window.close"*)
+	a=$(echo "$*" | sed -n 's/.*address:\(0x[0-9a-f]*\).*/\1/p')
+	grep -qx "$a" "$HOME/refuse" 2>/dev/null || rm -f "$HOME/clients/$a"
+	;;
+esac
+if [ -f "$HOME/fail-$me" ]; then
+	cat "$HOME/fail-$me" >&2
+	exit 1
+fi

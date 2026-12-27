@@ -1,0 +1,18 @@
+{
+    "kind": "widget",
+    "name": "Weather & Moon",
+    "what": "Temperature, moon phase on clear nights, sky popout",
+    "icon": "dark_mode",
+    "store": "driftWeatherMoon",
+    "display": true,
+    "migrations": [
+        {"from": "issLeadMinutes", "removed": true}
+    ],
+    "settings": {
+        "tempMode": {"label": "Shows", "options": [{"value": "actual", "label": "Measured"}, {"value": "feels", "label": "Feels like"}, {"value": "hide", "label": "Off"}]},
+        "shortUnit": {"label": "Unit"},
+        "moonReplacesWeather": {"label": "Moon instead of the weather icon"},
+        "moonPercent": {"label": "Illumination % next to the moon"},
+        "issEnabled": {"label": "ISS icon before a visible pass"}
+    }
+}

@@ -1,0 +1,21 @@
+# Sound
+
+Reference for `parts/sound/`.
+
+A settings page (`host` `settings`) plus two pieces that run elsewhere. No service of its own, no helper, no files written; `needs` is `pavucontrol` (the "Volume Control for the rest" button).
+
+## Settings
+
+The page changes the system's audio through the kit's `Audio` service (PipeWire): which output and input play, volume, and, under Advanced, the devices Drift's lists leave out (`hiddenOutputDeviceNames` and `hiddenInputDeviceNames` in `~/.local/state/drift/session.json`, via `DriftSession`, not in `settings.json`). A card lists the apps that play or record now, one row per app with its own volume; Quick Settings' sound pages show the same.
+
+**Settings** (`driftSound`, `defaults.js`): `switchToBluetooth`, `outputSwitch`, `inputSwitch`. `outputSwitch` is `[{name, label, input}]` in the user's order (`input` is the source that goes with the output), `inputSwitch` `[{name, label}]`. `migrations` move the old `driftQuickSettings.audioSwitch` here.
+
+**Bluetooth switch.** `BluetoothSwitch.qml` is created once in `surfaces/bar/shell.qml`, not per monitor, because the bar is always there. `bluetoothSwitch.js` holds the rules: WirePlumber ranks the configured default 30000 above any device's own priority, so a headset that connects later never wins; Drift makes it the default and puts back what played before when it has been gone for `GRACE_MS`. A device picked meanwhile wins. The microphone follows only in calls mode. Only nodes Quickshell types as audio count, since `…/Internal` loopback nodes once became "the new microphone" and were refused. The same component keeps `recentOutputs` in `session.json`.
+
+**Quick switch.** `quickSwitch.js` decides where a click on the volume icon in Quick Settings goes (the picked outputs that are connected, else the two used last) and which microphone comes along, and the cycle of the microphone icon. `parts/quickSettings/Status.qml` applies the result; the page builds its list rows from the same file: one list, each output with its switch and, while it is on, the microphone that comes along inside its row.
+
+Other users: `kit/services/Audio.qml` (comment on devices that appear later), the OSD page and Quick Settings link here; the volume icon's right click opens this page.
+
+## Tests
+
+**Tests:** `tests/unit/bluetoothswitch.test.mjs` (fake nodes named as PipeWire names them), `tests/unit/quickswitch.test.mjs`; `tests/qml/settingsapp/shell.qml` opens the page; `tests/qml/bar/shell.qml` the right click.

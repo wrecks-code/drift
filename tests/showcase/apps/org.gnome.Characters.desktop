@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Characters
+Comment=Character map application
+Icon=org.gnome.Characters
+Exec=true
+Categories=GNOME;GTK;Utility;

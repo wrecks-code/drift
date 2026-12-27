@@ -1,0 +1,24 @@
+{
+    "kind": "widget",
+    "name": "Network Traffic",
+    "what": "Upload and download rates while a transfer lasts",
+    "doc": "Up/down rates while a transfer lasts",
+    "icon": "swap_vert",
+    "store": "driftNetworkTraffic",
+    "display": true,
+    "migrations": [
+        {"from": "appearSeconds", "removed": true},
+        {"from": "holdSeconds", "removed": true},
+        {"from": "arrowStyle", "values": {"triangle": "tray", "circle": "tray"}}
+    ],
+    "needs": ["nmcli", "nethogs", "mission-center"],
+    "settings": {
+        "arrowStyle": {"label": "Arrows", "options": [{"value": "tray", "label": "Tray"}, {"value": "arrow", "label": "Plain"}, {"value": "chevron", "label": "Chevron"}]},
+        "style": {"label": "Directions shown", "options": [{"value": "rates", "label": "The busy one"}, {"value": "both", "label": "Both"}]},
+        "unit": {"label": "Value as", "options": [{"value": "MB", "label": "MB/s"}, {"value": "Mbit", "label": "Mbit/s"}]},
+        "showUnit": {"label": "Unit after the number"},
+        "showTopApp": {"label": "Top app's icon"},
+        "downThreshold": {"label": "Download from", "unit": "Mbit/s"},
+        "upThreshold": {"label": "Upload from", "unit": "Mbit/s"}
+    }
+}

@@ -1,0 +1,20 @@
+{
+    "kind": "widget",
+    "name": "Notification Bell",
+    "what": "Waiting notifications, do not disturb",
+    "icon": "notifications_active",
+    "store": "driftNotificationBell",
+    "uses": ["bar"],
+    "notificationList": "listShown",
+    "migrations": [
+        {"from": "middleClickDnd", "removed": true}
+    ],
+    "suites": [
+        "notifications"
+    ],
+    "settings": {
+        "showCount": {"label": "Number instead of the dot"},
+        "hideWhenEmpty": {"label": "Hide when there is nothing"},
+        "listShown": {"label": "Notifications shown at once", "options": [{"value": 3, "label": "3"}, {"value": 5, "label": "5"}, {"value": 7, "label": "7"}, {"value": 10, "label": "10"}]}
+    }
+}

@@ -1,0 +1,13 @@
+{
+    "kind": "widget",
+    "name": "Work Time",
+    "what": "Time left to today's target hours, or overtime, from a time-tracking file; a cup during a break",
+    "icon": "work_history",
+    "store": "driftWorkTime",
+    "machineKeys": ["workFile", "pauseFile"],
+    "display": true,
+    "settings": {
+        "show": {"label": "Show", "options": [{"value": "left", "label": "Time left"}, {"value": "worked", "label": "Time worked"}]},
+        "targetHours": {"label": "Target per day", "options": [{"value": 6, "label": "6 h"}, {"value": 7, "label": "7 h"}, {"value": 7.5, "label": "7.5 h"}, {"value": 8, "label": "8 h"}, {"value": 9, "label": "9 h"}, {"value": 10, "label": "10 h"}]}
+    }
+}

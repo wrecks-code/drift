@@ -1,0 +1,27 @@
+#!/bin/sh
+# No push with failing lint or failing tests of what it changes: `drift test --changed`, lint + the
+# suites of the files the pushed commit changes since origin/main (the same table as pre-commit; a
+# file no rule maps runs everything), once per pushed ref on its tip, in a clean copy of that commit,
+# not the working copy. The full suite runs once on main after the merge (`drift test --fresh` before
+# `drift update`). DRIFT_FULL_GATE=1 on the push runs the full `drift test --commit` instead, for a
+# risky change (docs/PROCESS.md says when). A tree the commit gate passed with the same suites is
+# skipped.
+# Before that `drift deny --push`: no branch or tag of another repository's history, and none of the
+# words that must not leave this machine in what the push would publish.
+# On via `drift install` (core.hooksPath = hooks), like pre-commit.
+top=$(git rev-parse --show-toplevel)
+refs=$(cat)
+printf '%s\n' "$refs" | "$top/bin/drift" deny --push "$2" || exit 1
+mode=--changed
+[ "${DRIFT_FULL_GATE:-}" = 1 ] && mode=--commit
+status=0
+# One line per ref: <local ref> <local sha> <remote ref> <remote sha>; a delete pushes all zeros.
+while read -r ref sha _ _; do
+    case $sha in *[!0]*) ;; *) continue ;; esac
+    # A release tag (`drift release`) only names a commit whose full test passed.
+    case $ref in refs/tags/*) continue ;; esac
+    "$top/bin/drift" test -q "$mode" "$sha" </dev/null || status=1
+done <<EOF
+$refs
+EOF
+exit $status

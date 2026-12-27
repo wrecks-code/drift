@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Maps
+GenericName=Maps
+Comment=Find places around the world
+Icon=org.gnome.Maps
+Exec=gnome-maps
+Categories=GNOME;GTK;Utility;Maps;

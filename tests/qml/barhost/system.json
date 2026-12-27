@@ -1,0 +1,12 @@
+{
+ "checked": 1796990000,
+ "ok": 1796990000,
+ "distro": "ubuntu",
+ "system": "Ubuntu 26.04.1 LTS",
+ "packages": {"tool": "apt", "count": 65, "names": [], "asOf": 1796900000, "ok": 1796990000, "error": ""},
+ "flatpak": {"count": 9, "names": [], "ok": 1796990000, "error": ""},
+ "firmware": {"count": 1, "names": ["UEFI dbx"], "ok": 1796990000, "error": ""},
+ "restart": {"needed": false, "why": ""},
+ "total": 75,
+ "command": "sudo apt update && sudo apt upgrade; flatpak update; fwupdmgr update"
+}

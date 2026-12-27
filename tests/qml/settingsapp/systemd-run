@@ -1,0 +1,19 @@
+#!/bin/sh
+# Stand-in: a unit started with --wait (Settings → Updates's update and install) runs its command
+# right here, its output to the file StandardOutput names; everything else starts nothing.
+out=""
+wait=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+    --wait) wait=1 ;;
+    StandardOutput=truncate:*) out="${1#StandardOutput=truncate:}" ;;
+    --) shift; break ;;
+    esac
+    shift
+done
+[ -n "$wait" ] || exit 0
+echo "systemd-run $*" >>"$HOME/calls.log"
+if [ -n "$out" ]; then
+    exec "$@" >"$out" 2>&1
+fi
+exec "$@"

@@ -1,0 +1,38 @@
+{
+    "kind": "tool",
+    "name": "Screen & Sleep",
+    "what": "Screens off, lock and suspend after the time you set, held back by videos, games and keep awake; what closing the lid does",
+    "keywords": ["timeout", "screensaver", "hibernate", "lock screen"],
+    "doc": "Screens off, lock and suspend after the minutes set on its page (settings id driftIdle; default: off after 15 min, suspend after 60), held back by videos, games and keep awake; lock on request; the lid as set there (drift-lid holds logind's lid switch, hypr/drift/lid.lua acts) (hypridle, hyprlock)",
+    "service": "drift-idle",
+    "files": {
+        "config/hyprlock.conf": ".config/drift/hyprlock.conf",
+        "bin/drift-lock": ".local/bin/drift-lock"
+    },
+    "optional": true,
+    "offNote": "Drift session: screens never go off, nothing locks and the PC never suspends on its own. Super+Alt+L, Lock and the lid's lock still lock.",
+    "icon": "bedtime",
+    "store": "driftIdle",
+    "machineKeys": ["*"],
+    "pageAfter": "driftInput",
+    "group": "Devices",
+    "needs": ["hypridle", "hyprlock", "brightnessctl"],
+    "suites": ["powerprofiles"],
+    "migrations": [
+        {"from": "lidClosed", "to": "lidUndocked", "keep": true, "values": {"screenOff": "lock"}},
+        {"from": "lockMinutes", "pin": 0}
+    ],
+    "settings": {
+        "screenOffMinutes": {"label": "Screens off after", "words": {"0": "Never"}},
+        "dimSeconds": {"label": "Dim the screen first", "options": [{"value": 0, "label": "Off"}, {"value": 15, "label": "15 s"}, {"value": 30, "label": "30 s"}, {"value": 60, "label": "60 s"}]},
+        "lockMinutes": {"label": "Lock after", "words": {"0": "Never"}},
+        "suspendMinutes": {"label": "Suspend after", "words": {"0": "Never"}},
+        "lockBeforeSuspend": {"label": "Lock before suspend"},
+        "batteryTimes": {"label": "Other times on battery"},
+        "batteryScreenOffMinutes": {"label": "Screens off after", "words": {"0": "Never"}},
+        "batteryLockMinutes": {"label": "Lock after", "words": {"0": "Never"}},
+        "batterySuspendMinutes": {"label": "Suspend after", "words": {"0": "Never"}},
+        "lidClosed": {"label": "Lid closed with an external monitor"},
+        "lidUndocked": {"label": "Lid closed without external monitors"}
+    }
+}

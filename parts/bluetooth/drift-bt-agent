@@ -1,0 +1,411 @@
+#!/usr/bin/python3
+"""drift-bt-agent: BlueZ's pairing agent for Drift (PIN, passkey, confirmation).
+
+  drift-bt-agent
+
+BlueZ asks the default pairing agent whenever pairing needs the user: a keyboard that shows a
+code to type, a phone that asks to compare one, an old device that wants a PIN, a device that
+pairs from its side. This agent does not show anything itself: it prints one JSON line per
+request on stdout and reads the answer as one JSON line on stdin, so the Drift bar (kit Bluetooth
+service, module "pairing") shows the prompt in Drift's look.
+
+  out  {"ready": true}                       registered, the default agent
+       {"ready": false}                      not registered (BlueZ gone, released, another agent)
+       {"other": ["blueman-applet"]}         another agent runs: pairing is left to it
+       {"ask": {"id", "kind", "device", "name", "address", "icon", "code", "entered", "service"}}
+       {"update": {"id", "entered"}}         keys typed so far on the device (show-passkey)
+       {"cancel": <id>}                      BlueZ no longer needs it (Cancel, paired, timeout)
+       {"error": "<text>"}
+  in   {"id": <id>, "ok": true}              confirm, authorize, service
+       {"id": <id>, "ok": true, "pin": "…"} / {"id": <id>, "ok": true, "passkey": "123456"}
+       {"id": <id>, "ok": false}             no: BlueZ hears Rejected
+       {"id": <id>, "cancel": true}          Escape, Cancel: BlueZ hears Canceled
+
+kind: "show-passkey" (type `code` on the device, `entered` keys so far), "show-pin" (the same for
+an old keyboard), "confirm" (does the device show `code`?), "pin" (type the device's PIN),
+"passkey" (type the code the device shows), "authorize" (the device pairs from its side),
+"service" (a device that is not trusted wants a service: `service` names it). The two "show"
+kinds need no answer; a cancel of one stops the pairing.
+
+Capability "KeyboardDisplay": this machine has a keyboard and a screen, so BlueZ can use every
+method, and a device of any kind (keyboard, display, yes/no, none) gets the most secure pairing
+it can do. Pairing a device the user answered for (PIN, code, yes) marks it trusted, so it may
+connect again without asking.
+
+One agent: while another one runs (blueman-applet, bluez-tools' bt-agent), this one does not
+register and says so (stdout, stderr); it looks again every 30 s. It exits when stdin closes.
+
+The interfaces: org.bluez.Agent1 and org.bluez.AgentManager1 as documented in BlueZ's
+doc/org.bluez.Agent.rst and doc/org.bluez.AgentManager.rst (BlueZ, October 2023;
+https://github.com/bluez/bluez/tree/master/doc).
+
+System Python on purpose (the shebang): python-gobject comes from deps.json.
+"""
+from functools import partial
+import json
+import os
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(os.path.realpath(__file__)).parents[2] / "bin"))
+from drift_lib.helpers import log as drift_log  # noqa: E402
+from drift_lib.helpers import PAIRING_AGENTS, check_args, own_commands, process_name, running  # noqa: E402,F401
+
+AGENT_PATH = "/org/drift/BluetoothAgent"
+CAPABILITY = "KeyboardDisplay"
+ERR_REJECTED = "org.bluez.Error.Rejected"
+ERR_CANCELED = "org.bluez.Error.Canceled"
+# BlueZ gives up on an agent call after 60 s (src/agent.c, REQUEST_TIMEOUT); so does the prompt.
+TIMEOUT = float(os.environ.get("DRIFT_BT_AGENT_TIMEOUT") or 60)
+RECHECK = int(os.environ.get("DRIFT_BT_AGENT_RECHECK") or 30)
+PROC = Path(os.environ.get("DRIFT_BT_AGENT_PROC") or "/proc")
+
+# Agents that make themselves BlueZ's default: with one of them running, Drift leaves pairing to it.
+OTHER_AGENTS = PAIRING_AGENTS
+
+# Services a device may ask for, by the 16-bit part of their UUID.
+SERVICES = {
+    "110a": "audio", "110b": "audio", "110d": "audio",
+    "110c": "media controls", "110e": "media controls", "110f": "media controls",
+    "1108": "calls", "1112": "calls", "111e": "calls", "111f": "calls",
+    "1124": "keyboard or mouse input", "1812": "keyboard or mouse input",
+    "1105": "file transfer", "1106": "file transfer",
+    "112f": "the phone book", "1132": "messages", "1133": "messages",
+    "1115": "network", "1116": "network", "1117": "network",
+}
+
+# What each Agent1 method asks for; None: answered right away (Release, Cancel).
+KINDS = {
+    "DisplayPasskey": "show-passkey",
+    "DisplayPinCode": "show-pin",
+    "RequestConfirmation": "confirm",
+    "RequestPinCode": "pin",
+    "RequestPasskey": "passkey",
+    "RequestAuthorization": "authorize",
+    "AuthorizeService": "service",
+}
+SHOW = ("show-passkey", "show-pin")
+PAIRING = ("confirm", "pin", "passkey", "authorize")
+
+INTROSPECTION = """
+<node>
+  <interface name="org.bluez.Agent1">
+    <method name="Release"/>
+    <method name="RequestPinCode">
+      <arg name="device" type="o" direction="in"/>
+      <arg name="pincode" type="s" direction="out"/>
+    </method>
+    <method name="DisplayPinCode">
+      <arg name="device" type="o" direction="in"/>
+      <arg name="pincode" type="s" direction="in"/>
+    </method>
+    <method name="RequestPasskey">
+      <arg name="device" type="o" direction="in"/>
+      <arg name="passkey" type="u" direction="out"/>
+    </method>
+    <method name="DisplayPasskey">
+      <arg name="device" type="o" direction="in"/>
+      <arg name="passkey" type="u" direction="in"/>
+      <arg name="entered" type="q" direction="in"/>
+    </method>
+    <method name="RequestConfirmation">
+      <arg name="device" type="o" direction="in"/>
+      <arg name="passkey" type="u" direction="in"/>
+    </method>
+    <method name="RequestAuthorization">
+      <arg name="device" type="o" direction="in"/>
+    </method>
+    <method name="AuthorizeService">
+      <arg name="device" type="o" direction="in"/>
+      <arg name="uuid" type="s" direction="in"/>
+    </method>
+    <method name="Cancel"/>
+  </interface>
+</node>
+"""
+
+
+def other_agents(cmds):
+    """The pairing agents other than Drift's among these argvs, by program name."""
+    return running(cmds, OTHER_AGENTS)
+
+
+def code_text(n):
+    """A passkey or PIN as BlueZ means it: six digits, zero-padded."""
+    return "%06d"% int(n)
+
+
+def service_name(uuid):
+    """What a service UUID is for, in words."""
+    u = str(uuid).lower()
+    short = u[4:8] if u.endswith("-0000-1000-8000-00805f9b34fb") else ""
+    return SERVICES.get(short, "a service")
+
+
+def ask_for(method, args, props):
+    """The prompt for one Agent1 call: args without the device path, props the device's
+    org.bluez.Device1 properties (empty when they could not be read)."""
+    kind = KINDS[method]
+    address = str(props.get("Address", ""))
+    ask = {
+        "kind": kind,
+        "name": str(props.get("Alias") or props.get("Name") or address or "A device"),
+        "address": address,
+        "icon": str(props.get("Icon", "")),
+        "code": "",
+        "entered": 0,
+        "service": "",
+    }
+    if kind == "show-passkey":
+        ask["code"] = code_text(args[0])
+        ask["entered"] = int(args[1])
+    elif kind == "show-pin":
+        ask["code"] = str(args[0])
+    elif kind == "confirm":
+        ask["code"] = code_text(args[0])
+    elif kind == "service":
+        ask["service"] = service_name(args[0])
+    return ask
+
+
+def pin_valid(pin):
+    """RequestPinCode: 1-16 characters, letters and digits."""
+    return isinstance(pin, str) and 1 <= len(pin) <= 16 and pin.isascii() and pin.isalnum()
+
+
+def passkey_valid(passkey):
+    """RequestPasskey: a number 0-999999, typed as up to six digits."""
+    return isinstance(passkey, str) and 1 <= len(passkey) <= 6 and passkey.isascii() and passkey.isdigit()
+
+
+def reply_for(kind, msg):
+    """What BlueZ hears for the prompt's answer: ("ok", value or None), ("rejected",) or
+    ("canceled",). value: the PIN (str) or the passkey (int)."""
+    if msg.get("cancel"):
+        return ("canceled",)
+    if msg.get("ok") is not True:
+        return ("rejected",)
+    if kind == "pin":
+        pin = msg.get("pin")
+        return ("ok", pin) if pin_valid(pin) else ("rejected",)
+    if kind == "passkey":
+        key = msg.get("passkey")
+        return ("ok", int(key)) if passkey_valid(key) else ("rejected",)
+    return ("ok", None)
+
+
+def say(obj):
+    sys.stdout.write(json.dumps(obj) + "\n")
+    sys.stdout.flush()
+
+
+log = partial(drift_log, "drift-bt-agent")
+
+
+def main():
+    check_args(sys.argv[1:], __doc__, ([],))
+    import gi
+    gi.require_version("Gio", "2.0")
+    from gi.repository import Gio, GLib
+
+    bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+    node = Gio.DBusNodeInfo.new_for_xml(INTROSPECTION)
+    pending = {}  # id -> {"inv", "ask", "timer"}
+    state = {"id": 0, "bluez": False, "registered": False, "others": []}
+
+    def bluez_call(path, iface, method, params, done=None):
+        bus.call("org.bluez", path, iface, method, params, None, Gio.DBusCallFlags.NONE, 10000, None, done)
+
+    def close(i, error=None):
+        """Drop an ask: the shell closes its prompt, a call still waiting gets `error`."""
+        item = pending.pop(i, None)
+        if not item:
+            return
+        GLib.source_remove(item["timer"])
+        if item["inv"] is not None and error:
+            item["inv"].return_dbus_error(error, "Canceled in Drift" if error == ERR_CANCELED else "Rejected in Drift")
+        say({"cancel": i})
+
+    def open_ask(method, device, args, inv):
+        def with_props(props):
+            state["id"] += 1
+            i = state["id"]
+            ask = {"id": i, "device": device, **ask_for(method, args, props)}
+            pending[i] = {"inv": inv, "ask": ask, "timer": GLib.timeout_add(int(TIMEOUT * 1000), lambda: timeout(i))}
+            say({"ask": ask})
+
+        def done(b, res):
+            try:
+                props = b.call_finish(res).unpack()[0]
+            except GLib.Error:
+                props = {}
+            with_props(props)
+        bluez_call(device, "org.freedesktop.DBus.Properties", "GetAll", GLib.Variant("(s)", ("org.bluez.Device1",)), done)
+
+    def timeout(i):
+        close(i, ERR_CANCELED)
+        return False
+
+    def on_call(_conn, _sender, _path, _iface, method, params, inv):
+        if method == "Release":
+            # Already unregistered (BlueZ says so); it registers again when BlueZ comes back.
+            state["registered"] = False
+            for i in list(pending):
+                close(i, ERR_CANCELED)
+            say({"ready": False})
+            inv.return_value(None)
+        elif method == "Cancel":
+            for i in list(pending):
+                close(i, ERR_CANCELED)
+            inv.return_value(None)
+        elif method == "DisplayPasskey":
+            device, passkey, entered = params.unpack()
+            same = next((i for i, p in pending.items() if p["ask"]["device"] == device and p["ask"]["kind"] == "show-passkey" and p["ask"]["code"] == code_text(passkey)), None)
+            if same is not None:
+                pending[same]["ask"]["entered"] = entered
+                say({"update": {"id": same, "entered": entered}})
+            else:
+                open_ask(method, device, (passkey, entered), None)
+            inv.return_value(None)
+        elif method == "DisplayPinCode":
+            device, pin = params.unpack()
+            open_ask(method, device, (pin,), None)
+            inv.return_value(None)
+        elif method in KINDS:
+            device, *args = params.unpack()
+            open_ask(method, device, args, inv)
+        else:
+            inv.return_dbus_error("org.freedesktop.DBus.Error.UnknownMethod", method)
+
+    # GLib 2.84 renamed it; the old name still works on older distros.
+    reg = getattr(bus, "register_object_with_closures2", None) or bus.register_object
+    reg(AGENT_PATH, node.interfaces[0], on_call, None, None)
+
+    def answer(line):
+        try:
+            msg = json.loads(line)
+        except ValueError:
+            return
+        if not isinstance(msg, dict):
+            return
+        item = pending.pop(msg.get("id"), None)
+        if not item:
+            return
+        GLib.source_remove(item["timer"])
+        ask, inv = item["ask"], item["inv"]
+        out = reply_for(ask["kind"], msg)
+        if ask["kind"] in SHOW:
+            # Nothing to answer: a cancel stops the pairing the code is for.
+            if out[0] != "ok":
+                bluez_call(ask["device"], "org.bluez.Device1", "CancelPairing", None)
+            return
+        if out[0] == "canceled":
+            inv.return_dbus_error(ERR_CANCELED, "Canceled in Drift")
+        elif out[0] == "rejected":
+            inv.return_dbus_error(ERR_REJECTED, "Rejected in Drift")
+        else:
+            value = out[1]
+            if ask["kind"] == "pin":
+                inv.return_value(GLib.Variant("(s)", (value,)))
+            elif ask["kind"] == "passkey":
+                inv.return_value(GLib.Variant("(u)", (value,)))
+            else:
+                inv.return_value(None)
+            if ask["kind"] in PAIRING:
+                bluez_call(ask["device"], "org.freedesktop.DBus.Properties", "Set",
+                           GLib.Variant("(ssv)", ("org.bluez.Device1", "Trusted", GLib.Variant("b", True))))
+
+    # A code shown for a device that has paired is no longer needed (a failure ends in Cancel).
+    def on_props(_conn, _sender, path, _iface, _signal, params):
+        _, changed, _ = params.unpack()
+        if changed.get("Paired") or changed.get("Bonded"):
+            for i, p in list(pending.items()):
+                if p["ask"]["device"] == path and p["ask"]["kind"] in SHOW:
+                    close(i)
+    bus.signal_subscribe("org.bluez", "org.freedesktop.DBus.Properties", "PropertiesChanged", None,
+                         "org.bluez.Device1", Gio.DBusSignalFlags.NONE, on_props)
+
+    def register():
+        def requested(b, res):
+            try:
+                b.call_finish(res)
+                state["registered"] = True
+                say({"ready": True})
+            except GLib.Error as e:
+                state["registered"] = False
+                say({"error": e.message})
+
+        def registered(b, res):
+            try:
+                b.call_finish(res)
+            except GLib.Error as e:
+                if "AlreadyExists" not in (e.message or ""):
+                    state["registered"] = False
+                    say({"error": e.message})
+                    return
+            bluez_call("/org/bluez", "org.bluez.AgentManager1", "RequestDefaultAgent", GLib.Variant("(o)", (AGENT_PATH,)), requested)
+        bluez_call("/org/bluez", "org.bluez.AgentManager1", "RegisterAgent", GLib.Variant("(os)", (AGENT_PATH, CAPABILITY)), registered)
+
+    def unregister():
+        state["registered"] = False
+        bluez_call("/org/bluez", "org.bluez.AgentManager1", "UnregisterAgent", GLib.Variant("(o)", (AGENT_PATH,)))
+        say({"ready": False})
+
+    def check():
+        """Register unless another agent runs; step aside when one starts."""
+        others = other_agents(own_commands(PROC))
+        if others != state["others"]:
+            state["others"] = others
+            if others:
+                log(", ".join(others) + " is the pairing agent: Drift leaves pairing to it")
+                say({"other": others})
+        if not state["bluez"]:
+            return True
+        if others and state["registered"]:
+            unregister()
+        elif not others and not state["registered"]:
+            state["registered"] = True  # until BlueZ answers; a failure says "error", the next check tries again
+            register()
+        return True
+
+    def appeared(*_):
+        state["bluez"] = True
+        state["registered"] = False
+        check()
+
+    def vanished(*_):
+        if state["bluez"]:
+            say({"ready": False})
+        state["bluez"] = False
+        state["registered"] = False
+        for i in list(pending):
+            close(i)
+
+    # Register now and again whenever BlueZ (re)starts.
+    Gio.bus_watch_name_on_connection(bus, "org.bluez", Gio.BusNameWatcherFlags.NONE, appeared, vanished)
+    GLib.timeout_add_seconds(RECHECK, check)
+
+    loop = GLib.MainLoop()
+    buf = [b""]
+
+    def on_stdin(_ch, cond):
+        data = os.read(0, 65536) if cond & GLib.IO_IN else b""
+        if not data:
+            loop.quit()
+            return False
+        buf[0] += data
+        *lines, buf[0] = buf[0].split(b"\n")
+        for line in lines:
+            if line.strip():
+                answer(line.decode("utf-8", "replace"))
+        return True
+
+    GLib.io_add_watch(GLib.IOChannel.unix_new(0), GLib.PRIORITY_DEFAULT, GLib.IO_IN | GLib.IO_HUP | GLib.IO_ERR, on_stdin)
+    loop.run()
+    for item in pending.values():
+        if item["inv"] is not None:
+            item["inv"].return_dbus_error(ERR_CANCELED, "Drift's agent stopped")
+
+
+if __name__ == "__main__":
+    main()

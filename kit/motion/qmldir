@@ -1,0 +1,7 @@
+module qs.kit.motion
+Appear 1.0 Appear.qml
+DriftReveal 1.0 DriftReveal.qml
+Fold 1.0 Fold.qml
+Held 1.0 Held.qml
+KeepAlive 1.0 KeepAlive.qml
+LaunchPulse 1.0 LaunchPulse.qml

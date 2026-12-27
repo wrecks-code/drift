@@ -1,0 +1,4 @@
+linux 6.12.1.arch1-1 -> 6.12.2.arch1-1
+linux-headers 6.12.1.arch1-1 -> 6.12.2.arch1-1
+mesa 1:25.3.1-1 -> 1:25.3.2-1
+python-requests 2.32.5-1 -> 2.32.5-2

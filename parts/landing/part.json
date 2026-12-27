@@ -1,0 +1,26 @@
+{
+    "kind": "page",
+    "name": "Empty Workspace",
+    "pageOn": "driftWorkspaces",
+    "what": "Search, your most-used apps and the other screens' windows on an empty workspace",
+    "doc": "Landing: search, most-used apps and the side screens' windows on an empty workspace",
+    "icon": "flight_land",
+    "store": "driftLanding",
+    "host": "launcher",
+    "migrations": [
+        {"from": "cardSize", "removed": true},
+        {"from": "windowsPerSide", "removed": true},
+        {"from": "restOpacity", "removed": true},
+        {"from": "darken", "removed": true}
+    ],
+    "settings": {
+        "showOnEmpty": {"label": "Show on an empty workspace"},
+        "afterClose": {"label": "Also after closing the last window"},
+        "onPointer": {"label": "Open when the pointer enters a screen"},
+        "toLastWorkspace": {"label": "Go back to the last workspace with windows"},
+        "sideScreens": {"label": "Which", "options": [{"value": "off", "label": "Off"}, {"value": "visible", "label": "On screen now"}, {"value": "all", "label": "All"}]},
+        "cardStyle": {"label": "Cards", "options": [{"value": "preview", "label": "Preview"}, {"value": "icon", "label": "Icon and title"}, {"value": "iconOnly", "label": "Icon only"}]},
+        "order": {"label": "Order", "options": [{"value": "workspace", "label": "Workspaces"}, {"value": "recent", "label": "Recently used"}]},
+        "recentPicks": {"label": "List recent picks"}
+    }
+}

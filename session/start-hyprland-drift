@@ -1,0 +1,6 @@
+#!/bin/sh
+# "Hyprland (Drift)" in the login screen (hyprland-drift.desktop in wayland-sessions/): the same
+# Hyprland and config as the plain "Hyprland" entry, which starts Drift as well; kept
+# so a login screen that remembers this entry still finds it. Installed by hand into a directory on
+# the login PATH (/usr/local/bin on both distros, parts/session/README.md#login-screen).
+exec start-hyprland "$@"

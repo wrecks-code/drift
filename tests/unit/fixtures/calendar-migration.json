@@ -1,0 +1,22 @@
+{
+    "about": "The calendar settings of an older install (two widget stores) and after the migration (one driftCalendar store). test_calendar_migration.py checks the migration turns one into the other; calendarfeed.test.mjs checks both give the same widgets.",
+    "before": {
+        "$version": 1,
+        "driftNextMeeting": {
+            "hideTitles": "Abwesend",
+            "cancelledPrefixes": "Canceled, Cancelled, Abgesagt"
+        },
+        "driftAllDayEvents": {
+            "cancelledPrefixes": "Canceled, Cancelled, Abgesagt",
+            "stripPattern": " *\\((Montag|Dienstag|Mittwoch)\\)$"
+        }
+    },
+    "after": {
+        "$version": 1,
+        "driftCalendar": {
+            "cancelledPrefixes": ["Canceled", "Cancelled", "Abgesagt"],
+            "hideTitles": ["Abwesend"],
+            "stripPattern": " *\\((Montag|Dienstag|Mittwoch)\\)$"
+        }
+    }
+}

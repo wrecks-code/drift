@@ -1,0 +1,749 @@
+#!/usr/bin/python3
+"""drift-nm-agent: NetworkManager's secret agent for Drift (Wi-Fi passwords, VPN sign-ins).
+
+  drift-nm-agent
+
+NetworkManager asks a registered secret agent whenever a connection lacks a secret: a saved
+password that was forgotten or changed, a network joined with nmcli, a wrong password (asked
+again), WPA-Enterprise, a VPN that wants a password, a one-time code or a web sign-in. This agent
+prints one JSON line per request on stdout and reads the answer as one JSON line on stdin, so the
+Drift bar (kit Network service, module "secrets") shows the prompt in Drift's look.
+
+  out  {"ready": true}                       registered with NetworkManager
+       {"ask": {"id", "kind", "fields", "retry", "uuid", "setting", …}}
+       {"cancel": <id>}                      the ask is gone (NetworkManager, timeout)
+       {"vpn": {"uuid", "name", "state", "via"}}
+       {"error": "<text>"}
+  in   {"id": <id>, "secrets": {"psk": "…"}} (or "password", "identity", "wep-key0", …)
+       {"id": <id>, "cancel": true}
+
+Wi-Fi asks carry "ssid" and "identity"; kind "psk" (WPA/WPA2/WPA3 personal), "wep", "eap"
+(WPA-Enterprise: user and password), "key" (WPA-Enterprise with a certificate: the key's
+password).
+
+VPNs go the way NetworkManager's applet and GNOME Shell take them, through the plugin's auth
+dialog (the "auth-dialog" in its .name file under /etc/NetworkManager/VPN or
+/usr/lib/NetworkManager/VPN):
+- a plugin whose dialog has an external UI mode (OpenVPN, PPTP, …) only describes what it needs;
+  Drift asks for it in its own prompt: an ask of kind "vpn" with "name", "title", "line" and
+  "fields" ([{key, label, secret, value}]);
+- any other dialog (OpenConnect: password, one-time code, web sign-in) is its own window: it runs
+  as it is, and the VPN tile says "Signing in…" while it is open ({"vpn": {state: "signing-in",
+  via: "dialog"}});
+- no plugin dialog at all: the Drift prompt asks for what NetworkManager's hints name (a password,
+  a one-time code), as nmcli does.
+"state" then says how it ended: "done", "canceled" (by the user), "timeout" (nobody answered within
+115 s, just before NetworkManager gives up after 120 s), "failed" (the dialog broke) or "stopped"
+(NetworkManager no longer needs it). A canceled or timed-out request ends cleanly: the dialog gets
+QUIT and, if it lingers, SIGTERM; NetworkManager gets an error reply.
+
+It keeps no secrets of its own: what it returns NetworkManager saves in the profile as usual
+(unless the profile says not to). WireGuard keys are left to other agents. It exits when stdin
+closes. Tests point it elsewhere with DRIFT_NM_VPN_DIRS (":"-separated plugin folders) and
+DRIFT_NM_AGENT_VPN_TIMEOUT (seconds).
+
+System Python on purpose (the shebang): python-gobject comes from deps.json.
+"""
+import json
+import os
+import signal
+import subprocess
+import sys
+import tempfile
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "bin"))
+from drift_lib.helpers import check_args  # noqa: E402
+
+IDENTIFIER = "drift.nm-agent"
+AGENT_PATH = "/org/freedesktop/NetworkManager/SecretAgent"
+AGENT_IFACE = "org.freedesktop.NetworkManager.SecretAgent"
+ERR = "org.freedesktop.NetworkManager.SecretAgent."
+
+# NMSecretAgentGetSecretsFlags
+ALLOW_INTERACTION = 0x1
+REQUEST_NEW = 0x2
+# NMSecretAgentCapabilities: hints for VPN secrets (x-vpn-message:, x-dynamic-challenge:)
+VPN_HINTS = 0x1
+# NMSettingSecretFlags of a VPN secret ("<name>-flags" in vpn.data)
+AGENT_OWNED = 0x1
+NOT_SAVED = 0x2
+
+# Where libnm looks for VPN plugins, /etc first so it wins (nm_vpn_plugin_info_list_load).
+VPN_DIRS = ("/etc/NetworkManager/VPN", "/usr/lib/NetworkManager/VPN")
+VPN_TIMEOUT = 115
+
+# NetworkManager's hint prefixes (libnm-core-public/nm-dbus-interface.h: NM_SECRET_TAG_*).
+TAG_MSG = "x-vpn-message:"
+TAG_CHALLENGE = "x-dynamic-challenge:"
+TAG_CHALLENGE_ECHO = "x-dynamic-challenge-echo:"
+
+# The secrets nmcli asks for when a plugin has no dialog and NetworkManager gave no hints
+# (NetworkManager 1.54.3, src/libnmc-base/nm-vpn-helpers.c: nm_vpn_get_secret_names).
+KNOWN_SECRETS = {
+    "pptp": [("password", "Password")], "iodine": [("password", "Password")],
+    "ssh": [("password", "Password")], "l2tp": [("password", "Password")],
+    "fortisslvpn": [("password", "Password")],
+    "openvpn": [("password", "Password"), ("cert-pass", "Certificate password"), ("http-proxy-password", "HTTP proxy password")],
+    "vpnc": [("Xauth password", "Password"), ("IPSec secret", "Group password")],
+    "openswan": [("xauthpassword", "Password"), ("pskvalue", "Group password")],
+    "libreswan": [("xauthpassword", "Password"), ("pskvalue", "Group password")],
+    "strongswan": [("xauthpassword", "Password"), ("pskvalue", "Group password")],
+}
+SECRET_LABELS = {k: v for pairs_ in KNOWN_SECRETS.values() for k, v in pairs_}
+
+INTROSPECTION = """
+<node>
+  <interface name="org.freedesktop.NetworkManager.SecretAgent">
+    <method name="GetSecrets">
+      <arg name="connection" type="a{sa{sv}}" direction="in"/>
+      <arg name="connection_path" type="o" direction="in"/>
+      <arg name="setting_name" type="s" direction="in"/>
+      <arg name="hints" type="as" direction="in"/>
+      <arg name="flags" type="u" direction="in"/>
+      <arg name="secrets" type="a{sa{sv}}" direction="out"/>
+    </method>
+    <method name="CancelGetSecrets">
+      <arg name="connection_path" type="o" direction="in"/>
+      <arg name="setting_name" type="s" direction="in"/>
+    </method>
+    <method name="SaveSecrets">
+      <arg name="connection" type="a{sa{sv}}" direction="in"/>
+      <arg name="connection_path" type="o" direction="in"/>
+    </method>
+    <method name="DeleteSecrets">
+      <arg name="connection" type="a{sa{sv}}" direction="in"/>
+      <arg name="connection_path" type="o" direction="in"/>
+    </method>
+  </interface>
+</node>
+"""
+
+
+def ssid_of(conn):
+    """The network's name: the SSID bytes as text, else the profile's name."""
+    raw = (conn.get("802-11-wireless") or {}).get("ssid")
+    if raw:
+        return bytes(raw).decode("utf-8", "replace")
+    return (conn.get("connection") or {}).get("id", "")
+
+
+def ask_for(conn, setting, flags):
+    """What to ask the user for this GetSecrets call for a Wi-Fi network, or None when this
+    agent can't answer it that way (a VPN goes through vpn_route, other types elsewhere)."""
+    if (conn.get("connection") or {}).get("type") != "802-11-wireless":
+        return None
+    if not flags & ALLOW_INTERACTION:
+        return None
+    ask = {
+        "ssid": ssid_of(conn),
+        "uuid": (conn.get("connection") or {}).get("uuid", ""),
+        "setting": setting,
+        "retry": bool(flags & REQUEST_NEW),
+        "identity": "",
+    }
+    if setting == "802-11-wireless-security":
+        mgmt = (conn.get(setting) or {}).get("key-mgmt", "")
+        if mgmt in ("wpa-psk", "sae"):
+            return {**ask, "kind": "psk", "fields": ["psk"]}
+        if mgmt == "none":
+            return {**ask, "kind": "wep", "fields": ["wep-key0"]}
+        return None
+    if setting == "802-1x":
+        x = conn.get(setting) or {}
+        ask["identity"] = x.get("identity", "")
+        if "tls" in (x.get("eap") or []):
+            return {**ask, "kind": "key", "fields": ["private-key-password"]}
+        return {**ask, "kind": "eap", "fields": ["identity", "password"]}
+    return None
+
+
+def reply_for(ask, secrets):
+    """The secrets for NetworkManager ({setting: {key: text}}) from the prompt's answer, or None
+    when a field is empty. A VPN's go into vpn.secrets, with what its dialog already knew."""
+    if ask["kind"] == "vpn":
+        out = dict(ask.get("known") or {})
+        for f in ask["fields"]:
+            v = secrets.get(f["key"], "")
+            if not isinstance(v, str) or v == "":
+                return None
+            out[f["key"]] = v
+        return {"vpn": {"secrets": out}}
+    out = {}
+    for f in ask["fields"]:
+        v = secrets.get(f, "")
+        if not isinstance(v, str) or (v == "" and f != "identity"):
+            return None
+        out[f] = v
+    if "identity" in out and out["identity"] == "":
+        out["identity"] = ask["identity"]
+    return {ask["setting"]: out}
+
+
+def identity_changed(ask, secrets):
+    """NetworkManager ignores a user name returned as a secret (it isn't one): a new one has to go
+    into the profile and the connection be started again."""
+    return ask["kind"] == "eap" and secrets.get("identity", "") not in ("", ask["identity"])
+
+
+# --- VPN -------------------------------------------------------------------------------------
+
+def keyfile(text):
+    """A GKeyFile's groups ({group: {key: value}}), as the .name files and the external UI mode
+    write them: comments, blank lines and translated keys (Label[de]) skipped, \\s \\n \\t \\r \\\\
+    unescaped. Lines before the first group are dropped."""
+    groups, cur = {}, None
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            cur = groups.setdefault(line[1:-1], {})
+            continue
+        if cur is None or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        if "[" in key:
+            continue
+        cur[key] = unescape(value.strip())
+    return groups
+
+
+def unescape(v):
+    out, i = [], 0
+    while i < len(v):
+        if v[i] == "\\" and i + 1 < len(v):
+            out.append({"s": " ", "n": "\n", "t": "\t", "r": "\r", "\\": "\\"}.get(v[i + 1], v[i + 1]))
+            i += 2
+        else:
+            out.append(v[i])
+            i += 1
+    return "".join(out)
+
+
+def truthy(v):
+    """libnm's _nm_utils_ascii_str_to_bool for the .name file's flags."""
+    return (v or "").strip().lower() in ("true", "yes", "on", "1")
+
+
+def vpn_dirs():
+    env = os.environ.get("DRIFT_NM_VPN_DIRS")
+    return tuple(d for d in env.split(":") if d) if env else VPN_DIRS
+
+
+def trusted(path):
+    """libnm loads a plugin file only if root (or the user running it) owns it and nobody else
+    may write it: the agent runs the program the file names."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return False
+    return st.st_uid in (0, os.getuid()) and not st.st_mode & 0o022
+
+
+def find_plugin(service, dirs=None):
+    """The VPN plugin for a profile's vpn.service-type, from its .name file: {name, service,
+    dialog (the auth dialog's path or ""), hints (it takes -t), external (it has the external UI
+    mode)}, or None."""
+    for d in dirs if dirs is not None else vpn_dirs():
+        try:
+            names = sorted(f for f in os.listdir(d) if f.endswith(".name"))
+        except OSError:
+            continue
+        for f in names:
+            path = os.path.join(d, f)
+            if not trusted(path):
+                continue
+            try:
+                with open(path, encoding="utf-8") as fh:
+                    k = keyfile(fh.read())
+            except (OSError, UnicodeDecodeError):
+                continue
+            vc, gnome = k.get("VPN Connection", {}), k.get("GNOME", {})
+            aliases = [a.strip() for a in vc.get("aliases", "").replace(",", ";").split(";") if a.strip()]
+            if service and service in [vc.get("service")] + aliases:
+                return {"name": vc.get("name", ""), "service": vc.get("service", service),
+                        "dialog": gnome.get("auth-dialog", ""), "hints": truthy(gnome.get("supports-hints")),
+                        "external": truthy(gnome.get("supports-external-ui-mode"))}
+    return None
+
+
+def runnable(plugin):
+    d = (plugin or {}).get("dialog", "")
+    return bool(d) and os.path.isabs(d) and os.access(d, os.X_OK)
+
+
+def dialog_argv(plugin, conn, service, hints, flags):
+    """The auth dialog's command line, as nm-applet builds it (network-manager-applet 1.36,
+    src/applet-vpn-request.c: auth_dialog_spawn; GNOME Shell 50 and nmcli 1.54 the same):
+    -u uuid -n name -s service [-i] [-r] [-t hint]… [--external-ui-mode]. The hints only for a
+    plugin that says supports-hints."""
+    c = conn.get("connection") or {}
+    argv = [plugin["dialog"], "-u", c.get("uuid", ""), "-n", c.get("id", ""), "-s", service]
+    if flags & ALLOW_INTERACTION:
+        argv.append("-i")
+    if flags & REQUEST_NEW:
+        argv.append("-r")
+    if plugin.get("hints"):
+        for h in hints:
+            argv += ["-t", h]
+    if plugin.get("external"):
+        argv.append("--external-ui-mode")
+    return argv
+
+
+def dialog_input(vpn, external):
+    """What the dialog reads on stdin (nm-applet's connection_to_data): the profile's vpn.data and
+    vpn.secrets as DATA_KEY=/DATA_VAL= and SECRET_KEY=/SECRET_VAL= lines (a newline in a value
+    becomes a space), then DONE. A dialog in external UI mode only prints and leaves, so QUIT
+    follows at once; a dialog window gets QUIT once it answered (GNOME Shell's VPNRequestHandler),
+    or to close it early."""
+    def line(tag, v):
+        return tag + "=" + str(v).replace("\n", " ") + "\n"
+    out = []
+    for k, v in (vpn.get("data") or {}).items():
+        out += [line("DATA_KEY", k), line("DATA_VAL", v)]
+    for k, v in (vpn.get("secrets") or {}).items():
+        out += [line("SECRET_KEY", k), line("SECRET_VAL", v)]
+    out.append("DONE\n\n")
+    if external:
+        out.append("QUIT\n\n")
+    return "".join(out)
+
+
+def pairs(text, final=False):
+    """A dialog window's answer: key and value on alternate lines, an empty line where a key would
+    be ends it (nm-applet's process_child_response). None until that empty line came, unless
+    `final` (the dialog has exited: what came is all there is)."""
+    lines = text.split("\n")
+    out, i = {}, 0
+    while i + 1 < len(lines):
+        if lines[i] == "":
+            return out
+        out[lines[i]] = lines[i + 1]
+        i += 2
+    return out if final else None
+
+
+def external_ui(text):
+    """What a dialog in external UI mode printed ([VPN Plugin UI] Version=2, Title, Description,
+    then one group per secret with Label, Value, IsSecret, ShouldAsk, ForceEcho; NetworkManager
+    1.54.3 src/libnmc-base/nm-secret-agent-simple.c: _auth_dialog_exited, and nm-applet's
+    external_ui_from_child_response). Returns {message, fields, known}: the fields to ask
+    ({key, label, secret, value}) and the secrets it already had (saved, not to ask). Empty output
+    means it has everything (GNOME Shell). None when it isn't that format."""
+    if not text.strip():
+        return {"message": "", "fields": [], "known": {}}
+    k = keyfile(text)
+    head = k.get("VPN Plugin UI")
+    if head is None or next(iter(k)) != "VPN Plugin UI" or head.get("Version") != "2":
+        return None
+    fields, known = [], {}
+    for name, g in k.items():
+        if name == "VPN Plugin UI" or "Label" not in g:
+            continue
+        value = g.get("Value", "")
+        if truthy(g.get("ShouldAsk")):
+            fields.append({"key": name, "label": label_text(g["Label"]),
+                           "secret": truthy(g.get("IsSecret")) and not truthy(g.get("ForceEcho")), "value": value})
+        elif truthy(g.get("IsSecret")) and value:
+            known[name] = value
+    return {"message": head.get("Description", ""), "fields": fields, "known": known}
+
+
+def label_text(label):
+    """"Password:" → "Password" (the dialogs end their labels with a colon; Drift's fields show the
+    label as a placeholder)."""
+    return label.strip().rstrip(":").strip() or "Password"
+
+
+def secret_flags(data, name):
+    try:
+        return int((data or {}).get(name + "-flags", "0"))
+    except ValueError:
+        return 0
+
+
+def hint_fields(service, data, hints):
+    """The Drift prompt for a VPN without a dialog, as nmcli builds it (NetworkManager 1.54.3,
+    nm-secret-agent-simple.c: add_vpn_secrets): every hint is a field (x-dynamic-challenge: a
+    one-time code under the server's words, -echo: shown as typed), x-vpn-message: is the line
+    above them. Without hints (or after the first step of a challenge) the plugin's usual secrets
+    that are not saved in the profile, else a password. Returns (message, fields)."""
+    message, fields, challenge = "", [], False
+
+    def add(key, label, secret):
+        if key not in [f["key"] for f in fields]:
+            fields.append({"key": key, "label": label, "secret": secret, "value": ""})
+
+    for h in hints or []:
+        if h.startswith(TAG_MSG):
+            message = message or h[len(TAG_MSG):]
+        elif h.startswith(TAG_CHALLENGE):
+            add(h, h[len(TAG_CHALLENGE):] or "Code", True)
+            challenge = True
+        elif h.startswith(TAG_CHALLENGE_ECHO):
+            add(h, h[len(TAG_CHALLENGE_ECHO):] or "Code", False)
+            challenge = True
+        else:
+            add(h, SECRET_LABELS.get(h, h), True)
+    if not challenge:
+        short = service.rsplit(".", 1)[-1] if service.startswith("org.freedesktop.NetworkManager.") else ""
+        for key, label in KNOWN_SECRETS.get(short, []):
+            if secret_flags(data, key) & (AGENT_OWNED | NOT_SAVED):
+                add(key, label, True)
+    if not fields:
+        add("password", "Password", True)
+    return message, fields
+
+
+def vpn_ask(conn, flags, message, fields, known=None):
+    """The Drift prompt's ask for a VPN ("known": what goes back with it, never sent to the bar)."""
+    c = conn.get("connection") or {}
+    return {"kind": "vpn", "setting": "vpn", "name": c.get("id", ""), "uuid": c.get("uuid", ""),
+            "line": message.strip(), "fields": fields, "retry": bool(flags & REQUEST_NEW), "known": dict(known or {})}
+
+
+def vpn_route(conn, setting, flags, dirs=None):
+    """How to answer a VPN's GetSecrets: ("dialog", plugin) runs the plugin's dialog window,
+    ("external", plugin) runs its dialog in external UI mode and asks in Drift, ("prompt", None)
+    asks in Drift from the hints; None: not a request this agent takes."""
+    if (conn.get("connection") or {}).get("type") != "vpn" or setting != "vpn":
+        return None
+    if not flags & ALLOW_INTERACTION:
+        return None
+    plugin = find_plugin((conn.get("vpn") or {}).get("service-type", ""), dirs)
+    if not runnable(plugin):
+        return ("prompt", None)
+    return ("external" if plugin["external"] else "dialog", plugin)
+
+
+def public(ask):
+    """The ask as the bar gets it (without what the dialog already knew)."""
+    return {k: v for k, v in ask.items() if k != "known"}
+
+
+def say(obj):
+    sys.stdout.write(json.dumps(obj) + "\n")
+    sys.stdout.flush()
+
+
+def restart_with(uuid, identity, password):
+    """Save the new user name, then bring the connection up again with the password from a file
+    only this user can read (never on a command line)."""
+    fd, path = tempfile.mkstemp(prefix="drift-nm-", dir=os.environ.get("XDG_RUNTIME_DIR") or None)
+    with os.fdopen(fd, "w") as f:
+        f.write("802-1x.password:" + password.replace("\\", "\\\\").replace("\n", "") + "\n")
+    script = 'nmcli connection modify uuid "$1" 802-1x.identity "$2"; nmcli connection up uuid "$1" passwd-file "$3"; rm -f "$3"'
+    subprocess.Popen(["sh", "-c", script, "sh", uuid, identity, path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+class Dialog:
+    """One run of a plugin's auth dialog in the GLib loop. done(outcome, text) comes once:
+    outcome "ok" (exit 0, text its stdout), "canceled" (it exited non-zero: the user closed it) or
+    "failed" (killed by a signal, or it hung after closing stdout). stop() ends it without done()."""
+
+    def __init__(self, GLib, argv, stdin_text, external, done):
+        self.GLib, self.external, self.done = GLib, external, done
+        self.out, self.finished, self.quit_sent, self.watch = b"", False, False, 0
+        env = dict(os.environ)
+        if external:
+            # Its labels land in Drift's English prompt.
+            env["LANGUAGE"] = "en"
+        self.proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                     env=env, start_new_session=True)
+        try:
+            self.proc.stdin.write(stdin_text.encode())
+            self.proc.stdin.flush()
+        except OSError:
+            pass
+        if external:
+            self.close_stdin()
+        os.set_blocking(self.proc.stdout.fileno(), False)
+        self.watch = GLib.io_add_watch(self.proc.stdout.fileno(), GLib.PRIORITY_DEFAULT,
+                                       GLib.IO_IN | GLib.IO_HUP | GLib.IO_ERR, self.on_out)
+
+    def close_stdin(self):
+        self.quit_sent = True
+        try:
+            self.proc.stdin.close()
+        except OSError:
+            pass
+
+    def send_quit(self):
+        if self.quit_sent:
+            return
+        try:
+            self.proc.stdin.write(b"QUIT\n\n")
+            self.proc.stdin.flush()
+        except OSError:
+            pass
+        self.close_stdin()
+
+    def on_out(self, _fd, _cond):
+        try:
+            data = os.read(self.proc.stdout.fileno(), 65536)
+        except BlockingIOError:
+            return True
+        except OSError:
+            data = b""
+        if data:
+            self.out += data
+            if not self.external and pairs(self.out.decode("utf-8", "replace")) is not None:
+                self.send_quit()
+            return True
+        self.watch = 0
+        self.reap(0)
+        return False
+
+    def reap(self, tries):
+        """stdout closed: wait for the exit status (up to 3 s, then it is killed)."""
+        if self.finished:
+            return False
+        code = self.proc.poll()
+        if code is None and tries < 60:
+            self.GLib.timeout_add(50, self.reap, tries + 1)
+            return False
+        if code is None:
+            self.kill()
+            code = -1
+        self.finished = True
+        self.proc.stdout.close()
+        self.done("ok" if code == 0 else "canceled" if code > 0 else "failed", self.out.decode("utf-8", "replace"))
+        return False
+
+    def kill(self):
+        try:
+            os.killpg(self.proc.pid, signal.SIGTERM)
+        except OSError:
+            pass
+        try:
+            self.proc.wait(timeout=1)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(self.proc.pid, signal.SIGKILL)
+            except OSError:
+                pass
+            self.proc.wait()
+
+    def stop(self):
+        """Close it: QUIT first, as the applet and GNOME Shell do; SIGTERM if it is still there
+        after 2 s."""
+        if self.finished:
+            return
+        self.finished = True
+        if self.watch:
+            self.GLib.source_remove(self.watch)
+            self.watch = 0
+        self.send_quit()
+
+        def later():
+            if self.proc.poll() is None:
+                self.kill()
+            self.proc.stdout.close()
+            return False
+        self.GLib.timeout_add(2000, later)
+
+
+def main():
+    check_args(sys.argv[1:], __doc__, ([],))
+    import gi
+    gi.require_version("Gio", "2.0")
+    from gi.repository import Gio, GLib
+
+    bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+    node = Gio.DBusNodeInfo.new_for_xml(INTROSPECTION)
+    # id -> {inv, cpath, setting, ask (on the bar's prompt, else None), dialog, timer, vpn}
+    pending = {}
+    counter = [0]
+    try:
+        timeout = max(1, int(os.environ.get("DRIFT_NM_AGENT_VPN_TIMEOUT", VPN_TIMEOUT)))
+    except ValueError:
+        timeout = VPN_TIMEOUT
+
+    def to_dbus(secrets):
+        def val(v):
+            return GLib.Variant("a{ss}", v) if isinstance(v, dict) else GLib.Variant("s", v)
+        return GLib.Variant("(a{sa{sv}})", ({s: {k: val(v) for k, v in d.items()} for s, d in secrets.items()},))
+
+    def vpn_state(item, state, via=""):
+        if item.get("vpn"):
+            say({"vpn": {**item["vpn"], "state": state, **({"via": via} if via else {})}})
+
+    def end(i, state=None, error=None, reply=None):
+        """Finish request i: close its dialog and its prompt (if still on screen), tell the bar how
+        the VPN sign-in ended, reply to NetworkManager (secrets or an error)."""
+        item = pending.pop(i, None)
+        if not item:
+            return
+        if item["timer"]:
+            GLib.source_remove(item["timer"])
+        if item["dialog"]:
+            item["dialog"].stop()
+        if item["ask"] is not None:
+            say({"cancel": i})
+        if state:
+            vpn_state(item, state)
+        if reply is not None:
+            item["inv"].return_value(to_dbus(reply))
+        else:
+            item["inv"].return_dbus_error(ERR + error[0], error[1])
+
+    def ask_in_drift(i, ask):
+        ask["id"] = i
+        pending[i]["ask"] = ask
+        say({"ask": public(ask)})
+        vpn_state(pending[i], "signing-in", "prompt")
+
+    def start_vpn(i, conn, route, hints, flags):
+        how, plugin = route
+        vpn = conn.get("vpn") or {}
+        service = vpn.get("service-type", "")
+
+        def from_hints():
+            message, fields = hint_fields(service, vpn.get("data"), hints)
+            ask_in_drift(i, vpn_ask(conn, flags, message, fields))
+
+        if how == "prompt":
+            from_hints()
+            return
+
+        def done(outcome, text):
+            if i not in pending:
+                return
+            pending[i]["dialog"] = None
+            if how == "dialog":
+                if outcome == "ok":
+                    end(i, "done", reply={"vpn": {"secrets": pairs(text, final=True)}})
+                elif outcome == "canceled":
+                    end(i, "canceled", error=("UserCanceled", "Canceled in the VPN's sign-in window"))
+                else:
+                    end(i, "failed", error=("Failed", "The VPN's sign-in window failed"))
+                return
+            ui = external_ui(text) if outcome == "ok" else None
+            if ui is None:
+                # The dialog failed: ask from the hints, as nmcli falls back.
+                from_hints()
+            elif ui["fields"]:
+                ask_in_drift(i, vpn_ask(conn, flags, ui["message"], ui["fields"], ui["known"]))
+            else:
+                end(i, "done", reply={"vpn": {"secrets": ui["known"]}})
+
+        try:
+            pending[i]["dialog"] = Dialog(GLib, dialog_argv(plugin, conn, service, hints, flags),
+                                          dialog_input(vpn, how == "external"), how == "external", done)
+        except OSError:
+            from_hints()
+            return
+        if how == "dialog":
+            vpn_state(pending[i], "signing-in", "dialog")
+
+    def on_timeout(i):
+        if i in pending:
+            pending[i]["timer"] = 0
+            end(i, "timeout", error=("UserCanceled", "Nobody answered in time"))
+        return False
+
+    def on_call(_conn, _sender, _path, _iface, method, params, inv):
+        if method == "GetSecrets":
+            conn, cpath, setting, hints, flags = params.unpack()
+            conn = {k: dict(v) for k, v in conn.items()}
+            counter[0] += 1
+            i = counter[0]
+            item = {"inv": inv, "cpath": cpath, "setting": setting, "ask": None, "dialog": None, "timer": 0, "vpn": None}
+            route = vpn_route(conn, setting, flags)
+            if route:
+                c = conn.get("connection") or {}
+                item["vpn"] = {"uuid": c.get("uuid", ""), "name": c.get("id", "")}
+                item["timer"] = GLib.timeout_add_seconds(timeout, on_timeout, i)
+                pending[i] = item
+                start_vpn(i, conn, route, list(hints), flags)
+                return
+            ask = ask_for(conn, setting, flags)
+            if ask is None:
+                inv.return_dbus_error(ERR + "NoSecrets", "Drift asks only for Wi-Fi passwords and VPN sign-ins")
+                return
+            ask["id"] = i
+            item["ask"] = ask
+            pending[i] = item
+            say({"ask": ask})
+        elif method == "CancelGetSecrets":
+            cpath, setting = params.unpack()
+            for i, item in list(pending.items()):
+                if item["cpath"] == cpath and item["setting"] == setting:
+                    end(i, "stopped", error=("AgentCanceled", "Canceled by NetworkManager"))
+            inv.return_value(None)
+        else:
+            # SaveSecrets, DeleteSecrets: nothing kept here; NetworkManager keeps what it owns.
+            inv.return_value(None)
+
+    # GLib 2.84 renamed it; the old name still works on older distros.
+    reg = getattr(bus, "register_object_with_closures2", None) or bus.register_object
+    reg(AGENT_PATH, node.interfaces[0], on_call, None, None)
+
+    def register(*_):
+        def done(b, res):
+            try:
+                b.call_finish(res)
+                say({"ready": True})
+            except GLib.Error as e:
+                say({"error": e.message})
+        bus.call("org.freedesktop.NetworkManager", "/org/freedesktop/NetworkManager/AgentManager",
+                 "org.freedesktop.NetworkManager.AgentManager", "RegisterWithCapabilities",
+                 GLib.Variant("(su)", (IDENTIFIER, VPN_HINTS)), None, Gio.DBusCallFlags.NONE, -1, None, done)
+
+    # Register now and again whenever NetworkManager (re)starts.
+    Gio.bus_watch_name_on_connection(bus, "org.freedesktop.NetworkManager", Gio.BusNameWatcherFlags.NONE, register, None)
+
+    def answer(line):
+        try:
+            msg = json.loads(line)
+        except ValueError:
+            return
+        i = msg.get("id")
+        item = pending.get(i)
+        if not item or item["ask"] is None:
+            return
+        ask = item["ask"]
+        # The bar closed its prompt already: no cancel back to it.
+        item["ask"] = None
+        secrets = msg.get("secrets") or {}
+        if msg.get("cancel") or not isinstance(secrets, dict):
+            end(i, "canceled", error=("UserCanceled", "Canceled in Drift"))
+            return
+        reply = reply_for(ask, secrets)
+        if reply is None:
+            end(i, "canceled", error=("UserCanceled", "Nothing entered"))
+        elif identity_changed(ask, secrets):
+            end(i, error=("UserCanceled", "User name changed: reconnecting"))
+            restart_with(ask["uuid"], secrets["identity"], secrets["password"])
+        else:
+            end(i, "done", reply=reply)
+
+    loop = GLib.MainLoop()
+    buf = [b""]
+
+    def on_stdin(_ch, cond):
+        data = os.read(0, 65536) if cond & GLib.IO_IN else b""
+        if not data:
+            loop.quit()
+            return False
+        buf[0] += data
+        *lines, buf[0] = buf[0].split(b"\n")
+        for line in lines:
+            if line.strip():
+                answer(line.decode("utf-8", "replace"))
+        return True
+
+    GLib.io_add_watch(GLib.IOChannel.unix_new(0), GLib.PRIORITY_DEFAULT, GLib.IO_IN | GLib.IO_HUP | GLib.IO_ERR, on_stdin)
+    loop.run()
+    for i in list(pending):
+        dialog = pending[i]["dialog"]
+        end(i, error=("AgentCanceled", "Drift's agent stopped"))
+        if dialog:
+            # The loop is gone, so stop()'s later SIGTERM won't come: now.
+            dialog.kill()
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,6 @@
+module qs.parts.time
+Popout 1.0 Popout.qml
+Settings 1.0 Settings.qml
+TimePill 1.0 TimePill.qml
+singleton Timers 1.0 Timers.qml
+Widget 1.0 Widget.qml

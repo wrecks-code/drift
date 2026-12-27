@@ -1,0 +1,26 @@
+{
+    "kind": "tool",
+    "name": "Night Light",
+    "pageOn": "driftDisplays",
+    "what": "Warmer colours at night, from sunset to sunrise or at the times you set; monitors in HDR left out",
+    "keywords": ["blue light", "night shift", "redshift", "warm"],
+    "doc": "Night light through wlsunset on a schedule (sunset to sunrise, or fixed times), monitors in HDR left out; a Quick Settings tile switches it for the session",
+    "icon": "nightlight",
+    "store": "driftNightLight",
+    "service": "drift-night-light",
+    "helpers": ["drift-night-light"],
+    "optional": true,
+    "offNote": "Not started at login; the Quick Settings tile still switches it on for the session.",
+    "migrations": [
+        {"from": "dayTemp", "removed": true}
+    ],
+    "needs": ["wlsunset"],
+    "settings": {
+        "nightTemp": {"label": "Colour at night", "min": 1500, "max": 5500, "step": 100, "unit": "K"},
+        "schedule": {"label": "Night is", "options": [{"value": "sun", "label": "Sunset to sunrise"}, {"value": "fixed", "label": "Fixed times"}]},
+        "fadeMinutes": {"label": "Fade", "options": [{"value": 15, "label": "15 min"}, {"value": 30, "label": "30 min"}, {"value": 60, "label": "60 min"}, {"value": 120, "label": "120 min"}]},
+        "skipHdr": {"label": "Leave a monitor alone while it shows HDR"},
+        "nightStart": {"label": "Night starts"},
+        "nightEnd": {"label": "Night ends"}
+    }
+}

@@ -1,0 +1,13 @@
+[Unit]
+Description=Drift · Count pending system updates (drift-sysupdates)
+PartOf=drift-session.target
+
+[Timer]
+# Soon after the Drift session starts, then every 4 hours; a missed run (the laptop shut) catches up at the next start.
+OnActiveSec=3min
+OnCalendar=00/4:00
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=drift-session.target

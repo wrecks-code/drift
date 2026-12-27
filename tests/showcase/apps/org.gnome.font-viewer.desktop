@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Fonts
+Comment=View fonts on your system
+Icon=org.gnome.font-viewer
+Exec=true
+Categories=GNOME;GTK;Utility;

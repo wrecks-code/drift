@@ -1,0 +1,21 @@
+{
+    "kind": "widget",
+    "name": "Privacy Indicator",
+    "what": "Screen, camera and mic in use; a click stops Drift's screen recording",
+    "icon": "privacy_tip",
+    "store": "driftPrivacyIndicator",
+    "uses": ["screenshots"],
+    "migrations": [
+        {"from": "screen", "removed": true},
+        {"from": "camera", "removed": true},
+        {"from": "mic", "removed": true}
+    ],
+    "exceptions": {
+        "activate": "a click stops Drift's own screen recording at once; otherwise it opens the popout"
+    },
+    "suites": ["calm"],
+    "needs": ["psmisc", "inotify-tools"],
+    "settings": {
+        "style": {"options": [{"value": "light", "label": "Light capsule"}, {"value": "word", "label": "With a word"}, {"value": "colour", "label": "Theme red"}, {"value": "breathe", "label": "Breathing"}]}
+    }
+}

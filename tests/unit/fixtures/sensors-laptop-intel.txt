@@ -1,0 +1,11 @@
+hwmon /sys/class/hwmon/hwmon0 ACAD
+hwmon /sys/class/hwmon/hwmon1 BAT1
+hwmon /sys/class/hwmon/hwmon2 nvme
+hwmon /sys/class/hwmon/hwmon3 ucsi_source_psy_USBC000:001
+hwmon /sys/class/hwmon/hwmon4 ucsi_source_psy_USBC000:002
+hwmon /sys/class/hwmon/hwmon5 coretemp
+hwmon /sys/class/hwmon/hwmon6 iwlwifi_1
+zone /sys/class/thermal/thermal_zone0 INT3400 Thermal
+zone /sys/class/thermal/thermal_zone1 SEN1
+zone /sys/class/thermal/thermal_zone5 TCPU
+zone /sys/class/thermal/thermal_zone7 x86_pkg_temp

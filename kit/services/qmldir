@@ -1,0 +1,30 @@
+module qs.kit.services
+AgentProcess 1.0 AgentProcess.qml
+singleton Audio 1.0 Audio.qml
+singleton Bluetooth 1.0 Bluetooth.qml
+singleton Brightness 1.0 Brightness.qml
+Calendar 1.0 Calendar.qml
+singleton CalendarFeed 1.0 CalendarFeed.qml
+CalendarFeedProblem 1.0 CalendarFeedProblem.qml
+CalendarFeedState 1.0 CalendarFeedState.qml
+CaptureFrames 1.0 CaptureFrames.qml
+singleton IssOrbit 1.0 IssOrbit.qml
+singleton Media 1.0 Media.qml
+singleton Network 1.0 Network.qml
+NetworkOrder 1.0 NetworkOrder.qml
+singleton Now 1.0 Now.qml
+singleton PartsOff 1.0 PartsOff.qml
+singleton Peripherals 1.0 Peripherals.qml
+singleton Power 1.0 Power.qml
+singleton Privacy 1.0 Privacy.qml
+singleton Procs 1.0 Procs.qml
+singleton Recorder 1.0 Recorder.qml
+RefCounted 1.0 RefCounted.qml
+ServiceRef 1.0 ServiceRef.qml
+singleton ServiceSettings 1.0 ServiceSettings.qml
+singleton StreamingStatus 1.0 StreamingStatus.qml
+singleton SystemLoad 1.0 SystemLoad.qml
+singleton Traffic 1.0 Traffic.qml
+Watch 1.0 Watch.qml
+singleton Weather 1.0 Weather.qml
+WifiScan 1.0 WifiScan.qml

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Ghostty
+Comment=A fast, native terminal
+Icon=com.mitchellh.ghostty
+Exec=ghostty
+Categories=System;TerminalEmulator;

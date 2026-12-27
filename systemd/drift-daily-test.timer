@@ -1,0 +1,12 @@
+[Unit]
+Description=Drift · Daily test of origin/main (`drift test --daily on|off`)
+
+[Timer]
+# Every hour, so a missed day (battery, a game in fullscreen, the laptop shut) catches up soon;
+# `drift test --daily run` itself tests at most once a day, and only when main moved.
+OnCalendar=hourly
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

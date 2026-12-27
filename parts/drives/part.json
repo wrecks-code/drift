@@ -1,0 +1,14 @@
+{
+    "kind": "tool",
+    "name": "Drives",
+    "what": "USB sticks and external drives mount when you plug them in; a tray icon ejects them",
+    "doc": "USB sticks and external drives mount when plugged in, with a notification; a tray icon to eject them, only while one is mounted (udiskie)",
+    "icon": "usb",
+    "store": "driftDrives",
+    "group": "Devices",
+    "pageAfter": "driftIdle",
+    "service": "drift-drives",
+    "optional": true,
+    "offNote": "Plugged-in drives stay unmounted until a file manager opens them; no notification, no eject icon.",
+    "needs": ["udiskie", "ayatana-appindicator"]
+}

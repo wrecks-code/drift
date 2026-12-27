@@ -1,0 +1,18 @@
+{
+    "kind": "widget",
+    "name": "Media",
+    "what": "What plays: the title, pause and play, and a popout with the player, its position and volume",
+    "icon": "music_note",
+    "store": "driftMedia",
+    "files": {
+        "systemd/drift-playerctld.service": ".config/systemd/user/drift-playerctld.service"
+    },
+    "units": ["drift-playerctld"],
+    "display": true,
+    "migrations": [
+        {"from": "pausedHold", "to": "pausedHoldMinutes"}
+    ],
+    "settings": {
+        "pausedHoldMinutes": {"label": "Stays for", "options": [{"value": 0, "label": "Off"}, {"value": 1, "label": "1 min"}, {"value": 5, "label": "5 min"}, {"value": 30, "label": "30 min"}, {"value": -1, "label": "Always"}]}
+    }
+}

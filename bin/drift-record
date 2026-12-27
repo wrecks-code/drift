@@ -1,0 +1,125 @@
+#!/usr/bin/env bash
+# drift-record: screen recording next to the screenshots (wf-recorder). One key starts and stops:
+#   drift-record area     drag a region (slurp, the screenshot's colours)
+#   drift-record output   the focused monitor
+#   drift-record window   the focused window
+#   drift-record stop     stop a running recording (the privacy pill's click does the same)
+# While a recording runs, every mode stops it. The file goes to ~/Videos/Recordings; when it
+# stops, a notification names it with "Open folder". The process that started the recording
+# waits for it and sends that notification, so a stop is only a SIGINT to wf-recorder.
+# "Record sound" (driftScreenshots.recordSound in settings.json, off by default) adds what the
+# default output plays: its monitor source. DRIFT_RECORD_SETTINGS is for the tests.
+# The region's selection (slurp) ends on Esc, a right click, any recording key pressed again,
+# Ctrl+Alt+Delete (drift-screenshot stop) or after LIMIT seconds without a choice.
+# State: $XDG_RUNTIME_DIR/drift/record/pid (wf-recorder's pid, read by the privacy pill),
+# selecting (slurp's pid while a region is being chosen).
+
+set -u
+
+state="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/drift/record"
+pidfile="$state/pid"
+selecting="$state/selecting"
+LIMIT=${DRIFT_RECORD_LIMIT:-30}
+videos="${XDG_VIDEOS_DIR:-$(xdg-user-dir VIDEOS 2>/dev/null)}"
+[[ -n $videos ]] || videos="$HOME/Videos"
+dir="$videos/Recordings"
+
+running() {
+	local pid
+	pid=$(cat "$pidfile" 2>/dev/null) || return 1
+	[[ $pid =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null && echo "$pid"
+}
+
+note() {
+	notify-send -a Drift -i media-record "$@" 2>/dev/null
+}
+
+mode="${1:-}"
+case "$mode" in
+-h | --help)
+	echo "usage: drift-record area|output|window|stop"
+	exit 0
+	;;
+area | output | window | stop) ;;
+*)
+	echo "usage: drift-record area|output|window|stop" >&2
+	exit 2
+	;;
+esac
+
+if pid=$(running); then
+	kill -INT "$pid"
+	exit 0
+fi
+# A region being chosen: the key pressed again ends the selection, nothing is recorded.
+if pid=$(cat "$selecting" 2>/dev/null) && [[ $pid =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null; then
+	kill "$pid"
+	exit 0
+fi
+rm -f "$pidfile"
+[[ $mode == stop ]] && exit 0
+
+if ! command -v wf-recorder >/dev/null; then
+	note "Screen recording unavailable" "wf-recorder is not installed (drift deps)."
+	exit 1
+fi
+
+case "$mode" in
+area)
+	# Esc or a right click in slurp cancels: nothing recorded, nothing said. So do the key again
+	# and LIMIT seconds without a choice.
+	mkdir -p "$state" || exit 1
+	# timeout hands a TERM on to slurp, so killing its pid ends the selection.
+	timeout "$LIMIT" slurp -b 00000066 -c ffffffe6 -w 2 >"$state/selection" &
+	slurp_pid=$!
+	echo "$slurp_pid" >"$selecting"
+	wait "$slurp_pid"
+	chosen=$?
+	rm -f "$selecting"
+	geometry=$(cat "$state/selection")
+	rm -f "$state/selection"
+	((chosen == 0)) && [[ -n $geometry ]] || exit 0
+	target=(-g "$geometry")
+	;;
+output)
+	name=$(hyprctl -j monitors | jq -r 'map(select(.focused)) | .[0].name // empty')
+	[[ -n $name ]] || exit 1
+	target=(-o "$name")
+	;;
+window)
+	geometry=$(hyprctl -j activewindow | jq -r 'select(.size != null and .size[0] > 0) | "\(.at[0]),\(.at[1]) \(.size[0])x\(.size[1])"')
+	[[ -n $geometry ]] || exit 0
+	target=(-g "$geometry")
+	;;
+esac
+
+audio=()
+settings=${DRIFT_RECORD_SETTINGS:-${XDG_CONFIG_HOME:-$HOME/.config}/drift/settings.json}
+# As the settings page reads it: true or "true", its default from parts/screenshots/defaults.js.
+if [[ $("$(dirname -- "$(readlink -f -- "$0")")/drift" settings get --file "$settings" driftScreenshots recordSound 2>/dev/null) == true ]]; then
+	sink=$(pactl get-default-sink 2>/dev/null)
+	[[ -n $sink ]] && audio=("--audio=$sink.monitor")
+fi
+
+mkdir -p "$dir" "$state" || exit 1
+file="$dir/Recording_$(date +%Y-%m-%d_%H-%M-%S).mp4"
+log="$state/log"
+
+# Job control on: a background job of a plain script starts with SIGINT ignored.
+set -m
+wf-recorder -y "${target[@]}" "${audio[@]}" -f "$file" >"$log" 2>&1 &
+pid=$!
+echo "$pid" >"$pidfile"
+wait "$pid"
+rm -f "$pidfile"
+
+if [[ ! -s $file ]]; then
+	rm -f "$file"
+	note "Recording failed" "$(tail -n 1 "$log" 2>/dev/null)"
+	exit 1
+fi
+
+# Waits for the button; a dismissed notification ends it.
+action=$(note -A open="Open folder" "Recording saved" "$(basename "$file")")
+[[ $action == open ]] && exec xdg-open "$dir"
+exit 0

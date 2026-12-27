@@ -1,0 +1,23 @@
+{
+    "kind": "surface",
+    "name": "Desktop Menu",
+    "pageOn": "driftWallpaper",
+    "what": "Right-click menu on the empty desktop: next or keep the wallpaper, settings, a terminal",
+    "icon": "desktop_windows",
+    "store": "driftDesktop",
+    "qs": "desktop",
+    "service": "drift-desktop",
+    "uses": [
+        "wallpaper"
+    ],
+    "shortcuts": [
+        "driftdesktop:click-",
+        "driftdesktop:toggle-"
+    ],
+    "optional": true,
+    "offNote": "A right click on the empty desktop does nothing.",
+    "needs": [
+        "xdg-terminal-exec",
+        "libnotify"
+    ]
+}

@@ -1,0 +1,7 @@
+module qs.parts.networkTraffic
+Net 1.0 Net.qml
+NetArrow 1.0 NetArrow.qml
+NetPill 1.0 NetPill.qml
+Popout 1.0 Popout.qml
+Settings 1.0 Settings.qml
+Widget 1.0 Widget.qml

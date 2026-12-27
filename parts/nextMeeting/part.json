@@ -1,0 +1,19 @@
+{
+    "kind": "widget",
+    "name": "Next Meeting",
+    "what": "Countdown to today's next meeting from the calendar feed, the agenda in the popout with Join; hidden without one",
+    "icon": "event_upcoming",
+    "store": "driftNextMeeting",
+    "uses": ["calendar"],
+    "display": true,
+    "migrations": [
+        {"from": "refreshSeconds", "removed": true}
+    ],
+    "needs": ["xdg-utils"],
+    "settings": {
+        "titleLeadMinutes": {"label": "Show the title before the meeting", "options": [{"value": 0, "label": "Off"}, {"value": 5, "label": "5 min"}, {"value": 15, "label": "15 min"}, {"value": 30, "label": "30 min"}]},
+        "remindMinutes": {"label": "Remind me", "options": [{"value": 0, "label": "Off"}, {"value": 1, "label": "1 min"}, {"value": 5, "label": "5 min"}, {"value": 10, "label": "10 min"}]},
+        "nowWindowMinutes": {"label": "\"Now\" after the start", "options": [{"value": 0, "label": "Off"}, {"value": 5, "label": "5 min"}, {"value": 10, "label": "10 min"}, {"value": 15, "label": "15 min"}, {"value": 30, "label": "30 min"}]},
+        "agendaDays": {"label": "Agenda shows", "options": [{"value": 1, "label": "1 day"}, {"value": 3, "label": "3 days"}, {"value": 7, "label": "7 days"}, {"value": 14, "label": "14 days"}]}
+    }
+}

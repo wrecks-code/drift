@@ -1,0 +1,33 @@
+{
+    "kind": "page",
+    "name": "Calendar",
+    "what": "The calendar feed of Next Meeting and All-Day Events: how often it is read and which events count",
+    "doc": "The calendar feed Next Meeting and All-Day Events share: how often it is fetched, which events count (cancelled, hidden titles), what is removed from titles, the calendar app and the link that opens a day",
+    "icon": "calendar_month",
+    "store": "driftCalendar",
+    "pageAfter": "driftRegion",
+    "host": "bar",
+    "group": "System",
+    "helpers": [
+        "drift-calendar"
+    ],
+    "migrations": [
+        {"from": "driftNextMeeting.cancelledPrefixes", "to": "cancelledPrefixes"},
+        {"from": "driftAllDayEvents.cancelledPrefixes", "to": "cancelledPrefixes"},
+        {"from": "driftNextMeeting.calendarCommand", "to": "calendarCommand"},
+        {"from": "driftAllDayEvents.calendarCommand", "to": "calendarCommand"},
+        {"from": "driftNextMeeting.hideTitles", "to": "hideTitles"},
+        {"from": "driftNextMeeting.dayLink", "to": "dayLink"},
+        {"from": "driftAllDayEvents.stripPattern", "to": "stripPattern"},
+        {"from": "driftAllDayEvents.refreshMinutes", "to": "refreshMinutes"},
+        {"from": "cancelledPrefixes", "list": true},
+        {"from": "hideTitles", "list": true}
+    ],
+    "needs": ["python-icalendar", "python-recurring-ical-events"],
+    "settings": {
+        "refreshMinutes": {"label": "Fetch every", "options": [{"value": 1, "label": "1 min"}, {"value": 5, "label": "5 min"}, {"value": 15, "label": "15 min"}, {"value": 30, "label": "30 min"}]},
+        "stripPattern": {"label": "Remove from titles"},
+        "calendarCommand": {"label": "Instead of the calendar app"},
+        "dayLink": {"label": "Calendar on that day"}
+    }
+}

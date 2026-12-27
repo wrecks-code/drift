@@ -1,0 +1,4 @@
+module qs.parts.notifications
+NotifCard 1.0 NotifCard.qml
+NotifEntry 1.0 NotifEntry.qml
+Settings 1.0 Settings.qml

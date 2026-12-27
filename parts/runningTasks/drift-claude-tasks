@@ -1,0 +1,236 @@
+#!/usr/bin/python3
+"""drift-claude-tasks: Claude Code's sessions as tasks for the bar's Running Tasks, without hooks.
+
+usage: drift-claude-tasks watch <minutes>   write them to $XDG_RUNTIME_DIR/drift/task/claude.json at every
+                                            change; a session idle for longer than that at the start is left
+                                            out (0: a day). The bar runs it, only with its setting on
+       drift-claude-tasks count             how many sessions are in each state, only the numbers
+
+It reads ~/.claude/sessions/*.json, which each session keeps up to date, and takes the fields of
+FIELDS from it, no other. When a session turns idle it reads the end of its transcript once, to see
+whether an open question stands there; no text of it is kept, shown or logged.
+"""
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import select
+import signal
+import sys
+import time
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+HERE = Path(__file__).resolve().parent
+_loader = importlib.machinery.SourceFileLoader("drift_task", str(HERE / "drift-task"))
+core = importlib.util.module_from_spec(importlib.util.spec_from_loader("drift_task", _loader))
+_loader.exec_module(core)
+
+CLAUDE = Path.home() / ".claude"
+FILE = Path(core.FOLDER) / "claude.json"
+FIELDS = ("sessionId", "name", "status", "statusUpdatedAt", "pid", "procStart", "kind")
+TAIL = 256 * 1024
+# The transcript can be a moment behind the status: it is read once more after this.
+AGAIN_S = 2
+WATCHED = 0x8 | 0x80 | 0x200  # IN_CLOSE_WRITE, IN_MOVED_TO, IN_DELETE
+
+
+def session(path):
+    """The needed fields of one session file, or None: broken, not a session of the user's, or its
+    process is gone (or its number belongs to another one by now)."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        s = {k: data.get(k) for k in FIELDS}
+        s["pid"], s["statusUpdatedAt"], start = int(s["pid"]), int(s["statusUpdatedAt"]), int(s["procStart"])
+    except (OSError, ValueError, TypeError, AttributeError):
+        return None
+    if s["kind"] != "interactive" or not re.fullmatch(r"[\w-]+", str(s["sessionId"])) or core.stat(s["pid"])[1] != start:
+        return None
+    return s
+
+
+def tail(sid):
+    """The records at the end of a session's transcript, oldest first."""
+    try:
+        path = next((CLAUDE / "projects").glob(f"*/{sid}.jsonl"), None)
+        if not path:
+            return []
+        with open(path, "rb") as fh:
+            size = fh.seek(0, os.SEEK_END)
+            fh.seek(max(0, size - TAIL))
+            lines = fh.read(TAIL).split(b"\n")
+    except OSError:
+        return []
+    records = []
+    for line in lines[1:] if size > TAIL else lines:
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(record, dict):
+            records.append(record)
+    return records
+
+
+def asks(records):
+    """Whether the last turn left a question open: an AskUserQuestion without its result, a wrap_up
+    call with something in `ask`, or a last text that ends with a question mark. In doubt, no."""
+    open_asks, ask, text = set(), False, ""
+    for r in records:
+        if r.get("isSidechain") or r.get("isMeta") or r.get("type") not in ("user", "assistant"):
+            continue
+        message = r.get("message")
+        content = message.get("content") if isinstance(message, dict) else None
+        blocks = [{"type": "text", "text": content}] if isinstance(content, str) else content if isinstance(content, list) else []
+        blocks = [b for b in blocks if isinstance(b, dict)]
+        if r["type"] == "user":
+            results = [b.get("tool_use_id") for b in blocks if b.get("type") == "tool_result"]
+            if results:
+                open_asks -= set(results)
+            elif blocks:
+                open_asks, ask, text = set(), False, ""
+            continue
+        for b in blocks:
+            if b.get("type") == "text" and str(b.get("text") or "").strip():
+                text = str(b["text"])
+            elif b.get("type") == "tool_use":
+                name = str(b.get("name") or "")
+                if name == "AskUserQuestion":
+                    open_asks.add(b.get("id"))
+                elif name == "wrap_up" or name.endswith("__wrap_up"):
+                    given = b.get("input")
+                    ask = bool(isinstance(given, dict) and given.get("ask"))
+                else:
+                    text = ""
+    return bool(open_asks) or ask or text.rstrip(" \t\r\n*_`~\"'”’»)]").endswith(("?", "？"))
+
+
+def profile(chain):
+    """The name of the desktop app's profile among these ancestors: "Work" for a --user-data-dir that
+    ends in Claude-Work, "" for the first one or a terminal."""
+    for pid in chain:
+        try:
+            argv = Path(f"/proc/{pid}/cmdline").read_bytes().decode(errors="replace").split("\0")
+        except OSError:
+            continue
+        for arg in argv:
+            if arg.startswith("--user-data-dir="):
+                return core.clean(re.sub(r"^claude[-_ ]*", "", os.path.basename(arg.split("=", 1)[1].rstrip("/")), flags=re.I), 30)
+    return ""
+
+
+class Reader:
+    def __init__(self, minutes):
+        self.oldest = core.now() - (minutes or 24 * 60) * 60000
+        self.first = True
+        self.left_out = set()
+        self.asked = {}  # session: (since when it is idle, whether it asks)
+        self.places = {}  # process: (its ancestry, its profile)
+        self.again = {}  # session: when to read its transcript once more
+
+    def waits(self, s):
+        sid, since = s["sessionId"], s["statusUpdatedAt"]
+        due = self.again.get(sid)
+        known = self.asked.get(sid)
+        if known and known[0] == since and not (due is not None and time.monotonic() >= due):
+            return known[1]
+        if known and known[0] == since:
+            del self.again[sid]
+        else:
+            self.again[sid] = time.monotonic() + AGAIN_S
+        try:
+            question = asks(tail(sid))
+        except (TypeError, ValueError, AttributeError, KeyError):
+            question = False  # A record of another shape than expected.
+        self.asked[sid] = (since, question)
+        return self.asked[sid][1]
+
+    def tasks(self):
+        out = []
+        for path in sorted((CLAUDE / "sessions").glob("*.json")):
+            s = session(path)
+            if not s:
+                continue
+            sid, since = s["sessionId"], s["statusUpdatedAt"]
+            if s["status"] == "busy":
+                state = "running"
+                self.asked.pop(sid, None)
+                self.again.pop(sid, None)
+            elif (self.first and since < self.oldest) or (sid, since) in self.left_out:
+                self.left_out.add((sid, since))
+                continue
+            else:
+                # Only what is known to be a question waits; any other status or record is just finished.
+                state = "waiting" if s["status"] == "idle" and self.waits(s) else "done"
+            place = self.places.get(s["pid"])
+            if not place:
+                chain = core.ancestry(s["pid"])
+                place = self.places[s["pid"]] = (chain, profile(chain))
+            out.append({"id": sid, "title": core.clean(s["name"] or "") or "Claude", "state": state, "since": since, "changed": since,
+                        "pid": s["pid"], "start": int(s["procStart"]), "chain": place[0], "window": "", "profile": place[1]})
+        self.first = False
+        self.places = {t["pid"]: self.places[t["pid"]] for t in out}
+        self.again = {t["id"]: self.again[t["id"]] for t in out if t["id"] in self.again}
+        return out
+
+
+def write(text):
+    fd = os.open(f"{FILE}.new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_CLOEXEC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    os.replace(f"{FILE}.new", FILE)
+
+
+def watch(minutes):
+    """Sleeps until a session file changes (inotify) or a session's process ends (a pidfd each)."""
+    import ctypes
+    libc = ctypes.CDLL(None, use_errno=True)
+    libc.prctl(1, signal.SIGTERM)  # PR_SET_PDEATHSIG: never outlives the bar.
+    os.makedirs(core.FOLDER, mode=0o700, exist_ok=True)
+    changes = libc.inotify_init1(os.O_CLOEXEC | os.O_NONBLOCK)
+    if changes < 0 or libc.inotify_add_watch(changes, os.fsencode(CLAUDE / "sessions"), WATCHED) < 0:
+        print("drift-claude-tasks: no sessions folder to watch", file=sys.stderr)
+        return 1
+    poll = select.poll()
+    poll.register(changes, select.POLLIN)
+    reader, fds, old = Reader(minutes), {}, None
+    while True:
+        tasks = reader.tasks()
+        text = json.dumps({"tasks": tasks})
+        if text != old:
+            write(text)
+            old = text
+        pids = {t["pid"] for t in tasks}
+        for pid in [p for p in fds if p not in pids]:
+            poll.unregister(fds[pid])
+            os.close(fds.pop(pid))
+        gone = False
+        for pid in pids - set(fds):
+            try:
+                fds[pid] = os.pidfd_open(pid)
+                poll.register(fds[pid], select.POLLIN)
+            except OSError:
+                gone = True
+        if gone:
+            continue
+        wait = min((due - time.monotonic() for due in reader.again.values()), default=None)
+        poll.poll(None if wait is None else max(0, wait * 1000) + 5)
+        try:
+            os.read(changes, 65536)
+        except BlockingIOError:
+            pass
+
+
+def main(argv):
+    if len(argv) == 2 and argv[0] == "watch" and argv[1].isdigit():
+        return watch(int(argv[1]))
+    if argv == ["count"]:
+        states = [t["state"] for t in Reader(0).tasks()]
+        print(" ".join(f"{state}={states.count(state)}" for state in ("waiting", "done", "running")))
+        return 0
+    return core.wrong(argv, __doc__)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -1,0 +1,1292 @@
+{
+  "$comment": "Every external program Drift needs, once. `drift deps` reads this (print what is missing + the install command; --install runs it), doctor and lint too. check: {command} (on PATH), {anyPath} (any file exists), {font} (fc-list family). commands (optional): the other programs of the same package Drift runs (`drift lint` matches what a part runs to its `needs` by them). arch / ubuntu: package name; ubuntu null = not in apt, `source` names a recipe in `sources` (printed, never run). aur: Arch package from the AUR (printed, never run); a source with arch: true has steps that work on Arch too, for whoever has no AUR helper. without: what stops working. minVersion (optional): {argv, min}: the program's version output must hold a version of at least min, else doctor warns (never a failure: the program is there) and `drift deps` prints its `source` recipe to build the newer one, so an entry with minVersion has a source even where the distro packages it. A source pins what it builds in `version` (or `commit`); its steps say {version} / {commit}, and `drift deps` and doctor warn when a program built by hand is older than its recipe. Who needs a program: the parts, each in its part.json `needs`. optional: true: no part needs it and `drift deps` never installs it; it lists the missing ones with their install command, and what uses one checks for it first. group \"test\": a tool of drift test and drift lint, checked before they run (a missing one is a WARN there).",
+  "deps": [
+    {
+      "id": "pkexec",
+      "check": {
+        "command": "pkexec"
+      },
+      "what": "Running a command as root behind the password dialog",
+      "without": "Settings → Updates can't install missing programs (`drift deps --install` in a terminal still can)",
+      "arch": "polkit",
+      "ubuntu": "pkexec"
+    },
+    {
+      "id": "cliphist",
+      "check": {
+        "command": "cliphist"
+      },
+      "what": "Clipboard history",
+      "without": "Nothing recorded, no history in the picker",
+      "arch": "cliphist",
+      "ubuntu": "cliphist"
+    },
+    {
+      "id": "wl-clipboard",
+      "check": {
+        "command": "wl-paste"
+      },
+      "what": "wl-copy / wl-paste",
+      "without": "Nothing pasted; grimblast's \"copied\" notification without its picture",
+      "arch": "wl-clipboard",
+      "ubuntu": "wl-clipboard",
+      "commands": [
+        "wl-copy"
+      ]
+    },
+    {
+      "id": "wtype",
+      "check": {
+        "command": "wtype"
+      },
+      "what": "Types the picked clip into the focused window",
+      "without": "Nothing pasted from the picker",
+      "arch": "wtype",
+      "ubuntu": "wtype"
+    },
+    {
+      "id": "ffmpegthumbnailer",
+      "check": {
+        "command": "ffmpegthumbnailer"
+      },
+      "what": "Stills of copied videos",
+      "without": "Copied videos show only an icon",
+      "arch": "ffmpegthumbnailer",
+      "ubuntu": "ffmpegthumbnailer"
+    },
+    {
+      "id": "blueman",
+      "check": {
+        "command": "blueman-manager"
+      },
+      "what": "Sending and receiving files over Bluetooth (optional: Drift pairs devices itself)",
+      "without": "No file transfer over Bluetooth; Settings → Bluetooth has no \"More\" row",
+      "optional": true,
+      "arch": "blueman",
+      "ubuntu": "blueman"
+    },
+    {
+      "id": "udiskie",
+      "check": {
+        "command": "udiskie"
+      },
+      "what": "Mounting USB drives, eject from the tray",
+      "without": "Plugged-in drives stay unmounted until a file manager opens them; no eject icon",
+      "arch": "udiskie",
+      "ubuntu": "udiskie"
+    },
+    {
+      "id": "ayatana-appindicator",
+      "check": {
+        "anyPath": [
+          "/usr/lib/girepository-1.0/AyatanaAppIndicator3-0.1.typelib",
+          "/usr/lib/x86_64-linux-gnu/girepository-1.0/AyatanaAppIndicator3-0.1.typelib",
+          "/usr/lib/aarch64-linux-gnu/girepository-1.0/AyatanaAppIndicator3-0.1.typelib"
+        ]
+      },
+      "what": "Tray icons for GTK tools (udiskie's eject icon)",
+      "without": "udiskie runs without a tray icon: drives mount, but nothing ejects them",
+      "arch": "libayatana-appindicator",
+      "ubuntu": "gir1.2-ayatanaappindicator3-0.1"
+    },
+    {
+      "id": "pavucontrol",
+      "check": {
+        "command": "pavucontrol"
+      },
+      "what": "Volume control window",
+      "without": "The \"More\" rows on Sound open nothing",
+      "arch": "pavucontrol",
+      "ubuntu": "pavucontrol"
+    },
+    {
+      "id": "nm-connection-editor",
+      "check": {
+        "command": "nm-connection-editor"
+      },
+      "what": "Connection editor",
+      "without": "The \"More\" row on Wi-Fi opens nothing",
+      "arch": "nm-connection-editor",
+      "ubuntu": "network-manager-gnome"
+    },
+    {
+      "id": "xdg-terminal-exec",
+      "check": {
+        "command": "xdg-terminal-exec"
+      },
+      "what": "Running apps that need a terminal in the one you picked",
+      "without": "Apps that run in a terminal ignore the choice in Settings → Default Apps",
+      "arch": "xdg-terminal-exec",
+      "ubuntu": "xdg-terminal-exec"
+    },
+    {
+      "id": "package-updates",
+      "check": {
+        "anyPath": [
+          "/usr/bin/checkupdates",
+          "/usr/bin/apt"
+        ]
+      },
+      "what": "Counts pending package updates without root (drift-sysupdates): checkupdates on Arch, apt on Ubuntu",
+      "without": "Settings → Updates and Update News count no package updates",
+      "arch": "pacman-contrib",
+      "ubuntu": "apt",
+      "commands": [
+        "checkupdates",
+        "apt"
+      ]
+    },
+    {
+      "id": "curl",
+      "check": {
+        "command": "curl"
+      },
+      "what": "Downloads for `drift deps --build`",
+      "without": "`drift deps --build` can't fetch what it builds",
+      "arch": "curl",
+      "ubuntu": "curl"
+    },
+    {
+      "id": "flatpak",
+      "check": {
+        "command": "flatpak"
+      },
+      "what": "Counts pending Flatpak updates (drift-sysupdates)",
+      "without": "No Flatpak updates counted (nothing to count without Flatpak apps)",
+      "arch": "flatpak",
+      "ubuntu": "flatpak"
+    },
+    {
+      "id": "fwupd",
+      "check": {
+        "command": "fwupdmgr"
+      },
+      "what": "Counts pending firmware updates (drift-sysupdates, the metadata fwupd already has)",
+      "without": "No firmware updates counted",
+      "arch": "fwupd",
+      "ubuntu": "fwupd"
+    },
+    {
+      "id": "mission-center",
+      "check": {
+        "anyPath": [
+          "/usr/share/applications/io.missioncenter.MissionCenter.desktop",
+          "/var/lib/flatpak/exports/share/applications/io.missioncenter.MissionCenter.desktop",
+          "~/.local/share/flatpak/exports/share/applications/io.missioncenter.MissionCenter.desktop"
+        ]
+      },
+      "what": "System monitor (Mission Center), the one the stats popouts open until another is chosen in Settings → Default Apps",
+      "without": "The CPU, memory and network popouts open no system monitor unless another app with the Monitor category is installed",
+      "arch": "mission-center",
+      "ubuntu": null,
+      "source": "mission-center"
+    },
+    {
+      "id": "nmcli",
+      "check": {
+        "command": "nmcli"
+      },
+      "what": "Wi-Fi networks and status",
+      "without": "No Wi-Fi list, no join",
+      "arch": "networkmanager",
+      "ubuntu": "network-manager"
+    },
+    {
+      "id": "qrencode",
+      "check": {
+        "command": "qrencode"
+      },
+      "what": "QR code to share the connected Wi-Fi network",
+      "without": "No QR code in Settings → Wi-Fi (the password still shows)",
+      "arch": "qrencode",
+      "ubuntu": "qrencode"
+    },
+    {
+      "id": "nwg-displays",
+      "check": {
+        "command": "nwg-displays"
+      },
+      "what": "Display arrangement",
+      "without": "No \"Arrange displays\" (free positions) on the Displays page; its own changes work",
+      "arch": "nwg-displays",
+      "ubuntu": "nwg-displays",
+      "minVersion": {
+        "argv": [
+          "nwg-displays",
+          "--version"
+        ],
+        "min": "0.4.3"
+      },
+      "source": "nwg-displays"
+    },
+    {
+      "id": "wlsunset",
+      "check": {
+        "command": "wlsunset"
+      },
+      "what": "Night light (gamma)",
+      "without": "No night light",
+      "arch": "wlsunset",
+      "ubuntu": "wlsunset"
+    },
+    {
+      "id": "sunshine",
+      "check": {
+        "command": "sunshine"
+      },
+      "what": "Game streaming host (Moonlight clients see and control this computer)",
+      "without": "Game Streaming has nothing to start: its Quick Settings tile stays hidden",
+      "arch": "sunshine-bin",
+      "aur": true,
+      "ubuntu": null,
+      "source": "sunshine"
+    },
+    {
+      "id": "nethogs",
+      "check": {
+        "command": "nethogs"
+      },
+      "what": "Per-app network rates (runs as root through passwordless sudo)",
+      "without": "The traffic popout lists no apps",
+      "arch": "nethogs",
+      "ubuntu": "nethogs"
+    },
+    {
+      "id": "brightnessctl",
+      "check": {
+        "command": "brightnessctl"
+      },
+      "what": "Laptop backlight and keyboard light",
+      "without": "No backlight control",
+      "arch": "brightnessctl",
+      "ubuntu": "brightnessctl"
+    },
+    {
+      "id": "ddcutil",
+      "check": {
+        "command": "ddcutil"
+      },
+      "what": "Monitor brightness over DDC/CI",
+      "without": "No brightness for external monitors",
+      "arch": "ddcutil",
+      "ubuntu": "ddcutil"
+    },
+    {
+      "id": "playerctl",
+      "check": {
+        "command": "playerctl"
+      },
+      "what": "Media keys, player volume",
+      "without": "Media keys do nothing",
+      "arch": "playerctl",
+      "ubuntu": "playerctl",
+      "commands": [
+        "playerctld"
+      ]
+    },
+    {
+      "id": "wpctl",
+      "check": {
+        "command": "wpctl"
+      },
+      "what": "Volume and mute keys (WirePlumber)",
+      "without": "Volume keys do nothing",
+      "arch": "wireplumber",
+      "ubuntu": "wireplumber"
+    },
+    {
+      "id": "pipewire",
+      "check": {
+        "command": "pw-play"
+      },
+      "what": "pw-play for sounds",
+      "without": "The timer ends without a sound; no notification sound",
+      "arch": "pipewire-audio",
+      "ubuntu": "pipewire-bin",
+      "commands": [
+        "pw-dump",
+        "pw-cat"
+      ]
+    },
+    {
+      "id": "sound-theme-freedesktop",
+      "check": {
+        "anyPath": [
+          "/usr/share/sounds/freedesktop/stereo/alarm-clock-elapsed.oga"
+        ]
+      },
+      "what": "The sound files pw-play plays",
+      "without": "The timer ends without a sound; no notification sound",
+      "arch": "sound-theme-freedesktop",
+      "ubuntu": "sound-theme-freedesktop"
+    },
+    {
+      "id": "inotify-tools",
+      "check": {
+        "command": "inotifywait"
+      },
+      "what": "inotifywait: sees a webcam being opened and closed",
+      "without": "The Privacy Indicator does not show the camera in use",
+      "arch": "inotify-tools",
+      "ubuntu": "inotify-tools"
+    },
+    {
+      "id": "jq",
+      "check": {
+        "command": "jq"
+      },
+      "what": "JSON on the command line",
+      "without": "drift-wallpaper can't read its settings",
+      "arch": "jq",
+      "ubuntu": "jq"
+    },
+    {
+      "id": "hypridle",
+      "check": {
+        "command": "hypridle"
+      },
+      "what": "Idle daemon",
+      "without": "Drift session: screens never go off, no suspend, no lock",
+      "arch": "hypridle",
+      "ubuntu": "hypridle",
+      "minVersion": {
+        "argv": [
+          "hypridle",
+          "--version"
+        ],
+        "min": "0.1.8"
+      },
+      "source": "hypridle"
+    },
+    {
+      "id": "hyprlock",
+      "check": {
+        "command": "hyprlock"
+      },
+      "what": "Lock screen",
+      "without": "No Lock row in the power menu and Quick Settings; no lock on idle",
+      "arch": "hyprlock",
+      "ubuntu": "hyprlock",
+      "minVersion": {
+        "argv": [
+          "hyprlock",
+          "--version"
+        ],
+        "min": "0.9"
+      },
+      "source": "hyprlock"
+    },
+    {
+      "id": "hyprpicker",
+      "check": {
+        "command": "hyprpicker"
+      },
+      "what": "Colour and region picker (grimblast uses it)",
+      "without": "Screenshots of a window or area do not work",
+      "arch": "hyprpicker",
+      "ubuntu": "hyprpicker"
+    },
+    {
+      "id": "satty",
+      "check": {
+        "command": "satty"
+      },
+      "what": "Screenshot editor: the screenshot notification's \"Edit\" (arrows, boxes, blur)",
+      "without": "The screenshot notification has no \"Edit\"",
+      "optional": true,
+      "arch": "satty",
+      "ubuntu": null,
+      "source": "satty"
+    },
+    {
+      "id": "tesseract",
+      "check": {
+        "command": "tesseract"
+      },
+      "what": "Text recognition: drift-screenshot text copies the text of a region",
+      "without": "The \"copy text from a region\" key says what to install",
+      "optional": true,
+      "arch": "tesseract",
+      "ubuntu": "tesseract-ocr"
+    },
+    {
+      "id": "tesseract-data-eng",
+      "check": {
+        "anyPath": [
+          "/usr/share/tessdata/eng.traineddata",
+          "/usr/share/tesseract-ocr/5/tessdata/eng.traineddata",
+          "/usr/share/tesseract-ocr/4.00/tessdata/eng.traineddata"
+        ]
+      },
+      "what": "English language data for tesseract; other languages (tesseract-data-deu, tesseract-ocr-deu, …) are read too once installed",
+      "without": "tesseract reads no text",
+      "optional": true,
+      "arch": "tesseract-data-eng",
+      "ubuntu": "tesseract-ocr-eng"
+    },
+    {
+      "id": "cage",
+      "check": {
+        "command": "cage"
+      },
+      "what": "The login screen's compositor: Drift's greeter for greetd runs in it (`drift greeter install`)",
+      "without": "`drift-greeter` falls back to the login screen of before",
+      "optional": true,
+      "arch": "cage",
+      "ubuntu": "cage"
+    },
+    {
+      "id": "bubblewrap",
+      "check": {
+        "command": "bwrap"
+      },
+      "what": "The sandbox `drift try` runs Drift in",
+      "without": "`drift try` does not start",
+      "optional": true,
+      "arch": "bubblewrap",
+      "ubuntu": "bubblewrap"
+    },
+    {
+      "id": "slurp",
+      "check": {
+        "command": "slurp"
+      },
+      "what": "Region selection (grimblast uses it)",
+      "without": "Screenshots of an area do not work",
+      "arch": "slurp",
+      "ubuntu": "slurp"
+    },
+    {
+      "id": "grim",
+      "check": {
+        "command": "grim"
+      },
+      "what": "Screenshot grabber (grimblast uses it)",
+      "without": "No screenshots",
+      "arch": "grim",
+      "ubuntu": "grim"
+    },
+    {
+      "id": "wf-recorder",
+      "check": {
+        "command": "wf-recorder"
+      },
+      "what": "Screen recording (drift-record: Shift+Print, Super+Shift+R; uses slurp)",
+      "without": "The recording keys only say wf-recorder is missing",
+      "arch": "wf-recorder",
+      "ubuntu": "wf-recorder"
+    },
+    {
+      "id": "libnotify",
+      "check": {
+        "command": "notify-send"
+      },
+      "what": "notify-send (grimblast and the settings test button use it)",
+      "without": "No \"screenshot saved\" notification",
+      "arch": "libnotify",
+      "ubuntu": "libnotify-bin"
+    },
+    {
+      "id": "xdg-utils",
+      "check": {
+        "command": "xdg-open"
+      },
+      "what": "xdg-open",
+      "without": "Files and links do not open",
+      "arch": "xdg-utils",
+      "ubuntu": "xdg-utils",
+      "commands": [
+        "xdg-mime",
+        "xdg-settings"
+      ]
+    },
+    {
+      "id": "gtk-launch",
+      "check": {
+        "command": "gtk-launch"
+      },
+      "what": "Starts an app from its desktop entry (dock, launcher, favourites, autostart, Super+E)",
+      "without": "A click on an app in the dock or the launcher starts nothing",
+      "arch": "gtk3",
+      "ubuntu": "libgtk-3-bin"
+    },
+    {
+      "id": "glib",
+      "check": {
+        "command": "gdbus"
+      },
+      "commands": [
+        "gsettings",
+        "gio"
+      ],
+      "what": "gdbus and gsettings: waiting for the notification server, handing fonts, icons and the cursor to GTK apps",
+      "without": "Autostart apps that wait for notifications start at once; GTK apps keep their own fonts, icons and cursor",
+      "arch": "glib2",
+      "ubuntu": "libglib2.0-bin"
+    },
+    {
+      "id": "dbus",
+      "check": {
+        "command": "dbus-send"
+      },
+      "what": "dbus-send: asks the session bus whether the tray is up",
+      "without": "Autostart apps that wait for the tray, and the Wine tray, wait their full time",
+      "arch": "dbus",
+      "ubuntu": "dbus-bin"
+    },
+    {
+      "id": "xdg-user-dirs",
+      "check": {
+        "command": "xdg-user-dir"
+      },
+      "what": "The Pictures folder in the user's language (screenshots)",
+      "without": "Screenshots go to ~/Pictures whatever the folder is called",
+      "arch": "xdg-user-dirs",
+      "ubuntu": "xdg-user-dirs"
+    },
+    {
+      "id": "plocate",
+      "check": {
+        "command": "plocate"
+      },
+      "what": "plocate: the launcher's file search (the index is the system's updatedb timer)",
+      "without": "The launcher finds no files",
+      "arch": "plocate",
+      "ubuntu": "plocate"
+    },
+    {
+      "id": "libqalculate",
+      "check": {
+        "command": "qalc"
+      },
+      "what": "qalc: units and currencies in the launcher's calculator",
+      "without": "The calculator does plain arithmetic only",
+      "arch": "libqalculate",
+      "ubuntu": "qalc"
+    },
+    {
+      "id": "unicode-emoji",
+      "check": {
+        "anyPath": [
+          "/usr/share/unicode/emoji/emoji-test.txt"
+        ]
+      },
+      "what": "Emoji names for the launcher's \":\" search",
+      "without": "\":\" finds symbols only, no emoji",
+      "arch": "unicode-emoji",
+      "ubuntu": "unicode-data"
+    },
+    {
+      "id": "noto-emoji",
+      "check": {
+        "font": "Noto Color Emoji"
+      },
+      "what": "Colour emoji font",
+      "without": "Emoji show as boxes or in black and white",
+      "arch": "noto-fonts-emoji",
+      "ubuntu": "fonts-noto-color-emoji"
+    },
+    {
+      "id": "grimblast",
+      "check": {
+        "command": "grimblast"
+      },
+      "what": "Screenshot keys (Print, Super+Print, …)",
+      "without": "The screenshot keys do nothing",
+      "arch": "grimblast-git",
+      "ubuntu": null,
+      "aur": true,
+      "source": "grimblast"
+    },
+    {
+      "id": "awww",
+      "check": {
+        "command": "awww"
+      },
+      "what": "Wallpaper daemon (formerly swww)",
+      "without": "drift-wallpaper can't show the picture",
+      "arch": "awww",
+      "ubuntu": null,
+      "source": "awww"
+    },
+    {
+      "id": "material-symbols",
+      "check": {
+        "font": "Material Symbols Rounded"
+      },
+      "what": "The icon font of every surface and settings page",
+      "without": "Every icon shows as a word",
+      "arch": "ttf-material-symbols-variable",
+      "ubuntu": null,
+      "source": "material-symbols"
+    },
+    {
+      "id": "adw-gtk3",
+      "check": {
+        "anyPath": [
+          "/usr/share/themes/adw-gtk3-dark",
+          "~/.local/share/themes/adw-gtk3-dark"
+        ]
+      },
+      "what": "GTK 3 theme that takes the colours of `drift theme`",
+      "without": "GTK 3 apps keep their own colours",
+      "arch": "adw-gtk-theme",
+      "ubuntu": null,
+      "source": "adw-gtk3"
+    },
+    {
+      "id": "qt6ct",
+      "check": {
+        "command": "qt6ct"
+      },
+      "what": "Qt colours (with QT_QPA_PLATFORMTHEME=qt6ct)",
+      "without": "Qt apps keep their own colours",
+      "arch": "qt6ct",
+      "ubuntu": "qt6ct"
+    },
+    {
+      "id": "xembedsniproxy",
+      "check": {
+        "command": "xembedsniproxy"
+      },
+      "what": "Bridges Wine apps' tray icons (XEmbed) to the bar's tray (drift · Games, \"Tray icons of Wine apps\"); on Ubuntu it is part of plasma-workspace, which pulls in much of KDE",
+      "without": "Wine apps (game launchers, tools) show no tray icon",
+      "arch": "plasma-workspace",
+      "ubuntu": "plasma-workspace"
+    },
+    {
+      "id": "python-icalendar",
+      "check": {
+        "anyPath": [
+          "/usr/lib/python3/dist-packages/icalendar",
+          "/usr/lib/python3.12/site-packages/icalendar",
+          "/usr/lib/python3.13/site-packages/icalendar",
+          "/usr/lib/python3.14/site-packages/icalendar",
+          "/usr/lib/python3.15/site-packages/icalendar",
+          "/usr/lib/python3.16/site-packages/icalendar"
+        ]
+      },
+      "what": "Reading calendar (ICS) files",
+      "without": "drift-calendar can't read the calendar feed, calendar widgets show no events",
+      "arch": "python-icalendar",
+      "ubuntu": "python3-icalendar"
+    },
+    {
+      "id": "python-recurring-ical-events",
+      "check": {
+        "anyPath": [
+          "/usr/lib/python3/dist-packages/recurring_ical_events.py",
+          "/usr/lib/python3.12/site-packages/recurring_ical_events.py",
+          "/usr/lib/python3.13/site-packages/recurring_ical_events.py",
+          "/usr/lib/python3.14/site-packages/recurring_ical_events.py",
+          "/usr/lib/python3.15/site-packages/recurring_ical_events.py",
+          "/usr/lib/python3.16/site-packages/recurring_ical_events.py",
+          "/usr/lib/python3/dist-packages/recurring_ical_events",
+          "/usr/lib/python3.12/site-packages/recurring_ical_events",
+          "/usr/lib/python3.13/site-packages/recurring_ical_events",
+          "/usr/lib/python3.14/site-packages/recurring_ical_events",
+          "/usr/lib/python3.15/site-packages/recurring_ical_events",
+          "/usr/lib/python3.16/site-packages/recurring_ical_events"
+        ]
+      },
+      "what": "Expanding repeating calendar events",
+      "without": "drift-calendar can't list repeating events (weekly meetings)",
+      "arch": "python-recurring-ical-events",
+      "ubuntu": "python3-recurring-ical-events"
+    },
+    {
+      "id": "bluez",
+      "check": {
+        "anyPath": [
+          "/usr/lib/bluetooth/bluetoothd",
+          "/usr/libexec/bluetooth/bluetoothd"
+        ]
+      },
+      "what": "The Bluetooth service",
+      "without": "No Bluetooth: nothing is found, paired or connected",
+      "arch": "bluez",
+      "ubuntu": "bluez"
+    },
+    {
+      "id": "python-gobject",
+      "check": {
+        "anyPath": [
+          "/usr/lib/python3/dist-packages/gi",
+          "/usr/lib/python3.12/site-packages/gi",
+          "/usr/lib/python3.13/site-packages/gi",
+          "/usr/lib/python3.14/site-packages/gi",
+          "/usr/lib/python3.15/site-packages/gi",
+          "/usr/lib/python3.16/site-packages/gi"
+        ]
+      },
+      "what": "GLib and D-Bus for Python (drift-nm-agent, drift-bt-agent)",
+      "without": "No Wi-Fi password prompt: a network whose password isn't saved, a wrong password or a WPA-Enterprise sign-in just fails. No Bluetooth pairing prompt: a keyboard or phone that needs a code can't pair",
+      "arch": "python-gobject",
+      "ubuntu": "python3-gi"
+    },
+    {
+      "id": "quickshell",
+      "check": {
+        "command": "quickshell"
+      },
+      "what": "Quickshell 0.3 or newer: runs every Drift surface",
+      "without": "No Drift surface starts",
+      "arch": "quickshell",
+      "ubuntu": null,
+      "source": "quickshell",
+      "minVersion": {
+        "argv": [
+          "qs",
+          "--version"
+        ],
+        "min": "0.3"
+      },
+      "commands": [
+        "qs"
+      ]
+    },
+    {
+      "id": "hyprland",
+      "check": {
+        "command": "start-hyprland"
+      },
+      "what": "The compositor, 0.56 or newer: Drift's config (hypr/drift.lua) is Lua",
+      "without": "No desktop; a Hyprland before 0.56 can't read the config",
+      "arch": "hyprland",
+      "ubuntu": null,
+      "source": "hyprland",
+      "minVersion": {
+        "argv": [
+          "Hyprland",
+          "--version"
+        ],
+        "min": "0.56"
+      },
+      "commands": [
+        "hyprctl",
+        "Hyprland"
+      ]
+    },
+    {
+      "id": "greeter",
+      "check": {
+        "anyPath": [
+          "/usr/bin/greetd",
+          "/usr/sbin/greetd",
+          "/usr/bin/gdm",
+          "/usr/sbin/gdm3"
+        ]
+      },
+      "what": "The login screen that lists \"Hyprland (Drift)\": greetd with tuigreet on Arch, GDM on Ubuntu (tuigreet works there too). Setup: parts/session/README.md#login-screen",
+      "without": "No login screen: \"Hyprland (Drift)\" only starts from a TTY (start-hyprland-drift)",
+      "arch": "greetd-tuigreet",
+      "ubuntu": "gdm3"
+    },
+    {
+      "id": "qt-quick-effects",
+      "check": {
+        "anyPath": [
+          "/usr/lib/qt6/qml/QtQuick/Effects/qmldir",
+          "/usr/lib/x86_64-linux-gnu/qt6/qml/QtQuick/Effects/qmldir"
+        ]
+      },
+      "what": "QtQuick.Effects (shadows and blur)",
+      "without": "No surface loads: module \"QtQuick.Effects\" is not installed",
+      "arch": "qt6-declarative",
+      "ubuntu": "qml6-module-qtquick-effects"
+    },
+    {
+      "id": "qt-quick-shapes",
+      "check": {
+        "anyPath": [
+          "/usr/lib/qt6/qml/QtQuick/Shapes/qmldir",
+          "/usr/lib/x86_64-linux-gnu/qt6/qml/QtQuick/Shapes/qmldir",
+          "/usr/lib/aarch64-linux-gnu/qt6/qml/QtQuick/Shapes/qmldir"
+        ]
+      },
+      "what": "QtQuick.Shapes (rounded and curved outlines)",
+      "without": "Surfaces fail to load: module \"QtQuick.Shapes\" is not installed",
+      "arch": "qt6-declarative",
+      "ubuntu": "qml6-module-qtquick-shapes"
+    },
+    {
+      "id": "qt-quick-dialogs",
+      "check": {
+        "anyPath": [
+          "/usr/lib/qt6/qml/QtQuick/Dialogs/qmldir",
+          "/usr/lib/x86_64-linux-gnu/qt6/qml/QtQuick/Dialogs/qmldir",
+          "/usr/lib/aarch64-linux-gnu/qt6/qml/QtQuick/Dialogs/qmldir"
+        ]
+      },
+      "what": "QtQuick.Dialogs",
+      "without": "Settings pages fail to load: module \"QtQuick.Dialogs\" is not installed (the folder rows' picker)",
+      "arch": "qt6-declarative",
+      "ubuntu": "qml6-module-qtquick-dialogs"
+    },
+    {
+      "id": "qt-quick-window",
+      "check": {
+        "anyPath": [
+          "/usr/lib/qt6/qml/QtQuick/Window/qmldir",
+          "/usr/lib/x86_64-linux-gnu/qt6/qml/QtQuick/Window/qmldir",
+          "/usr/lib/aarch64-linux-gnu/qt6/qml/QtQuick/Window/qmldir"
+        ]
+      },
+      "what": "QtQuick.Window",
+      "without": "Surfaces fail to load: module \"QtQuick.Window\" is not installed",
+      "arch": "qt6-declarative",
+      "ubuntu": "qml6-module-qtquick-window"
+    },
+    {
+      "id": "qt-labs-folderlistmodel",
+      "check": {
+        "anyPath": [
+          "/usr/lib/qt6/qml/Qt/labs/folderlistmodel/qmldir",
+          "/usr/lib/x86_64-linux-gnu/qt6/qml/Qt/labs/folderlistmodel/qmldir",
+          "/usr/lib/aarch64-linux-gnu/qt6/qml/Qt/labs/folderlistmodel/qmldir"
+        ]
+      },
+      "what": "Qt.labs.folderlistmodel (file lists)",
+      "without": "Surfaces fail to load: module \"Qt.labs.folderlistmodel\" is not installed",
+      "arch": "qt6-declarative",
+      "ubuntu": "qml6-module-qt-labs-folderlistmodel"
+    },
+    {
+      "id": "papirus-icon-theme",
+      "check": {
+        "anyPath": [
+          "/usr/share/icons/Papirus-Dark/index.theme",
+          "~/.local/share/icons/Papirus-Dark/index.theme"
+        ]
+      },
+      "what": "The icon theme every Quickshell unit resolves app icons from (QS_ICON_THEME=Papirus-Dark)",
+      "without": "Dock, launcher, switcher and notifications draw fallback icons",
+      "arch": "papirus-icon-theme",
+      "ubuntu": "papirus-icon-theme"
+    },
+    {
+      "id": "manrope",
+      "check": {
+        "font": "Manrope"
+      },
+      "what": "The UI font (lock screen, dialogs)",
+      "without": "The lock screen and Hyprland's dialogs fall back to another font",
+      "arch": "ttf-manrope",
+      "ubuntu": "fonts-manrope",
+      "aur": true,
+      "source": "manrope"
+    },
+    {
+      "id": "bibata-cursor",
+      "check": {
+        "anyPath": [
+          "/usr/share/icons/Bibata-Modern-Ice/index.theme",
+          "~/.local/share/icons/Bibata-Modern-Ice/index.theme",
+          "~/.icons/Bibata-Modern-Ice/index.theme"
+        ]
+      },
+      "what": "The default cursor theme (Bibata-Modern-Ice)",
+      "without": "Apps and Hyprland draw a fallback cursor",
+      "arch": "bibata-cursor-theme",
+      "ubuntu": "bibata-cursor-theme",
+      "aur": true,
+      "source": "bibata-cursor"
+    },
+    {
+      "id": "xdg-desktop-portal-hyprland",
+      "check": {
+        "anyPath": [
+          "/usr/lib/xdg-desktop-portal-hyprland",
+          "/usr/libexec/xdg-desktop-portal-hyprland",
+          "/usr/local/lib/xdg-desktop-portal-hyprland"
+        ]
+      },
+      "what": "The portal for screen sharing and screenshots under Hyprland",
+      "without": "No screen sharing in browsers and calls, no window picker",
+      "arch": "xdg-desktop-portal-hyprland",
+      "ubuntu": "xdg-desktop-portal-hyprland"
+    },
+    {
+      "id": "xdg-desktop-portal-gtk",
+      "check": {
+        "anyPath": [
+          "/usr/lib/xdg-desktop-portal-gtk",
+          "/usr/libexec/xdg-desktop-portal-gtk"
+        ]
+      },
+      "what": "The portal for file dialogs, the app chooser and the dark-mode setting",
+      "without": "Apps open no file dialog or hang waiting for one",
+      "arch": "xdg-desktop-portal-gtk",
+      "ubuntu": "xdg-desktop-portal-gtk"
+    },
+    {
+      "id": "gnome-keyring",
+      "check": {
+        "command": "gnome-keyring-daemon"
+      },
+      "what": "The secret service (org.freedesktop.secrets): apps keep their sign-in tokens in it",
+      "without": "Single sign-on apps and Chromium/Electron ask for a login after every restart",
+      "arch": "gnome-keyring",
+      "ubuntu": "gnome-keyring"
+    },
+    {
+      "id": "gcr-prompter",
+      "check": {
+        "anyPath": [
+          "/usr/lib/gcr-prompter",
+          "/usr/libexec/gcr-prompter"
+        ]
+      },
+      "what": "The keyring's password prompt (gcr): unlocking the keyring, an SSH key's passphrase, pinentry-gnome3",
+      "without": "A locked keyring or an SSH key asks for its password nowhere: the app or ssh-add fails",
+      "arch": "gcr",
+      "ubuntu": "gcr"
+    },
+    {
+      "id": "pinentry-gnome3",
+      "check": {
+        "command": "pinentry-gnome3"
+      },
+      "what": "GnuPG's graphical passphrase prompt, through the keyring's prompt (gcr)",
+      "without": "gpg asks for a passphrase in the terminal only, or fails when it has none",
+      "arch": "pinentry",
+      "ubuntu": "pinentry-gnome3"
+    },
+    {
+      "id": "power-profiles-daemon",
+      "check": {
+        "command": "powerprofilesctl"
+      },
+      "what": "Power profiles (power saver, balanced, performance)",
+      "without": "The power menu and Quick Settings offer no profile",
+      "arch": "power-profiles-daemon",
+      "ubuntu": "power-profiles-daemon"
+    },
+    {
+      "id": "upower",
+      "check": {
+        "command": "upower"
+      },
+      "what": "Battery state for the bar and Quick Settings",
+      "without": "No battery level, no charging state",
+      "arch": "upower",
+      "ubuntu": "upower"
+    },
+    {
+      "id": "psmisc",
+      "check": {
+        "command": "fuser"
+      },
+      "what": "fuser: which apps hold the camera open",
+      "without": "The privacy indicator never shows the camera",
+      "arch": "psmisc",
+      "ubuntu": "psmisc"
+    },
+    {
+      "id": "pactl",
+      "check": {
+        "command": "pactl"
+      },
+      "what": "The default sound output, for recordings with sound",
+      "without": "Screen recordings with sound capture no audio",
+      "arch": "libpulse",
+      "ubuntu": "pulseaudio-utils"
+    },
+    {
+      "id": "sway",
+      "check": {
+        "command": "sway"
+      },
+      "what": "A headless compositor for drift test (only the tests start it: no screen, no input devices, no Xwayland): the window compile checks of the bar, clipboard, OSD, password dialog and power menu",
+      "without": "drift test fails those checks; it never falls back to the session's display",
+      "arch": "sway",
+      "ubuntu": "sway",
+      "group": "test"
+    },
+    {
+      "id": "shellcheck",
+      "check": {
+        "command": "shellcheck"
+      },
+      "what": "For drift lint: checks the shell helpers (bin/drift-lock, drift-session, drift-wallpaper, drift-screenshot and the rest)",
+      "without": "drift lint skips the shell check and says so",
+      "arch": "shellcheck",
+      "ubuntu": "shellcheck",
+      "group": "test"
+    },
+    {
+      "id": "lua",
+      "check": {
+        "command": "lua"
+      },
+      "what": "Lua 5.4 for drift test: the Hyprland module (hypr/drift), drift · Games' rules and the Lua strings Drift writes, run against a stand-in of Hyprland's API",
+      "without": "drift test skips those unit tests (a WARN names them): the Hyprland module goes untested",
+      "arch": "lua",
+      "ubuntu": "lua5.4",
+      "group": "test"
+    },
+    {
+      "id": "qmlformat",
+      "check": {
+        "anyPath": [
+          "/usr/lib/qt6/bin/qmlformat",
+          "/usr/bin/qmlformat6"
+        ]
+      },
+      "what": "Qt 6's qmlformat for drift lint: every QML file parses",
+      "without": "drift lint skips the QML syntax check",
+      "arch": "qt6-declarative",
+      "ubuntu": "qt6-declarative-dev-tools",
+      "group": "test"
+    },
+    {
+      "id": "qsb",
+      "check": {
+        "anyPath": [
+          "/usr/lib/qt6/bin/qsb",
+          "/usr/bin/qsb6",
+          "/usr/bin/qsb"
+        ]
+      },
+      "what": "Qt's shader compiler for drift lint",
+      "without": "drift lint does not compare the shaders with their compiled files",
+      "arch": "qt6-shadertools",
+      "ubuntu": "qt6-shader-baker",
+      "group": "test"
+    },
+    {
+      "id": "node",
+      "check": {
+        "command": "node"
+      },
+      "what": "Node.js for drift test: the JavaScript unit tests (tests/unit/*.test.mjs)",
+      "without": "drift test fails its unit tests",
+      "arch": "nodejs",
+      "ubuntu": "nodejs",
+      "group": "test"
+    },
+    {
+      "id": "dbus-run-session",
+      "check": {
+        "command": "dbus-run-session"
+      },
+      "what": "A D-Bus session of its own for drift test: the notification server, Bluetooth pairing and power profiles run on it, never on the desktop's bus",
+      "without": "drift test fails those suites; it never falls back to the session's bus",
+      "arch": "dbus",
+      "ubuntu": "dbus-daemon",
+      "group": "test"
+    }
+  ],
+  "sources": {
+    "sunshine": {
+      "title": "Sunshine (release .deb for Ubuntu 26.04)",
+      "version": "2026.914.233613",
+      "needs": [],
+      "steps": [
+        "curl -fL -o \"$tmp/sunshine.deb\" https://github.com/SunshineStream/Sunshine/releases/download/v{version}/sunshine_{version}-1%2Bubuntu26.04_amd64.deb",
+        "echo 'b8a8ceeeb2b3f30a18a994ad268c94e0c91170f33a864c7aad31eed927ad7d47  '\"$tmp/sunshine.deb\" | sha256sum -c -",
+        "sudo apt install -y \"$tmp/sunshine.deb\""
+      ],
+      "note": "pinned release v2026.914.233613 of github.com/SunshineStream/Sunshine (formerly LizardByte); amd64 only, other Ubuntu versions have their own .deb on the same page. Its postinst adds the uinput rules and the capabilities; the user unit stays off (the Quick Settings tile starts it)"
+    },
+    "adw-gtk3": {
+      "title": "adw-gtk3 theme (release archive)",
+      "version": "6.5",
+      "needs": [],
+      "steps": [
+        "mkdir -p ~/.local/share/themes",
+        "curl -fL -o \"$tmp/adw-gtk3.tar.xz\" https://github.com/lassekongo83/adw-gtk3/releases/download/v{version}/adw-gtk3v{version}.tar.xz",
+        "echo 'a81780fadfc432be0fc3d89c4ebb41aa28e4f032d42c36f9789c57dd10cfa41c  '\"$tmp/adw-gtk3.tar.xz\" | sha256sum -c -",
+        "tar -xJf \"$tmp/adw-gtk3.tar.xz\" -C ~/.local/share/themes"
+      ],
+      "note": "pinned release v6.5 of github.com/lassekongo83/adw-gtk3"
+    },
+    "grimblast": {
+      "title": "grimblast (Hyprland contrib script)",
+      "commit": "5b72d61f3fdfd350cb5719df56f6707d8746155a",
+      "needs": [
+        "grim",
+        "slurp",
+        "hyprpicker",
+        "wl-clipboard",
+        "jq",
+        "libnotify"
+      ],
+      "steps": [
+        "curl -fL -o \"$tmp/grimblast\" https://raw.githubusercontent.com/hyprwm/contrib/{commit}/grimblast/grimblast",
+        "echo '82549b0f94e0066510b65f95cd9fb03a197bddf5e09bc434e969bb0023162f3a  '\"$tmp/grimblast\" | sha256sum -c -",
+        "sudo install -m 755 \"$tmp/grimblast\" /usr/local/bin/grimblast"
+      ],
+      "note": "pinned commit 5b72d61 (main, 2026-12-08) of github.com/hyprwm/contrib: the only tag, v0.1, is years older and has no --freeze, which hypr/drift.lua uses; read the script before installing it",
+      "arch": true
+    },
+    "awww": {
+      "title": "awww (built with cargo)",
+      "version": "0.12.1",
+      "needs": [
+        "cargo"
+      ],
+      "steps": [
+        "sudo apt-get install -y cargo pkg-config liblz4-dev libwayland-dev wayland-protocols",
+        "git clone --depth 1 --branch v{version} https://codeberg.org/LGFae/awww \"$tmp/awww\"",
+        "cargo build --release --manifest-path \"$tmp/awww/Cargo.toml\"",
+        "sudo install -m 755 \"$tmp/awww/target/release/awww\" \"$tmp/awww/target/release/awww-daemon\" /usr/local/bin/"
+      ],
+      "note": "pinned tag v0.12.1 of codeberg.org/LGFae/awww (v0.9.x still builds the old swww names)"
+    },
+    "material-symbols": {
+      "title": "Material Symbols Rounded (variable TTF)",
+      "commit": "10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7",
+      "needs": [],
+      "steps": [
+        "mkdir -p ~/.local/share/fonts",
+        "curl -fL -o \"$tmp/MaterialSymbolsRounded.ttf\" 'https://github.com/google/material-design-icons/raw/{commit}/variablefont/MaterialSymbolsRounded%5BFILL,GRAD,opsz,wght%5D.ttf'",
+        "echo '7e74e36533ccee12c2b81e75bfcf3ccf123d3bb7e7e46d65d94445f23db0c97c  '\"$tmp/MaterialSymbolsRounded.ttf\" | sha256sum -c -",
+        "install -m 644 \"$tmp/MaterialSymbolsRounded.ttf\" ~/.local/share/fonts/MaterialSymbolsRounded.ttf",
+        "fc-cache -f"
+      ],
+      "note": "pinned commit 10ecc14 (2026-10-23) of github.com/google/material-design-icons (variablefont/)"
+    },
+    "hyprland": {
+      "title": "Hyprland (built with CMake into /usr/local)",
+      "version": "0.57.2",
+      "needs": [
+        "the packages of the first step",
+        "the hyprwm libraries, built in the order of the second step (each dependency before what needs it)"
+      ],
+      "steps": [
+        "sudo apt-get install -y cmake meson ninja-build pkg-config g++ g++-16 git hwdata libwayland-dev wayland-protocols libxkbcommon-dev libpixman-1-dev libdrm-dev libgbm-dev libinput-dev libudev-dev libseat-dev libdisplay-info-dev libegl-dev libgles-dev libgl-dev libopengl-dev glslang-dev glslang-tools libpango1.0-dev libcairo2-dev libzip-dev librsvg2-dev libtomlplusplus-dev libmagic-dev libre2-dev libpugixml-dev libxcursor-dev libxcb-xfixes0-dev libxcb-icccm4-dev libxcb-composite0-dev libxcb-res0-dev libxcb-errors-dev libsystemd-dev libjpeg-dev libwebp-dev libspng-dev libjxl-dev libmuparser-dev libiniparser-dev liblua5.5-dev libsdbus-c++-dev libeis-dev liblcms2-dev libcanberra-dev uuid-dev",
+        "for lib in hyprutils:v0.14.5 hyprlang:v0.6.8 hyprwayland-scanner:v0.4.6 hyprgraphics:v0.6.0 aquamarine:v0.16.0 hyprcursor:v0.1.14 hyprwire:v0.3.1 hyprland-protocols:v0.8.0 hyprtoolkit:v0.7.0; do git clone --depth 1 --branch \"${lib#*:}\" https://github.com/hyprwm/\"${lib%%:*}\" \"$tmp/${lib%%:*}\" && cmake -S \"$tmp/${lib%%:*}\" -B \"$tmp/${lib%%:*}/build\" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr/local && cmake --build \"$tmp/${lib%%:*}/build\" && sudo cmake --install \"$tmp/${lib%%:*}/build\" || exit 1; done",
+        "sudo ldconfig",
+        "git clone --depth 1 --branch 1.49 https://gitlab.freedesktop.org/wayland/wayland-protocols.git \"$tmp/wayland-protocols\"",
+        "PKG_CONFIG_LIBDIR=/nonexistent meson setup \"$tmp/wayland-protocols/build\" \"$tmp/wayland-protocols\" --prefix=/usr/local -Dtests=false",
+        "sudo meson install -C \"$tmp/wayland-protocols/build\"",
+        "git clone --recursive --depth 1 --branch v{version} https://github.com/hyprwm/Hyprland \"$tmp/Hyprland\"",
+        "cmake -S \"$tmp/Hyprland\" -B \"$tmp/Hyprland/build\" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr/local -DCMAKE_C_COMPILER=gcc-16 -DCMAKE_CXX_COMPILER=g++-16 -DPython3_EXECUTABLE=/usr/bin/python3",
+        "cmake --build \"$tmp/Hyprland/build\"",
+        "sudo cmake --install \"$tmp/Hyprland/build\"",
+        "sudo ldconfig"
+      ],
+      "note": "pinned tag v0.57.2 of github.com/hyprwm/Hyprland; Ubuntu's own package is too old for the Lua config. The libraries are the versions that go with it (apt may already carry some, then skip them); hypridle and hyprlock have recipes of their own. Ubuntu's wayland-protocols (1.47) is too old for this Hyprland; without pkg-config meson installs only the protocol files, because the C headers need a newer wayland-scanner than Ubuntu's"
+    },
+    "quickshell": {
+      "title": "Quickshell (built with CMake into /usr/local)",
+      "version": "0.3.2",
+      "needs": [
+        "cmake",
+        "ninja-build",
+        "g++",
+        "the Qt 6 and system libraries listed in the first step (kept in step with what Drift's surfaces import: Wayland, Hyprland, PipeWire, PAM, polkit)"
+      ],
+      "steps": [
+        "sudo apt-get install -y cmake ninja-build pkg-config g++ spirv-tools qt6-base-dev qt6-base-private-dev qt6-declarative-dev qt6-declarative-private-dev qt6-declarative-dev-tools qt6-shadertools-dev qt6-svg-dev qt6-wayland-dev qt6-wayland-private-dev libwayland-dev wayland-protocols libpipewire-0.3-dev libpam0g-dev libdrm-dev libgbm-dev libegl-dev libgl-dev libvulkan-dev libwayland-bin libxcb1-dev libjemalloc-dev libcli11-dev libglib2.0-dev libpolkit-agent-1-dev libpolkit-gobject-1-dev",
+        "git clone --depth 1 --branch v{version} https://github.com/quickshell-mirror/quickshell \"$tmp/quickshell\"",
+        "cmake -S \"$tmp/quickshell\" -B \"$tmp/quickshell/build\" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr/local -DCRASH_HANDLER=OFF -DDISTRIBUTOR=Drift",
+        "cmake --build \"$tmp/quickshell/build\"",
+        "sudo cmake --install \"$tmp/quickshell/build\""
+      ],
+      "note": "pinned tag v0.3.2 of github.com/quickshell-mirror/quickshell (Ubuntu's archive has no Quickshell). The Qt QML modules Drift imports (QtQuick.Effects, Shapes, Window, folderlistmodel) are `deps.json` entries of their own: `drift deps --install`"
+    },
+    "mission-center": {
+      "title": "Mission Center (flatpak)",
+      "needs": [
+        "flatpak"
+      ],
+      "steps": [
+        "sudo flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo",
+        "sudo flatpak install -y flathub io.missioncenter.MissionCenter"
+      ],
+      "note": "no apt package; it comes from Flathub, for every user, with the GNOME runtime it needs"
+    },
+    "satty": {
+      "title": "satty (built with cargo)",
+      "version": "0.23.0",
+      "needs": [
+        "cargo"
+      ],
+      "steps": [
+        "sudo apt-get install -y cargo pkg-config libgtk-4-dev libadwaita-1-dev libepoxy-dev",
+        "cargo install --locked --version {version} satty",
+        "sudo install -m 755 \"$HOME/.cargo/bin/satty\" /usr/local/bin/"
+      ],
+      "note": "no apt package; pinned version 0.23.0 from crates.io (github.com/Satty-org/Satty); optional: only the screenshot notification's \"Edit\" uses it"
+    },
+    "hypridle": {
+      "title": "hypridle (built with CMake into /usr/local)",
+      "version": "0.1.8",
+      "needs": [
+        "the packages of the first step",
+        "the hyprwm libraries of the Hyprland recipe (hyprutils, hyprlang, hyprwayland-scanner, hyprland-protocols)"
+      ],
+      "steps": [
+        "sudo apt-get install -y cmake ninja-build pkg-config g++ git libsdbus-c++-dev libwayland-dev wayland-protocols",
+        "git clone --depth 1 --branch v{version} https://github.com/hyprwm/hypridle \"$tmp/hypridle\"",
+        "cmake -S \"$tmp/hypridle\" -B \"$tmp/hypridle/build\" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr/local",
+        "cmake --build \"$tmp/hypridle/build\"",
+        "sudo cmake --install \"$tmp/hypridle/build\""
+      ],
+      "note": "pinned tag v0.1.8 of github.com/hyprwm/hypridle (tried with Drift); Ubuntu 26.04 ships 0.1.7. /usr/local/bin comes before /usr/bin on PATH, so the distro's package can stay"
+    },
+    "hyprlock": {
+      "title": "hyprlock (built with CMake into /usr/local)",
+      "version": "0.9.6",
+      "needs": [
+        "the packages of the first step",
+        "the hyprwm libraries of the Hyprland recipe (hyprutils, hyprlang, hyprwayland-scanner, hyprgraphics)"
+      ],
+      "steps": [
+        "sudo apt-get install -y cmake ninja-build pkg-config g++ git libpam0g-dev libsdbus-c++-dev libpango1.0-dev libcairo2-dev libgbm-dev libdrm-dev libegl-dev libgles-dev libwayland-dev wayland-protocols libxkbcommon-dev libjpeg-dev libwebp-dev libmagic-dev",
+        "git clone --depth 1 --branch v{version} https://github.com/hyprwm/hyprlock \"$tmp/hyprlock\"",
+        "cmake -S \"$tmp/hyprlock\" -B \"$tmp/hyprlock/build\" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr/local",
+        "cmake --build \"$tmp/hyprlock/build\"",
+        "sudo cmake --install \"$tmp/hyprlock/build\""
+      ],
+      "note": "pinned tag v0.9.6 of github.com/hyprwm/hyprlock (tried with Drift); for a distro whose package is older than the minVersion (Ubuntu 26.04's 0.9.2 meets it). /usr/local/bin comes before /usr/bin on PATH, so the distro's package can stay"
+    },
+    "nwg-displays": {
+      "title": "nwg-displays (Python wheel into /usr/local)",
+      "version": "0.5.0",
+      "needs": [
+        "the distro's nwg-displays package for its GTK and Python dependencies (it can stay installed)",
+        "python3-build",
+        "python3-installer",
+        "python3-wheel",
+        "python3-setuptools"
+      ],
+      "steps": [
+        "sudo apt-get install -y python3-build python3-installer python3-wheel python3-setuptools",
+        "git clone --depth 1 --branch v{version} https://github.com/nwg-piotr/nwg-displays \"$tmp/nwg-displays\"",
+        "cd \"$tmp/nwg-displays\" && /usr/bin/python3 -m build --wheel --no-isolation",
+        "sudo /usr/bin/python3 -m installer \"$tmp\"/nwg-displays/dist/*.whl"
+      ],
+      "note": "pinned tag v0.5.0 of github.com/nwg-piotr/nwg-displays; from 0.4.3 it writes monitors.lua next to the monitors.conf Drift hands it, Ubuntu 26.04 ships 0.3.26. The system Python (/usr/bin/python3, not a venv) installs into /usr/local (Debian's posix_local scheme), whose bin comes before /usr/bin on PATH"
+    },
+    "manrope": {
+      "title": "Manrope (variable TTF)",
+      "commit": "b31870aff700ab7a1d74fa0c6887d95beb9e0037",
+      "arch": true,
+      "needs": [],
+      "steps": [
+        "mkdir -p ~/.local/share/fonts",
+        "curl -fL -o \"$tmp/Manrope.ttf\" 'https://raw.githubusercontent.com/google/fonts/{commit}/ofl/manrope/Manrope%5Bwght%5D.ttf'",
+        "echo '3ae11c49db0455a3cc33e37d380f20fdb8c7f8b41dc07625c177e3d87a9d6ae6  '\"$tmp/Manrope.ttf\" | sha256sum -c -",
+        "install -m 644 \"$tmp/Manrope.ttf\" ~/.local/share/fonts/Manrope.ttf",
+        "fc-cache -f"
+      ],
+      "note": "pinned commit b31870a (2026-09-14) of github.com/google/fonts (ofl/manrope)"
+    },
+    "bibata-cursor": {
+      "title": "Bibata Modern Ice cursor theme (release archive)",
+      "version": "2.0.7",
+      "arch": true,
+      "needs": [],
+      "steps": [
+        "mkdir -p ~/.local/share/icons",
+        "curl -fL -o \"$tmp/bibata.tar.xz\" https://github.com/ful1e5/Bibata_Cursor/releases/download/v{version}/Bibata-Modern-Ice.tar.xz",
+        "echo 'a68cae60c4dc706350e194ebc91c5fe48bc7bc9d59e119555834a2a7ee5078ef  '\"$tmp/bibata.tar.xz\" | sha256sum -c -",
+        "tar -xJf \"$tmp/bibata.tar.xz\" -C ~/.local/share/icons"
+      ],
+      "note": "pinned release v2.0.7 of github.com/ful1e5/Bibata_Cursor: only Bibata-Modern-Ice, the default; the package has the other variants too"
+    }
+  }
+}

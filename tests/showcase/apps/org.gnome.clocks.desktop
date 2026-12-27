@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Clocks
+Comment=Clocks for world times, plus alarms, stopwatch and a timer
+Icon=org.gnome.clocks
+Exec=true
+Categories=GNOME;GTK;Utility;Clock;

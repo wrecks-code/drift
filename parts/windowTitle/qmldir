@@ -1,0 +1,5 @@
+module qs.parts.windowTitle
+Focused 1.0 Focused.qml
+Settings 1.0 Settings.qml
+TitlePill 1.0 TitlePill.qml
+Widget 1.0 Widget.qml

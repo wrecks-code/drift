@@ -1,0 +1,22 @@
+{
+    "kind": "page",
+    "name": "Workspaces",
+    "what": "Workspaces per monitor, and the keys and scrolling that move between them",
+    "doc": "Workspaces per monitor: a block of ids for each listed monitor, Super+wheel scrolling, Super+Page_Down/Up and Super+1…9 per monitor, Super+A/S/D swapping; drift apply writes them to ~/.config/drift/workspaces-settings.lua, which hypr/drift/workspaces.lua loads",
+    "icon": "grid_view",
+    "store": "driftWorkspaces",
+    "machineKeys": ["monitors", "startMonitor"],
+    "uses": ["input"],
+    "group": "Windows & Workspaces",
+    "pageAfter": "driftHypr",
+    "settings": {
+        "toWindows": {"label": "Go to the monitor's other windows"},
+        "backToDefault": {"label": "Back to the default workspace"},
+        "scroll": {"label": "Super + wheel scrolls the workspaces"},
+        "keys": {"label": "Keys per monitor"},
+        "swapKeys": {"label": "Super + A / S / D swap monitors"},
+        "startWorkspace": {"label": "Workspace at login"},
+        "monitors": {"label": "Monitors with workspaces of their own", "count": "monitor"},
+        "startMonitor": {"label": "Monitor at login", "words": {"": "Where Hyprland puts it", "*": "A monitor you picked"}}
+    }
+}

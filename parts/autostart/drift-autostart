@@ -1,0 +1,637 @@
+#!/usr/bin/python3
+"""drift · Autostart: what starts with the session.
+
+~/.config/drift/autostart, one app a line (comments and blank lines are kept):
+
+    on | Name | waits | command
+
+waits, comma separated, in order: `notifications` (Drift's notification server, 30 s at most),
+`network` (connected, 60 s at most), `tray` (a place for a tray icon), `monitor <part of its name>`
+(60 s at most), `window <class>` (5 min at most), `delay <seconds>`. After a wait's time limit the
+app starts anyway. Wait for `notifications` with Chromium, Electron and Firefox apps: they look for a
+notification server once, when they start, and without one draw their notifications themselves, as
+windows. `network` asks NetworkManager (`nm-online`), so it needs no reply from the internet; without
+NetworkManager it pings 1.1.1.1.
+
+Among the waits, `screen <class> on <monitor>` (once an entry; the monitor's description as
+`hyprctl monitors` shows it, or its start) sends the app's first window to a workspace of its own on
+that monitor, silently: the first free one of its block (drift · Workspaces), else the lowest id no
+workspace has. The entry also waits for that monitor (60 s at most); one that is not connected then
+leaves the window where it opens. The older `place <class> on <workspace>` (a workspace name from
+drift · Workspaces or an id) still works; the page no longer offers it. Only in the first 3 minutes
+after the login and only a window that is the only one of its class when it opens is moved, so
+popups, windows opened later and an app you start by hand later stay where they open (Drift's
+Hyprland module, hypr/drift/autostart.lua, reads the list). The command is
+the rest of the line and runs in bash. Drift's Hyprland module runs `drift-autostart run` when Hyprland
+starts; what needs more logic than this stays in custom.lua, named by a comment there
+(`-- autostart: Name | what it does`), which the settings page lists read-only.
+
+    drift-autostart run [--print]          start (or only show) every entry that is on
+    drift-autostart list                   everything, as JSON for the settings page
+    drift-autostart set NAME on|off
+    drift-autostart add NAME COMMAND [--waits "network, tray, screen <class> on <monitor>"]
+    drift-autostart edit NAME [--name NEW] [--waits WAITS] [--command COMMAND]
+                                           change an entry; on/off and what is not given stay
+    drift-autostart place NAME CLASS WORKSPACE | place NAME off
+    drift-autostart remove NAME
+    drift-autostart unit UNIT on|off       a user service of your own, from the next login on
+    drift-autostart pick-up [--now|--print]   bring back the apps that were open (Hyprland, at login)
+    drift-autostart record FILE            keep which apps are open (Hyprland, when that changed)
+
+Installed apps' own autostart entries (`.desktop` files in ~/.config/autostart and
+/etc/xdg/autostart, the user's file of a name winning) run too, after the tray is up (30 s at most).
+Which of them count is a rule (`desktop_entry` and `sort`), as the Desktop Entry and Autostart
+specifications say, with Drift's desktop name from XDG_CURRENT_DESKTOP (Hyprland):
+
+    not listed      Hidden, X-GNOME-Autostart-enabled=false, OnlyShowIn without this desktop or
+                    NotShowIn with it, a GNOME session phase (X-GNOME-Autostart-Phase other than
+                    Applications), started by systemd or D-Bus instead (X-systemd-skip,
+                    X-GNOME-HiddenUnderSystemd), TryExec or the program not installed, or doing
+                    nothing (`true`)
+    off by default  the program doubles something Drift does (DOUBLES), or a service of the
+                    user's own (~/.config/systemd/user, enabled) already runs it
+    on by default   everything else
+
+`pick-up` does what "Bring back open apps" says: nothing (Off), a notification with a button (Ask), or
+start them (Always); --now starts them whatever it says, --print only shows them. pickup.py next to
+this file has the rules, hypr/drift/pickup.lua the windows.
+
+The page's switches are stored in Drift's settings (`driftAutostart` → `installedOn`, `installedOff`:
+entry ids switched against their default), never in those folders. Why not systemd's xdg-desktop-autostart.target: its switches would be
+files written into ~/.config (a mask, a Hidden copy), and its filter knows nothing of Drift.
+"""
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(os.path.realpath(__file__)).parents[2] / "bin"))
+sys.path.insert(1, str(Path(os.path.realpath(__file__)).parent))
+from drift_lib.helpers import loads_drift, usage, write_atomic  # noqa: E402
+from drift_lib.paths import CONFIG_HOME  # noqa: E402
+from drift_lib.settings import conf  # noqa: E402
+
+CONFIG = CONFIG_HOME
+FILE = CONFIG / "drift/autostart"
+UNITS = CONFIG / "systemd/user"
+HEADER = "# drift · Autostart: on|off | name | waits, screen <class> on <monitor> | command (see `drift-autostart --help`)\n"
+PLACE = re.compile(r"^place\s+(\S+)\s+on\s+(\S.*)$")
+SCREEN = re.compile(r"^screen\s+(\S+)\s+on\s+(\S.*)$")
+ENTRY = re.compile(r"^\s*(on|off)\s*\|([^|]*)\|([^|]*)\|(.*)$")
+MARKER = re.compile(r"^\s*--\s*autostart:\s*([^|]+?)\s*\|\s*(.+?)\s*$", re.M)
+STORE = "driftAutostart"
+TRAY_WAIT = 60  # half-seconds an installed app's entry waits for the tray
+NOTIFY_WAIT = 30  # seconds an entry waits for the notification server
+NETWORK_WAIT = 60  # seconds an entry waits for the network
+# Programs whose job Drift does itself: their entries are off by default, with the reason shown.
+BLUETOOTH = "Drift pairs Bluetooth devices itself"
+NETWORK = "Drift asks for Wi-Fi and VPN passwords itself"
+POLKIT = "Drift has its own password dialog for system changes"
+NOTIFY = "Drift shows notifications itself"
+CLIPBOARD = "Drift keeps the clipboard history itself"
+NIGHT = "Drift has its own night light"
+IDLE = "Drift dims and locks the screen itself"
+DOUBLES = {
+    "blueman-applet": BLUETOOTH, "blueman-tray": BLUETOOTH,
+    "nm-applet": NETWORK, "nm-tray": NETWORK,
+    "polkit-gnome-authentication-agent-1": POLKIT, "polkit-kde-authentication-agent-1": POLKIT,
+    "polkit-mate-authentication-agent-1": POLKIT, "lxpolkit": POLKIT, "lxqt-policykit-agent": POLKIT,
+    "hyprpolkitagent": POLKIT,
+    "dunst": NOTIFY, "mako": NOTIFY, "swaync": NOTIFY, "notification-daemon": NOTIFY,
+    "xfce4-notifyd": NOTIFY, "notify-osd": NOTIFY, "fnott": NOTIFY,
+    "copyq": CLIPBOARD, "clipit": CLIPBOARD, "parcellite": CLIPBOARD, "diodon": CLIPBOARD,
+    "redshift": NIGHT, "redshift-gtk": NIGHT, "gammastep": NIGHT, "gammastep-indicator": NIGHT,
+    "xscreensaver": IDLE, "light-locker": IDLE, "xss-lock": IDLE, "swayidle": IDLE,
+}
+NOTHING = {"true", ":"}
+FIELD_CODE = re.compile(r"%(.)")  # %% a percent sign, %c the name, %k the file; the rest open nothing here
+# The tray wait (bin/drift_lib/tray.sh, shared with the games part's drift-wine-tray).
+TRAY_SH = Path(os.path.realpath(__file__)).parents[2] / "bin/drift_lib/tray.sh"
+
+
+def tray_wait(halves=None):
+    """The shell that waits for the bar's tray: at most `halves` half-seconds, or for as long as it takes."""
+    return f". {shlex.quote(str(TRAY_SH))} && drift_tray_wait" + (f" {halves}" if halves else "")
+
+
+class Bad(Exception):
+    pass
+
+
+def wait_line(wait):
+    """The shell that holds an entry back until `wait` is true."""
+    kind, _, value = wait.partition(" ")
+    value = value.strip()
+    if kind == "notifications" and not value:
+        return f"gdbus wait --session --timeout {NOTIFY_WAIT} org.freedesktop.Notifications >/dev/null 2>&1"
+    if kind == "network" and not value:
+        return (f"if command -v nm-online >/dev/null; then nm-online -q -t {NETWORK_WAIT}; else "
+                f"for _ in $(seq {NETWORK_WAIT}); do ping -c1 -W1 1.1.1.1 >/dev/null 2>&1 && break; sleep 1; done; fi")
+    if kind == "tray" and not value:
+        return tray_wait()
+    if kind == "monitor" and value:
+        return f"for _ in $(seq 60); do hyprctl monitors | grep -qF -- {shlex.quote(value)} && break; sleep 1; done"
+    if kind == "window" and value:
+        pattern = "class: " + re.sub(r"([.\[\]*+?(){}|^$\\])", r"\\\1", value) + "$"
+        return f"for _ in $(seq 600); do hyprctl clients | grep -qE -- {shlex.quote(pattern)} && break; sleep 0.5; done"
+    if kind == "delay" and re.fullmatch(r"\d+(\.\d+)?", value):
+        return f"sleep {value}"
+    raise Bad(f"unknown wait '{wait}'")
+
+
+def waits_of(text):
+    return [w.strip() for w in text.split(",") if w.strip()]
+
+
+def split_items(text):
+    """(the waits, the place {class, workspace} or {class, screen} or None) of an entry's waits column."""
+    waits, place = [], None
+    for item in waits_of(text):
+        m, screen = PLACE.match(item), SCREEN.match(item)
+        if not m and not screen:
+            wait_line(item)
+            waits.append(item)
+        elif place:
+            raise Bad("a second place or screen")
+        elif m:
+            place = {"class": m[1], "workspace": m[2].strip()}
+        else:
+            place = {"class": screen[1], "screen": screen[2].strip()}
+    return waits, place
+
+
+def items_of(waits, place):
+    if not place:
+        return ", ".join(waits)
+    where = f"screen {place['class']} on {place['screen']}" if "screen" in place else f"place {place['class']} on {place['workspace']}"
+    return ", ".join(waits + [where])
+
+
+def script(entry):
+    """The waits, a screen's own first (it is where the window goes), then the command."""
+    place = entry.get("place") or {}
+    screen = [f"monitor {place['screen']}"] if "screen" in place else []
+    return "; ".join([wait_line(w) for w in screen + entry["waits"]] + [entry["command"]])
+
+
+def read_lines():
+    try:
+        return FILE.read_text().splitlines()
+    except FileNotFoundError:
+        return []
+
+
+def parse(lines):
+    """(entries with their line number, lines that are neither an entry nor a comment)."""
+    entries, errors = [], []
+    for i, line in enumerate(lines):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        m = ENTRY.match(line)
+        entry = m and {"line": i, "on": m[1] == "on", "name": m[2].strip(), "waits": [], "place": None, "command": m[4].strip()}
+        try:
+            if not entry or not entry["name"] or not entry["command"]:
+                raise Bad("not `on | name | waits | command`")
+            entry["waits"], entry["place"] = split_items(m[3])
+            if any(e["name"] == entry["name"] for e in entries):
+                raise Bad("a second entry of this name")
+            entries.append(entry)
+        except Bad as e:
+            errors.append(f"line {i + 1}: {e}")
+    return entries, errors
+
+
+def write_lines(lines):
+    target = FILE.resolve()
+    write_atomic(target, "".join(l + "\n" for l in lines))
+
+
+def find(name):
+    lines = read_lines()
+    entry = next((e for e in parse(lines)[0] if e["name"] == name), None)
+    if not entry:
+        raise Bad(f"no entry named '{name}'")
+    return lines, entry
+
+
+def set_entry(name, state):
+    lines, entry = find(name)
+    lines[entry["line"]] = re.sub(r"^(\s*)(on|off)", lambda m: m[1] + state, lines[entry["line"]])
+    write_lines(lines)
+
+
+def add(name, command, waits):
+    name = " ".join(name.replace("|", " ").split()).lstrip("#")
+    command = command.strip()
+    if not name or not command or "\n" in command:
+        raise Bad("a name and a one-line command are needed")
+    items = items_of(*split_items(waits))
+    lines = read_lines() or [HEADER.rstrip("\n")]
+    taken = {e["name"] for e in parse(lines)[0]}
+    free, n = name, 2
+    while free in taken:
+        free, n = f"{name} {n}", n + 1
+    lines.append(f"on | {free} | {items} | {command}")
+    write_lines(lines)
+
+
+def place(name, place):
+    """Set or clear where the entry's first window goes; the rest of its line stays."""
+    lines, entry = find(name)
+    m = ENTRY.match(lines[entry["line"]])
+    items = items_of(entry["waits"], place)
+    lines[entry["line"]] = f"{m[1]} |{m[2]}| {items} |{m[4]}" if items else f"{m[1]} |{m[2]}| |{m[4]}"
+    write_lines(lines)
+
+
+def edit(name, new_name=None, waits=None, command=None):
+    """Change an entry's name, waits or command; on/off, its place in the file and what is not given
+    stay."""
+    lines, entry = find(name)
+    m = ENTRY.match(lines[entry["line"]])
+    if new_name is not None:
+        new_name = " ".join(new_name.replace("|", " ").split()).lstrip("#")
+        if not new_name:
+            raise Bad("a name is needed")
+        if new_name != entry["name"] and any(e["name"] == new_name for e in parse(lines)[0]):
+            raise Bad(f"there is an entry named '{new_name}' already")
+    if command is not None:
+        command = command.strip()
+        if not command or "\n" in command:
+            raise Bad("a one-line command is needed")
+    items = items_of(*split_items(waits)) if waits is not None else items_of(entry["waits"], entry["place"])
+    name_col = f" {new_name} " if new_name is not None else m[2]
+    command_col = f" {command}" if command is not None else m[4]
+    lines[entry["line"]] = f"{m[1]} |{name_col}| {items} |{command_col}" if items else f"{m[1]} |{name_col}| |{command_col}"
+    write_lines(lines)
+
+
+def remove(name):
+    lines, entry = find(name)
+    del lines[entry["line"]]
+    write_lines(lines)
+
+
+def autostart_dirs():
+    """Where autostart entries live, most important first (the user's, then XDG_CONFIG_DIRS)."""
+    dirs = os.environ.get("XDG_CONFIG_DIRS") or "/etc/xdg"
+    return [CONFIG / "autostart"] + [Path(d) / "autostart" for d in dirs.split(":") if d]
+
+
+def desktop_names():
+    return [d for d in (os.environ.get("XDG_CURRENT_DESKTOP") or "Hyprland").split(":") if d]
+
+
+def unescape(value):
+    return re.sub(r"\\(.)", lambda m: {"s": " ", "n": "\n", "t": "\t", "r": "\r", ";": "\\;"}.get(m[1], m[1]), value)
+
+
+def read_entry(path):
+    """The [Desktop Entry] group's unlocalised keys, or None when the file can't be read."""
+    try:
+        text = path.read_text(errors="replace")
+    except OSError:
+        return None
+    keys, group = {}, None
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith("["):
+            group = line
+        elif group == "[Desktop Entry]" and "=" in line and not line.startswith("#"):
+            key, _, value = line.partition("=")
+            key = key.strip()
+            if "[" not in key:
+                keys.setdefault(key, unescape(value.strip()))
+    return keys
+
+
+def listed(value):
+    return [v for v in re.split(r"(?<!\\);", value or "") if v]
+
+
+def yes(value):
+    return (value or "").strip().lower() == "true"
+
+
+def command_of(keys, path):
+    """Exec as an argument list, field codes expanded the way an autostart has nothing to open."""
+    try:
+        words = shlex.split(keys.get("Exec", ""))
+    except ValueError:
+        return []
+    out = []
+    for w in words:
+        if w == "%i":
+            out += ["--icon", keys["Icon"]] if keys.get("Icon") else []
+            continue
+        w = FIELD_CODE.sub(lambda m: {"%": "%", "c": keys.get("Name", ""), "k": str(path)}.get(m[1], ""), w)
+        if w:
+            out.append(w)
+    return out
+
+
+def program_of(argv):
+    """The program the command runs, past `env` and its assignments."""
+    rest = list(argv)
+    if rest and os.path.basename(rest[0]) == "env":
+        rest = rest[1:]
+        while rest and (rest[0].startswith("-") or "=" in rest[0]):
+            rest = rest[1:]
+    return rest[0] if rest else ""
+
+
+def installed(program):
+    return bool(program) and (os.access(program, os.X_OK) if "/" in program else shutil.which(program) is not None)
+
+
+def desktop_entry(path, desktops):
+    """An autostart entry for this desktop as a dict, or None when it is not one (see --help)."""
+    keys = read_entry(path)
+    if keys is None or keys.get("Type", "Application") != "Application":
+        return None
+    if yes(keys.get("Hidden")) or keys.get("X-GNOME-Autostart-enabled", "").strip().lower() == "false":
+        return None
+    only, never = listed(keys.get("OnlyShowIn")), listed(keys.get("NotShowIn"))
+    if only and not set(only) & set(desktops) or set(never) & set(desktops):
+        return None
+    if keys.get("X-GNOME-Autostart-Phase", "Applications") not in ("", "Applications"):
+        return None
+    if yes(keys.get("X-systemd-skip")) or yes(keys.get("X-GNOME-HiddenUnderSystemd")):
+        return None
+    argv = command_of(keys, path)
+    program = program_of(argv)
+    if not program or os.path.basename(program) in NOTHING or not installed(program):
+        return None
+    if keys.get("TryExec") and not installed(keys["TryExec"]):
+        return None
+    return {"id": path.name, "name": keys.get("Name") or path.stem, "icon": keys.get("Icon", ""),
+            "what": keys.get("Comment", ""), "command": argv, "program": os.path.basename(program),
+            "cwd": keys.get("Path", ""), "terminal": yes(keys.get("Terminal")), "file": str(path),
+            "mine": path.parent == CONFIG / "autostart"}
+
+
+def service_programs():
+    """Program name → the enabled service of the user's own that runs it."""
+    try:
+        enabled = {u["unit_file"] for u in unit_files() if u["state"] == "enabled"}
+    except (Bad, OSError, ValueError, subprocess.SubprocessError):
+        return {}
+    out = {}
+    for unit in sorted(enabled):
+        try:
+            text = (UNITS / unit).read_text(errors="replace")
+        except OSError:
+            continue
+        for m in re.finditer(r"^\s*ExecStart\s*=\s*[-@:+!]*(.+)$", text, re.M):
+            try:
+                program = program_of(shlex.split(m[1]))
+            except ValueError:
+                continue
+            if program:
+                out.setdefault(os.path.basename(program), unit)
+    return out
+
+
+def switches():
+    """The page's switches: entry id → on, only where the user changed the default."""
+    store = conf(STORE) or {}
+    out = {}
+    for key, on in (("installedOff", False), ("installedOn", True)):
+        for i in store.get(key, []):
+            if isinstance(i, str):
+                out[i] = on
+    return out
+
+
+def sort(entries, services, chosen):
+    """Each entry with its default, the reason when that is off, and whether it runs."""
+    for e in entries:
+        why = DOUBLES.get(e["program"])
+        if not why and e["program"] in services:
+            why = f"Already started by {services[e['program']]}"
+        if not why and e["terminal"]:
+            why = "Runs in a terminal"
+        e["default"] = not why
+        e["why"] = why or ""
+        e["on"] = chosen.get(e["id"], e["default"])
+    return entries
+
+
+def desktop_entries(services=None):
+    """Every autostart entry for this desktop, the user's file of a name winning, by name."""
+    seen, out, desktops = set(), [], desktop_names()
+    for folder in autostart_dirs():
+        try:
+            files = sorted(folder.glob("*.desktop"))
+        except OSError:
+            continue
+        for path in files:
+            if path.name in seen:
+                continue
+            seen.add(path.name)
+            entry = desktop_entry(path, desktops)
+            if entry:
+                out.append(entry)
+    services = service_programs() if services is None else services
+    return sorted(sort(out, services, switches()), key=lambda e: e["name"].lower())
+
+
+def entry_script(entry):
+    return f"{tray_wait(TRAY_WAIT)}; exec {shlex.join(entry['command'])}"
+
+
+def run(show):
+    entries, errors = parse(read_lines())
+    for e in errors:
+        print(f"drift-autostart: {FILE}: {e}", file=sys.stderr)
+    for entry in entries:
+        if not entry["on"]:
+            continue
+        if show:
+            print(f"{entry['name']}: {script(entry)}")
+            continue
+        subprocess.Popen(["bash", "-c", script(entry)], start_new_session=True, stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for entry in desktop_entries():
+        if not entry["on"]:
+            continue
+        if show:
+            print(f"{entry['id']}: {entry_script(entry)}")
+            continue
+        cwd = entry["cwd"] if entry["cwd"] and os.path.isdir(entry["cwd"]) else None
+        subprocess.Popen(["bash", "-c", entry_script(entry)], cwd=cwd, start_new_session=True, stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def record(file):
+    import pickup
+    try:
+        text = Path(file).read_text(errors="replace")
+    except OSError as e:
+        raise Bad(e) from e
+    pickup.save(pickup.snapshot(text, pickup.apps(read_entry, command_of)))
+
+
+def pick_up(how):
+    import pickup
+    mode = (conf(STORE) or {}).get("pickUp")
+    if how == "" and mode not in ("ask", "always"):
+        return
+    kept = pickup.kept_file()
+    saved = pickup.load(kept if how == "now" and kept.is_file() else None)
+    known = pickup.apps(read_entry, command_of)
+    services = service_programs()
+    elsewhere = pickup.started_elsewhere(known, parse(read_lines())[0], desktop_entries(services), services, pickup.custom_lua())
+    todo = pickup.groups(saved, known, elsewhere)
+    fresh = [g for g in todo if g["start"]]
+    if how == "print":
+        for g in todo:
+            for w in g["windows"]:
+                print(f"{g['app']['id']}: workspace {w['workspace']} on {w['monitor'] or w['name']}" + ("" if g["start"] else " (started by the login)"))
+        return
+    if how == "now" or mode == "always":
+        waits = [] if how == "now" else ["notifications"] + ["network"] * any(g["app"]["categories"] & pickup.NETWORK for g in fresh)
+        if not waits:
+            # The apps the login started are long in their place.
+            todo = fresh
+        else:
+            pickup.wait_for_monitors(saved)
+            # Theirs may open any moment.
+            for g in [g for g in todo if not g["start"]]:
+                pickup.tell("pick_up_expect", pickup.expectations(g, known))
+            todo = fresh
+            if fresh:
+                subprocess.run(["bash", "-c", "; ".join(wait_line(w) for w in waits)], stdin=subprocess.DEVNULL)
+        pickup.bring_back(todo, saved["shown"], known)
+        return
+    if not fresh:
+        return
+    kept.touch(mode=0o600)
+    write_atomic(kept, json.dumps(saved))
+    # A shell waits for the answer, not this program with all its modules.
+    ask = f"{wait_line('notifications')}; [ \"$(timeout {pickup.ANSWER} {shlex.join(pickup.notification(fresh))})\" = back ] && exec {shlex.quote(os.path.realpath(__file__))} pick-up --now"
+    os.execvp("sh", ["sh", "-c", ask])
+
+
+def systemctl(*args):
+    r = subprocess.run(["systemctl", "--user", *args], capture_output=True, text=True, timeout=30)
+    if r.returncode:
+        raise Bad(r.stderr.strip() or f"systemctl {' '.join(args)} failed")
+    return r.stdout
+
+
+def unit_files():
+    return json.loads(systemctl("list-unit-files", "--type=service,timer,socket", "--output=json") or "[]")
+
+
+def unit_info(unit, state):
+    """A unit of the user's own (its file is in ~/.config/systemd/user) that can be enabled."""
+    path = UNITS / unit
+    if state not in ("enabled", "disabled", "linked") or not path.is_file():
+        return None
+    text = path.read_text(errors="replace")
+    wanted = re.search(r"^\s*WantedBy\s*=\s*(.+)$", text, re.M)
+    if not wanted:
+        return None
+    what = re.search(r"^\s*Description\s*=\s*(.+)$", text, re.M)
+    session = "drift-session.target" in wanted[1]
+    return {"unit": unit, "what": what[1].strip() if what else "", "on": state == "enabled",
+            "drift": unit.startswith("drift-"), "note": "Only in a Hyprland session" if session else ""}
+
+
+def units():
+    own = [info for u in unit_files() if (info := unit_info(u["unit_file"], u["state"]))]
+    return sorted(own, key=lambda u: (not u["drift"], u["unit"]))
+
+
+def set_unit(unit, state):
+    current = {u["unit_file"]: u["state"] for u in unit_files()}
+    if not unit_info(unit, current.get(unit, "")):
+        raise Bad(f"{unit} is not a service of your own that can be switched")
+    path = UNITS / unit
+    # `disable` also removes a unit file that is itself a link (how `drift install` puts them
+    # there): put the link back, or the unit would be gone.
+    link = os.readlink(path) if path.is_symlink() else None
+    systemctl("enable" if state == "on" else "disable", unit)
+    if link and not path.is_symlink():
+        path.symlink_to(link)
+        systemctl("daemon-reload")
+
+
+def read_lua(name):
+    try:
+        return (CONFIG / "hypr" / name).read_text()
+    except FileNotFoundError:
+        return ""
+
+
+def listing():
+    entries, errors = parse(read_lines())
+    lua = read_lua("custom.lua")
+    # Drift's Hyprland module runs the list; a config that includes it needs no line of its own.
+    module = (CONFIG / "hypr/drift.lua").is_file() and loads_drift(CONFIG / "hypr")
+    try:
+        own = units()
+    except (Bad, OSError, ValueError) as e:
+        own = []
+        errors.append(f"services: {e}")
+    return {
+        "exists": FILE.is_file(),
+        "wired": module or any("drift-autostart" in l and not l.lstrip().startswith("--") for l in lua.splitlines()),
+        "entries": [{k: v for k, v in e.items() if k != "line"} for e in entries],
+        "errors": errors,
+        "fixed": [{"name": n, "what": w} for n, w in MARKER.findall(lua)],
+        "units": own,
+        "installed": [{k: e[k] for k in ("id", "name", "icon", "what", "on", "default", "why", "mine")}
+                      for e in desktop_entries(service_programs())],
+    }
+
+
+def main(argv):
+    match argv:
+        case ["run"]:
+            run(False)
+        case ["run", "--print"]:
+            run(True)
+        case ["list"]:
+            print(json.dumps(listing()))
+        case ["set", name, ("on" | "off") as state]:
+            set_entry(name, state)
+        case ["add", name, command]:
+            add(name, command, "")
+        case ["add", name, command, "--waits", waits]:
+            add(name, command, waits)
+        case ["place", name, "off"]:
+            place(name, None)
+        case ["place", name, cls, workspace] if re.fullmatch(r"\S+", cls) and workspace.strip() and "," not in workspace:
+            place(name, {"class": cls, "workspace": workspace.strip()})
+        case ["edit", name, *rest] if rest and len(rest) % 2 == 0:
+            given = dict(zip(rest[::2], rest[1::2]))
+            if not set(given) <= {"--name", "--waits", "--command"} or len(given) * 2 != len(rest):
+                return usage(__doc__, argv)
+            edit(name, given.get("--name"), given.get("--waits"), given.get("--command"))
+        case ["remove", name]:
+            remove(name)
+        case ["record", file]:
+            record(file)
+        case ["pick-up"]:
+            pick_up("")
+        case ["pick-up", ("--now" | "--print") as how]:
+            pick_up(how[2:])
+        case ["unit", unit, ("on" | "off") as state]:
+            set_unit(unit, state)
+        case _:
+            return usage(__doc__, argv)
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except Bad as e:
+        print(f"drift-autostart: {e}", file=sys.stderr)
+        sys.exit(1)

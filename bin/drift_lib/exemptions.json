@@ -1,0 +1,20 @@
+{
+  "api": 3,
+  "colour": 12,
+  "live": 2,
+  "model": 28,
+  "monitor": 1,
+  "motion": 3,
+  "needs": 5,
+  "old-words-allowed": 3,
+  "one-way": 3,
+  "popout-root": 1,
+  "registry": 12,
+  "size": 53,
+  "slider": 1,
+  "stand-in": 1,
+  "step": 25,
+  "time-format-allowed": 3,
+  "widget-exception": 7,
+  "window": 8
+}

@@ -1,0 +1,9 @@
+#!/bin/sh
+# Stand-in for hyprctl, systemctl and systemd-run in the clipboard test: logs the call, answers
+# what the picker asks for.
+name=${0##*/}
+case "$name" in
+hyprctl) printf '{"class":"com.mitchellh.ghostty"}' ;;
+systemctl) exit 0 ;;
+*) echo "$name $*" >>"$HOME/calls.log" ;;
+esac

@@ -1,0 +1,12 @@
+{
+    "kind": "widget",
+    "name": "Keyboard Layout",
+    "what": "Active keyboard layout when more than one is set",
+    "icon": "translate",
+    "store": "driftKeyboardLayout",
+    "settingsPage": "driftInput",
+    "exceptions": {
+        "popout": "a click switches to the next layout; there is nothing more to show",
+        "activate": "a click switches to the next layout"
+    }
+}

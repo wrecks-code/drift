@@ -1,0 +1,388 @@
+#!/usr/bin/python3
+"""drift · Default apps: which installed app opens links, mail, folders, pictures and the rest.
+
+The system's files are the truth; Drift keeps no copy. A choice is written the standard way:
+
+- every kind but the terminal: the `[Default Applications]` group of ~/.config/mimeapps.list
+  (XDG MIME Applications spec; xdg-open, GLib and Qt read it), one line per MIME type the kind
+  stands for. Every other line of the file stays as it is. A desktop-specific file in the same
+  folder (`hyprland-mimeapps.list`) is read first by everyone, so a type it names is changed
+  there too.
+- the terminal: ~/.config/xdg-terminals.list (xdg-terminal-exec). GLib runs `Terminal=true`
+  apps through xdg-terminal-exec, so the launcher and the dock (gtk-launch) follow it.
+
+    drift-default-apps list               every kind with its current app and the apps that claim it, as JSON
+    drift-default-apps set KIND APP_ID    make APP_ID (`firefox.desktop`) the app for KIND
+    drift-default-apps terminal-command   the chosen terminal's program (`ghostty`), for $TERMINAL; nothing if none is chosen
+    drift-default-apps file-manager       the file manager's desktop id (`org.gnome.Nautilus.desktop`), for Super+E; nothing if none
+    drift-default-apps system-monitor     the system monitor's desktop id (the chosen one, else Mission Center, else the first), for the stats popouts; nothing if none
+    drift-default-apps calendar           the calendar app's desktop id (the chosen one, else what opens .ics files, else the first calendar app), for the Calendar button; nothing if none
+
+The system monitor has no MIME type, so no standard file holds it: its choice is the one line of
+~/.config/drift/system-monitor (a desktop id); apps with the `Monitor` category are offered.
+"""
+import json
+import os
+import shlex
+import shutil
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(os.path.realpath(__file__)).parents[2] / "bin"))
+from drift_lib.helpers import usage, write_atomic  # noqa: E402
+from drift_lib.paths import CONFIG_HOME, DATA_HOME  # noqa: E402
+
+HOME = Path.home()
+CONFIG = CONFIG_HOME
+CONFIG_DIRS = [Path(d) for d in (os.environ.get("XDG_CONFIG_DIRS") or "/etc/xdg").split(":") if d]
+DATA = DATA_HOME
+# The XDG Base Directory spec's own fallback, not a program's place.
+DATA_DIRS = [Path(d) for d in (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":") if d]
+DESKTOPS = [d.lower() for d in os.environ.get("XDG_CURRENT_DESKTOP", "").split(":") if d]
+GROUP = "[Default Applications]"
+# The system monitor taken while none is chosen (Drift's own choice before there was one).
+SYSMON_PREFERRED = "io.missioncenter.MissionCenter.desktop"
+
+# id, what the page shows, its icon, the MIME types it stands for (the first is the one whose app
+# the row shows), the ones always written, the category that also makes an app a candidate.
+# An app is offered when it claims one of the always-written types (all types where none are; only
+# the link handlers where there are some), or has the category: an editor that opens text/html is
+# no browser.
+KINDS = [
+    ("browser", "Web browser", "language",
+     ["x-scheme-handler/http", "x-scheme-handler/https", "text/html", "application/xhtml+xml"],
+     ["x-scheme-handler/http", "x-scheme-handler/https", "text/html"], "WebBrowser"),
+    ("mail", "Mail", "mail", ["x-scheme-handler/mailto", "message/rfc822"], ["x-scheme-handler/mailto"], "Email"),
+    ("calendar", "Calendar", "calendar_month", ["text/calendar", "x-scheme-handler/webcal"], ["text/calendar"], "Calendar"),
+    ("files", "File manager", "folder", ["inode/directory"], ["inode/directory"], "FileManager"),
+    ("terminal", "Terminal", "terminal", [], [], "TerminalEmulator"),
+    ("sysmon", "System monitor", "monitoring", [], [], "Monitor"),
+    ("image", "Image viewer", "image",
+     ["image/jpeg", "image/png", "image/gif", "image/webp", "image/bmp", "image/tiff", "image/svg+xml", "image/avif", "image/heic"], [], None),
+    ("pdf", "PDF viewer", "picture_as_pdf", ["application/pdf"], ["application/pdf"], None),
+    ("video", "Video player", "movie",
+     ["video/mp4", "video/x-matroska", "video/webm", "video/quicktime", "video/x-msvideo", "video/mpeg", "video/ogg"], [], None),
+    ("music", "Music player", "music_note",
+     ["audio/mpeg", "audio/flac", "audio/ogg", "audio/x-vorbis+ogg", "audio/opus", "audio/x-wav", "audio/wav", "audio/mp4", "audio/aac"], [], None),
+    ("text", "Text editor", "edit_note", ["text/plain"], ["text/plain"], None),
+]
+
+
+class Bad(Exception):
+    pass
+
+
+def ini(path):
+    """{group: {key: value}} of a desktop or mimeapps file; {} when it cannot be read."""
+    groups, cur = {}, None
+    try:
+        text = path.read_text(errors="replace")
+    except OSError:
+        return {}
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            cur = groups.setdefault(line, {})
+        elif cur is not None and "=" in line:
+            key, _, value = line.partition("=")
+            cur.setdefault(key.strip(), value.strip())
+    return groups
+
+
+def split(value):
+    return [v for v in (value or "").split(";") if v]
+
+
+def on_path(cmd):
+    return Path(cmd).exists() if cmd.startswith("/") else shutil.which(cmd) is not None
+
+
+def apps():
+    """{desktop id: entry}: every installed application, the first folder wins (XDG order)."""
+    found = {}
+    for base in [DATA / "applications"] + [d / "applications" for d in DATA_DIRS]:
+        if not base.is_dir():
+            continue
+        for path in sorted(base.rglob("*.desktop")):
+            app_id = str(path.relative_to(base)).replace("/", "-")
+            if app_id in found:
+                continue
+            e = ini(path).get("[Desktop Entry]", {})
+            found[app_id] = None
+            if e.get("Type") != "Application" or e.get("Hidden") == "true":
+                continue
+            if e.get("TryExec") and not on_path(e["TryExec"]):
+                continue
+            found[app_id] = {
+                "id": app_id, "name": e.get("Name") or app_id.removesuffix(".desktop"), "icon": e.get("Icon", ""),
+                "mime": split(e.get("MimeType")), "categories": split(e.get("Categories")),
+                "hidden": e.get("NoDisplay") == "true", "exec": e.get("Exec", ""),
+            }
+    return {k: v for k, v in found.items() if v}
+
+
+def mimeapps_files():
+    """Every mimeapps.list in the order the spec reads them."""
+    files = []
+    for d in [CONFIG] + CONFIG_DIRS + [DATA / "applications"] + [d / "applications" for d in DATA_DIRS]:
+        files += [d / f"{desk}-mimeapps.list" for desk in DESKTOPS] + [d / "mimeapps.list"]
+    return files
+
+
+def default_for(mime, installed, groups):
+    for g in groups:
+        for app_id in split(g.get(GROUP, {}).get(mime)):
+            if app_id in installed:
+                return app_id
+    return None
+
+
+def fallback_for(mime, installed, groups):
+    """What opens `mime` while nothing is chosen: the first app named under [Added Associations],
+    else in the system's mimeinfo.cache (as xdg-open and GLib pick)."""
+    caches = [ini(d / "applications/mimeinfo.cache") for d in [DATA] + DATA_DIRS]
+    for g, key in [(g, "[Added Associations]") for g in groups] + [(c, "[MIME Cache]") for c in caches]:
+        for app_id in split(g.get(key, {}).get(mime)):
+            if app_id in installed:
+                return app_id
+    return None
+
+
+def terminal_files():
+    files = []
+    for d in [CONFIG] + CONFIG_DIRS + [DATA / "xdg-terminal-exec"] + [d / "xdg-terminal-exec" for d in DATA_DIRS]:
+        files += [d / f"{desk}-xdg-terminals.list" for desk in DESKTOPS] + [d / "xdg-terminals.list"]
+    return files
+
+
+def terminal_entry(line):
+    """The desktop id a line of xdg-terminals.list names, or None (comment, blank, exclusion)."""
+    line = line.strip()
+    if not line or line.startswith(("#", "-", "/")):
+        return None
+    return line.lstrip("+").split(":", 1)[0].strip() or None
+
+
+def current_terminal(installed):
+    for f in terminal_files():
+        try:
+            lines = f.read_text().splitlines()
+        except OSError:
+            continue
+        for line in lines:
+            app_id = terminal_entry(line)
+            if app_id in installed and "TerminalEmulator" in installed[app_id]["categories"]:
+                return app_id
+    return None
+
+
+def terminal_command():
+    """The program of the chosen terminal's Exec line (arguments and %-codes dropped), or None."""
+    installed = apps()
+    current = current_terminal(installed)
+    try:
+        words = shlex.split(installed[current]["exec"]) if current else []
+    except ValueError:
+        return None
+    return words[0] if words else None
+
+
+def file_manager():
+    """The app that opens folders (the row "File manager" shows): the chosen one, else what xdg-open would take."""
+    installed = apps()
+    groups = [ini(f) for f in mimeapps_files()]
+    return default_for("inode/directory", installed, groups) or fallback_for("inode/directory", installed, groups)
+
+
+def calendar():
+    """The app the Calendar button opens: the chosen one, else what xdg-open would take for
+    an .ics file, else the first app with the Calendar category."""
+    installed = apps()
+    groups = [ini(f) for f in mimeapps_files()]
+    found = default_for("text/calendar", installed, groups) or fallback_for("text/calendar", installed, groups)
+    if found:
+        return found
+    cals = sorted((a for a in installed.values() if "Calendar" in a["categories"] and not a["hidden"]),
+                  key=lambda a: (a["name"].casefold(), a["id"]))
+    return cals[0]["id"] if cals else None
+
+
+def sysmon_file():
+    return CONFIG / "drift/system-monitor"
+
+
+def sysmon_candidates(installed):
+    return sorted((a for a in installed.values() if "Monitor" in a["categories"] and not a["hidden"]),
+                  key=lambda a: (a["name"].casefold(), a["id"]))
+
+
+def current_sysmon(installed):
+    """The chosen system monitor's id (its file's first line), if it is installed."""
+    try:
+        app_id = sysmon_file().read_text().strip().splitlines()[0].strip()
+    except (OSError, IndexError):
+        return None
+    return app_id if app_id in installed else None
+
+
+def fallback_sysmon(installed):
+    """What the stats popouts open while none is chosen: Mission Center, else the first candidate."""
+    if SYSMON_PREFERRED in installed:
+        return SYSMON_PREFERRED
+    found = sysmon_candidates(installed)
+    return found[0]["id"] if found else None
+
+
+def brief(app):
+    return {"id": app["id"], "name": app["name"], "icon": app["icon"]}
+
+
+def listing():
+    installed = apps()
+    groups = [ini(f) for f in mimeapps_files()]
+    kinds = []
+    for kid, name, icon, types, always, category in KINDS:
+        if kid == "terminal":
+            current, others = current_terminal(installed), []
+        elif kid == "sysmon":
+            current, others = current_sysmon(installed), []
+        else:
+            current = default_for(types[0], installed, groups) or next(
+                (a for a in (default_for(t, installed, groups) for t in types[1:]) if a), None)
+            claimed = set(installed[current]["mime"]) if current else set()
+            others = [t for t in types if t in claimed and default_for(t, installed, groups) not in (None, current)]
+        claims = {t for t in always if t.startswith("x-scheme-handler/")} or set(always or types)
+        options = [a for a in installed.values()
+                   if (not a["hidden"] or a["id"] == current)
+                   and (claims & set(a["mime"]) or (category and category in a["categories"]))]
+        fallback = None
+        if not current and types:
+            fallback = fallback_for(types[0], installed, groups)
+        if not current and kid == "sysmon":
+            fallback = fallback_sysmon(installed)
+        if current and current not in [a["id"] for a in options]:
+            options.append(installed[current])
+        options.sort(key=lambda a: (a["name"].casefold(), a["id"]))
+        kinds.append({"id": kid, "name": name, "icon": icon,
+                      "current": brief(installed[current]) if current else None,
+                      "fallback": brief(installed[fallback]) if fallback else None,
+                      "others": others, "options": [brief(a) for a in options]})
+    return {"kinds": kinds, "terminalTool": shutil.which("xdg-terminal-exec") is not None,
+            "file": str(CONFIG / "mimeapps.list"), "terminalFile": str(CONFIG / "xdg-terminals.list")}
+
+
+def write(path, text):
+    """In place through a link (dotfiles), atomically."""
+    target = path.resolve()
+    write_atomic(target, text)
+
+
+def set_defaults(lines, values, only_present=False):
+    """The lines of a mimeapps.list with `type=app;` for each of `values` in [Default Applications];
+    every other line as it was. only_present: change only the types the group names already."""
+    lines = list(lines)
+    start = next((i for i, l in enumerate(lines) if l.strip() == GROUP), None)
+    if start is None:
+        if only_present:
+            return lines
+        if lines and lines[-1].strip():
+            lines.append("")
+        lines.append(GROUP)
+        start = len(lines) - 1
+    end = next((i for i in range(start + 1, len(lines)) if lines[i].strip().startswith("[")), len(lines))
+    for mime, app_id in values.items():
+        at = next((i for i in range(start + 1, end) if lines[i].split("=", 1)[0].strip() == mime), None)
+        if at is not None:
+            lines[at] = f"{mime}={app_id};"
+        elif not only_present:
+            last = max([i for i in range(start, end) if lines[i].strip()])
+            lines.insert(last + 1, f"{mime}={app_id};")
+            end += 1
+    return lines
+
+
+def read_lines(path):
+    try:
+        return path.read_text().splitlines()
+    except FileNotFoundError:
+        return []
+
+
+def set_terminal(app_id):
+    files = [CONFIG / "xdg-terminals.list"] + [CONFIG / f"{d}-xdg-terminals.list" for d in DESKTOPS]
+    for i, f in enumerate(files):
+        if i and not f.exists():
+            continue
+        lines = [l for l in read_lines(f) if terminal_entry(l) != app_id]
+        first = next((n for n, l in enumerate(lines) if l.strip() and not l.strip().startswith("#")), len(lines))
+        lines.insert(first, app_id)
+        write(f, "\n".join(lines) + "\n")
+
+
+def choose(kind, app_id):
+    installed = apps()
+    spec = next((k for k in KINDS if k[0] == kind), None)
+    if spec is None:
+        raise Bad(f"unknown kind '{kind}' (one of {', '.join(k[0] for k in KINDS)})")
+    if app_id not in installed:
+        raise Bad(f"'{app_id}' is not an installed app")
+    kid, _, _, types, always, category = spec
+    if kid == "terminal":
+        if category not in installed[app_id]["categories"]:
+            raise Bad(f"{app_id} is not a terminal (no TerminalEmulator category)")
+        set_terminal(app_id)
+        return
+    if kid == "sysmon":
+        if category not in installed[app_id]["categories"]:
+            raise Bad(f"{app_id} is not a system monitor (no Monitor category)")
+        write(sysmon_file(), app_id + "\n")
+        return
+    mimes = [t for t in types if t in always or t in installed[app_id]["mime"]] or types[:1]
+    values = {t: app_id for t in mimes}
+    main = CONFIG / "mimeapps.list"
+    write(main, "\n".join(set_defaults(read_lines(main), values)) + "\n")
+    for d in DESKTOPS:
+        f = CONFIG / f"{d}-mimeapps.list"
+        if f.exists():
+            before = read_lines(f)
+            after = set_defaults(before, values, only_present=True)
+            if after != before:
+                write(f, "\n".join(after) + "\n")
+
+
+def main(argv):
+    try:
+        match argv:
+            case ["list"]:
+                print(json.dumps(listing()))
+            case ["terminal-command"]:
+                command = terminal_command()
+                if command:
+                    print(command)
+            case ["system-monitor"]:
+                installed = apps()
+                app_id = current_sysmon(installed) or fallback_sysmon(installed)
+                if app_id:
+                    print(app_id)
+            case ["calendar"]:
+                app_id = calendar()
+                if app_id:
+                    print(app_id)
+            case ["file-manager"]:
+                app_id = file_manager()
+                if app_id:
+                    print(app_id)
+            case ["set", kind, app_id]:
+                choose(kind, app_id)
+            case _:
+                return usage(__doc__, argv)
+    except Bad as e:
+        print(f"drift-default-apps: {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -1,0 +1,23 @@
+{
+    "kind": "page",
+    "name": "Network",
+    "what": "Wi-Fi on or off, networks to join, saved networks, the cable and VPN",
+    "keywords": ["ethernet", "lan", "wireless", "wlan", "internet"],
+    "rowKeywords": {"Wired": ["ethernet", "lan"]},
+    "doc": "Wi-Fi on or off, the connected network's details (signal, band, addresses, DNS) and its password as a QR code, a Scan button, networks to join (password asked here), joining one that doesn't show its name, saved networks in reach or not (forget, join by itself); a cable on or off with its address and speed; a sign-in notice behind a captive portal (hotel, train); VPN on or off; a password prompt whenever NetworkManager needs one (drift-nm-agent, in the Drift bar); Network Connections for the rest",
+    "icon": "wifi",
+    "store": "driftWifi",
+    "host": "settings",
+    "group": "Devices",
+    "migrations": [
+        {"from": "promptDim", "removed": true}
+    ],
+    "helpers": ["drift-nm-agent"],
+    "suites": [
+        "wifiprompt",
+        "shells",
+        "surfacelayout",
+        "notifications"
+    ],
+    "needs": ["nm-connection-editor", "nmcli", "python-gobject", "qrencode", "libnotify"]
+}

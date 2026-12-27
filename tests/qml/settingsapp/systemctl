@@ -1,0 +1,6 @@
+#!/bin/sh
+# Stand-in: a Drift part's unit, one of the user's own, one from a package.
+case "$*" in
+*list-unit-files*) echo '[{"unit_file":"drift-dock.service","state":"enabled"},{"unit_file":"backup.service","state":"disabled"},{"unit_file":"pipewire.socket","state":"enabled"}]' ;;
+esac
+exit 0

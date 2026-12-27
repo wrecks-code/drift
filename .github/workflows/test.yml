@@ -1,0 +1,159 @@
+# Checks a pull request, and `main` after a merge, as a fresh checkout: catches files that only exist
+# on the author's machine (never added), broken links and whatever `drift test` finds.
+# `test` runs what needs no Quickshell on Ubuntu; `headless` runs the whole `drift test` on Arch,
+# with the headless Quickshell tests; `headless-ubuntu` does the same on Ubuntu 26.04, with
+# Quickshell built by the recipe in deps.json (sources.quickshell) and cached until that recipe or the
+# container's Qt changes.
+#
+# A pull request may come from anybody, and its code runs here. So: the `pull_request` event (never
+# `pull_request_target`), a token that can only read the contents and is not left in the checkout, no
+# secrets, and actions pinned to a commit.
+#
+# Every job runs only in a public repository, where GitHub's runners are free: a private copy of
+# this one skips them.
+name: test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# checkout needs the contents. Everything else: none.
+permissions:
+  contents: read
+
+# A new push to a pull request ends the run of the one before; the runs of main wait for each other.
+concurrency:
+  group: test-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    if: github.event.repository.visibility == 'public'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
+      - name: Install Lua (Hyprland module tests)
+        run: sudo apt-get update && sudo apt-get install -y lua5.4 python3-icalendar python3-recurring-ical-events
+      - name: drift test --static
+        run: python3 bin/drift test --static
+
+  headless:
+    if: github.event.repository.visibility == 'public'
+    runs-on: ubuntu-latest
+    # --init: something has to collect ended processes, or a stopped one still counts as running.
+    container:
+      image: archlinux:latest
+      options: --init
+    timeout-minutes: 30
+    env:
+      # No session in the container: the window compile checks start drift test's own headless sway.
+      QT_QPA_PLATFORM: offscreen
+      XDG_RUNTIME_DIR: /tmp/xdg-runtime
+      LANG: C.UTF-8
+      # GitHub's runners have few cores: one suite at a time, and more patience with each.
+      DRIFT_TEST_SLOTS: 4
+      DRIFT_TEST_SLOWER: 2
+    steps:
+      - name: Install Quickshell and tools
+        # setcap: Arch's sway carries the capability to raise its own priority, which a container may
+        # not give, so it would not start at all. updatedb: plocate wants the system's index.
+        run: |
+          pacman -Syu --noconfirm git python nodejs sway quickshell qt6-declarative inotify-tools jq dbus systemd lua python-icalendar python-recurring-ical-events python-gobject ttf-material-symbols-variable noto-fonts shellcheck qt6-shadertools wl-clipboard plocate xdg-user-dirs
+          setcap -r /usr/bin/sway
+          updatedb
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: drift test
+        # As a user: the container's steps run as root, which `drift` refuses.
+        run: |
+          useradd -m tester
+          chown -R tester .
+          install -d -m 700 -o tester "$XDG_RUNTIME_DIR"
+          runuser -u tester -- env HOME=/home/tester USER=tester python bin/drift test
+
+  headless-ubuntu:
+    if: github.event.repository.visibility == 'public'
+    runs-on: ubuntu-latest
+    container:
+      image: ubuntu:26.04
+      options: --init
+    timeout-minutes: 60
+    env:
+      # No session in the container: the window compile checks start drift test's own headless sway.
+      QT_QPA_PLATFORM: offscreen
+      XDG_RUNTIME_DIR: /tmp/xdg-runtime
+      LANG: C.UTF-8
+      # GitHub's runners have few cores: one suite at a time, and more patience with each.
+      DRIFT_TEST_SLOTS: 4
+      DRIFT_TEST_SLOWER: 2
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - name: Install tools
+        # qt6-declarative-dev-tools: qmlformat, for the QML syntax check. qml6-module-qttest: pointer
+        # and key events in the bar layout editor's test.
+        run: |
+          apt-get update
+          apt-get install -y ca-certificates git python3 python3-yaml nodejs sway lua5.4 inotify-tools jq dbus systemd python3-icalendar python3-recurring-ical-events python3-gi plocate xdg-user-dirs curl shellcheck wl-clipboard fonts-manrope fonts-noto-core qt6-shader-baker qml6-module-qtquick-effects qml6-module-qtquick-shapes qml6-module-qtquick-window qml6-module-qt-labs-folderlistmodel qml6-module-qttest qt6-declarative-dev-tools
+          updatedb.plocate
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: Quickshell cache key
+        id: key
+        # The recipe `drift deps` prints, as root and without sudo. Quickshell uses private Qt API,
+        # so a new Qt in the container means a new build.
+        shell: bash
+        run: |
+          # shellcheck disable=SC2016 # $tmp is the recipe's, not this shell's
+          # `drift deps --build` hands the recipe its build folder as $tmp; here it is made first.
+          { echo 'tmp=$(mktemp -d)'; PYTHONPATH=bin python3 -c 'import json; from drift_lib.deps import pinned; q = json.load(open("deps.json"))["sources"]["quickshell"]; print("\n".join(pinned(q, s) for s in q["steps"]))' | sed 's/^sudo //'; } > /tmp/quickshell-recipe.sh
+          qt=$(apt-cache policy qt6-base-private-dev | awk '/Candidate:/ {print $2}')
+          echo "key=quickshell-ubuntu26.04-qt$qt-$(sha256sum /tmp/quickshell-recipe.sh | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      # GitHub drops a cache unused for 7 days: after a quiet week on main the next run builds again.
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        id: cache
+        with:
+          path: /tmp/quickshell-cache
+          key: ${{ steps.key.outputs.key }}
+      - name: Build Quickshell
+        if: steps.cache.outputs.cache-hit != 'true'
+        # Next to the install, keeps the list of packages it needs to run without the -dev packages.
+        shell: bash
+        run: |
+          dpkg-query -W -f '${Package}\n' | sort > /tmp/packages-before
+          DESTDIR=/tmp/quickshell-cache/root bash -ex /tmp/quickshell-recipe.sh
+          dpkg-query -W -f '${Package}\n' | sort > /tmp/packages-after
+          {
+            ldd /tmp/quickshell-cache/root/usr/local/bin/quickshell | awk '$3 ~ /^\// {print $3}' | xargs readlink -f | xargs dpkg -S | cut -d: -f1
+            comm -13 /tmp/packages-before /tmp/packages-after | grep -E '^(qml6-module-|qt6-.*-plugins$|qt6-wayland$|qt6-qpa-)'
+          } | sort -u > /tmp/quickshell-cache/packages
+          cat /tmp/quickshell-cache/packages
+      - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          path: /tmp/quickshell-cache
+          key: ${{ steps.key.outputs.key }}
+      - name: Install Quickshell
+        shell: bash
+        run: |
+          xargs apt-get install -y < /tmp/quickshell-cache/packages
+          cp -a /tmp/quickshell-cache/root/. /
+          quickshell --version
+      - name: drift test
+        # As a user: the container's steps run as root, which `drift` refuses.
+        # The icon font is not packaged: its recipe installs it for that user.
+        run: |
+          useradd -m tester
+          chown -R tester .
+          runuser -u tester -- env HOME=/home/tester USER=tester python3 bin/drift deps --build material-symbols --yes
+          install -d -m 700 -o tester "$XDG_RUNTIME_DIR"
+          runuser -u tester -- env HOME=/home/tester USER=tester python3 bin/drift test

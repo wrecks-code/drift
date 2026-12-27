@@ -1,0 +1,19 @@
+{
+    "kind": "page",
+    "name": "Autostart",
+    "what": "The apps and services that start when you log in",
+    "keywords": ["startup", "start at login", "login items", "restore", "session", "reopen", "last time"],
+    "doc": "What starts with the session: apps in ~/.config/drift/autostart (on, off, add), installed apps' own autostart entries (on, off), your services; drift-autostart runs them",
+    "icon": "rocket_launch",
+    "store": "driftAutostart",
+    "machineKeys": ["*"],
+    "pageAfter": "driftCalendar",
+    "group": "System",
+    "helpers": ["drift-autostart"],
+    "needs": ["gtk-launch", "glib", "dbus"],
+    "settings": {
+        "installedOn": {"label": "Apps switched on at login", "count": "app"},
+        "installedOff": {"label": "Apps switched off at login", "count": "app"},
+        "pickUp": {"label": "Bring back open apps", "options": [{"value": "off", "label": "Off"}, {"value": "ask", "label": "Ask"}, {"value": "always", "label": "Always"}]}
+    }
+}

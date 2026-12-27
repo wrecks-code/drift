@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "part.json",
+  "description": "A part's manifest (docs/PARTS.md). Checked by drift lint; what the keys mean is written there.",
+  "type": "object",
+  "required": ["kind", "name", "what"],
+  "additionalProperties": false,
+  "properties": {
+    "kind": {"enum": ["widget", "surface", "page", "tool", "core"], "description": "page: a settings page and nothing running of its own (store; no service, units or qs); tool: runs something of its own or has nothing to show (registry.kind_by_rule)"},
+    "runs": {"type": "string", "minLength": 1, "description": "The parts table's Runs as, for a part whose fields don't say it (started by greetd, by Hyprland)"},
+    "name": {"type": "string", "minLength": 1},
+    "what": {"type": "string", "minLength": 1},
+    "doc": {"type": "string", "minLength": 1},
+    "icon": {"type": "string", "minLength": 1},
+    "store": {"type": "string", "pattern": "^drift[A-Z][A-Za-z0-9]*$"},
+    "qs": {"type": "string", "minLength": 1},
+    "service": {"type": "string", "minLength": 1},
+    "host": {"type": "string", "minLength": 1},
+    "group": {"type": "string", "minLength": 1},
+    "settingsPage": {"type": "string", "pattern": "^drift[A-Z][A-Za-z0-9]*$"},
+    "offNote": {"type": "string", "minLength": 1},
+    "oneWay": {"type": "string", "minLength": 1},
+    "hint": {"type": "string", "minLength": 1},
+    "keywords": {"$ref": "#/$defs/names"},
+    "rowKeywords": {"type": "object", "minProperties": 1, "additionalProperties": {"$ref": "#/$defs/names"}},
+    "optional": {"type": "boolean"},
+    "onDemand": {"type": "boolean"},
+    "display": {"type": "boolean"},
+    "notificationList": {"type": "string", "pattern": "^[a-z][A-Za-z0-9]*$"},
+    "shortcuts": {"$ref": "#/$defs/names"},
+    "units": {"$ref": "#/$defs/names"},
+    "fallbackUnits": {"$ref": "#/$defs/names"},
+    "helpers": {"$ref": "#/$defs/names"},
+    "uses": {"$ref": "#/$defs/names"},
+    "needs": {"$ref": "#/$defs/names"},
+    "suites": {"$ref": "#/$defs/names"},
+    "keys": {"type": "array", "items": {"$ref": "#/$defs/key"}},
+    "layers": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"}},
+    "machineKeys": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^([a-z][A-Za-z0-9]*|\\*)$"}},
+    "pageAfter": {"type": "string", "pattern": "^drift[A-Z][A-Za-z0-9]*$"},
+    "pageOn": {"type": "string", "pattern": "^drift[A-Z][A-Za-z0-9]*$"},
+    "pageName": {"type": "string", "minLength": 1},
+    "files": {"$ref": "#/$defs/paths"},
+    "links": {"$ref": "#/$defs/paths"},
+    "exceptions": {"type": "object", "additionalProperties": {"type": "string", "minLength": 1}},
+    "needsWhen": {"type": "object", "minProperties": 1},
+    "migrations": {"type": "array", "items": {"$ref": "#/$defs/migration"}},
+    "settings": {"type": "object", "additionalProperties": {"$ref": "#/$defs/setting"}}
+  },
+  "$defs": {
+    "names": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+    "key": {
+      "type": "object",
+      "required": ["key", "description"],
+      "additionalProperties": false,
+      "properties": {
+        "key": {"type": "string", "minLength": 1},
+        "description": {"type": "string", "minLength": 1},
+        "shortcut": {"type": "string", "pattern": "^[a-z][a-z-]*$"},
+        "run": {"type": "string", "minLength": 1},
+        "section": {"type": "string", "pattern": "^[A-Z][a-z]+$"},
+        "locked": {"type": "boolean"}
+      }
+    },
+    "paths": {"type": "object", "additionalProperties": {"type": "string", "minLength": 1}},
+    "setting": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "label": {"type": "string", "minLength": 1},
+        "min": {"type": "number"},
+        "max": {"type": "number"},
+        "step": {"type": "number", "minimum": 0},
+        "unit": {"type": "string", "minLength": 1},
+        "limit": {"type": "array", "minItems": 2, "items": {"type": "number"}},
+        "options": {
+          "type": ["string", "array"], "pattern": "^computed$", "minItems": 1,
+          "items": {
+            "type": "object", "required": ["value"], "additionalProperties": false,
+            "properties": {"value": {"type": ["string", "number", "boolean"]}, "label": {"type": "string", "minLength": 1}}
+          }
+        },
+        "pattern": {"type": "string", "minLength": 1},
+        "count": {"type": "string", "minLength": 1},
+        "words": {"type": "object", "additionalProperties": {"type": "string", "minLength": 1}}
+      }
+    },
+    "migration": {
+      "type": "object",
+      "required": ["from"],
+      "additionalProperties": false,
+      "properties": {
+        "from": {"type": "string", "minLength": 1},
+        "to": {"type": "string", "minLength": 1},
+        "removed": {"type": "boolean"},
+        "keep": {"type": "boolean"},
+        "values": {"type": "object"},
+        "nearest": {"type": "object"},
+        "pin": {"type": ["string", "number", "boolean", "array"]},
+        "list": {"const": true},
+        "step": {"type": "integer", "minimum": 3},
+        "bool": {"const": true}
+      }
+    }
+  }
+}

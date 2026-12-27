@@ -1,0 +1,28 @@
+{
+    "kind": "page",
+    "name": "Windows",
+    "what": "Gaps, border, blur and animations of the windows",
+    "keywords": ["tiling", "tile", "layout"],
+    "doc": "Gaps, border, blur and animations (window corners follow Appearance's corner rounding); drift apply writes them to ~/.config/drift/hypr-settings.lua, which the Hyprland module loads",
+    "icon": "select_window",
+    "store": "driftHypr",
+    "pageAfter": "driftNotifications",
+    "group": "Windows & Workspaces",
+    "migrations": [
+        {"from": "blur", "values": {"1": 2, "3": 4, "5": 4, "6": 4, "7": 4, "8": 4}},
+        {"from": "rounding", "removed": true}
+    ],
+    "needs": ["hyprland"],
+    "settings": {
+        "gapsIn": {"label": "Gaps between windows", "min": 0, "max": 40, "unit": "px", "limit": [0, 100]},
+        "gapsOut": {"label": "Gaps at the screen edge", "min": 0, "max": 60, "unit": "px", "limit": [0, 200]},
+        "border": {"label": "Border", "min": 0, "max": 8, "unit": "px", "limit": [0, 20]},
+        "blur": {"label": "Blur behind see-through windows", "options": [{"value": 0, "label": "Off"}, {"value": 2, "label": "Light"}, {"value": 4, "label": "Strong"}]},
+        "layout": {"label": "Layout", "options": [{"value": "dwindle", "label": "Split"}, {"value": "master", "label": "Main"}, {"value": "scrolling", "label": "Columns"}, {"value": "monocle", "label": "One"}]},
+        "centerFloating": {"label": "Centre floating windows"},
+        "animations": {"label": "Window animations"},
+        "workspaceSwitch": {"label": "Workspace switch", "options": [{"value": "drift", "label": "Drift"}, {"value": "rise", "label": "Rise"}, {"value": "glide", "label": "Glide"}, {"value": "classic", "label": "Classic"}, {"value": "sideways", "label": "Slide sideways"}, {"value": "upDown", "label": "Slide up and down"}, {"value": "slideFade", "label": "Slide and fade sideways"}, {"value": "fade", "label": "Fade"}, {"value": "off", "label": "Off"}]},
+        "basicKeys": {"label": "Basic window keys"},
+        "moreKeys": {"label": "More window keys"}
+    }
+}

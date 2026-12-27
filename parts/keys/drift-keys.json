@@ -1,0 +1,682 @@
+[
+ {
+  "key": "SUPER_L",
+  "description": "internal: Super press resets the launcher tap",
+  "section": "Panels"
+ },
+ {
+  "key": "SUPER + SUPER_L",
+  "description": "launcher (tap Super)",
+  "section": "Panels"
+ },
+ {
+  "key": "SUPER + N",
+  "description": "notifications",
+  "section": "Panels"
+ },
+ {
+  "key": "SUPER + ALT + L",
+  "description": "lock screen",
+  "section": "Session"
+ },
+ {
+  "key": "Print",
+  "description": "screenshot: region",
+  "section": "Screenshots"
+ },
+ {
+  "key": "CTRL + Print",
+  "description": "screenshot: monitor",
+  "section": "Screenshots"
+ },
+ {
+  "key": "ALT + Print",
+  "description": "screenshot: window",
+  "section": "Screenshots"
+ },
+ {
+  "key": "SUPER + SHIFT + C",
+  "description": "colour picker (copies the hex value)",
+  "section": "Screenshots"
+ },
+ {
+  "key": "SUPER + Print",
+  "description": "copy the text of a region (tesseract)",
+  "section": "Screenshots"
+ },
+ {
+  "key": "SHIFT + Print",
+  "description": "screen recording: region (again: stop)",
+  "section": "Screenshots"
+ },
+ {
+  "key": "SUPER + SHIFT + R",
+  "description": "screen recording: region (again: stop)",
+  "section": "Screenshots"
+ },
+ {
+  "key": "SHIFT + CTRL + Print",
+  "description": "screen recording: monitor (again: stop)",
+  "section": "Screenshots"
+ },
+ {
+  "key": "SHIFT + ALT + Print",
+  "description": "screen recording: window (again: stop)",
+  "section": "Screenshots"
+ },
+ {
+  "key": "SUPER + V",
+  "description": "clipboard history",
+  "section": "Panels"
+ },
+ {
+  "key": "SUPER + TAB",
+  "description": "workspace overview",
+  "section": "Panels"
+ },
+ {
+  "key": "SUPER + O",
+  "description": "workspace overview",
+  "section": "Panels"
+ },
+ {
+  "key": "SUPER + X",
+  "description": "power menu",
+  "section": "Panels"
+ },
+ {
+  "key": "XF86PowerOff",
+  "description": "power menu (power key)",
+  "section": "Panels"
+ },
+ {
+  "key": "SUPER + comma",
+  "description": "Drift settings",
+  "section": "Panels"
+ },
+ {
+  "key": "SUPER + F1",
+  "description": "every key (Settings → Keys)",
+  "section": "Panels"
+ },
+ {
+  "key": "mouse:272",
+  "description": "internal: a click closes the panel open on another monitor",
+  "section": "Panels"
+ },
+ {
+  "key": "mouse:273",
+  "description": "internal: a right click on the empty desktop opens its menu",
+  "section": "Panels"
+ },
+ {
+  "key": "ALT + TAB",
+  "description": "window switcher: next window",
+  "section": "Panels"
+ },
+ {
+  "key": "SHIFT + ALT + TAB",
+  "description": "window switcher: previous window",
+  "section": "Panels"
+ },
+ {
+  "key": "ALT + ALT_L",
+  "description": "internal: releasing Alt picks the window in the switcher",
+  "section": "Panels"
+ },
+ {
+  "key": "TAB",
+  "description": "internal: Tab let go while Alt is held",
+  "section": "Panels"
+ },
+ {
+  "key": "TAB",
+  "description": "internal: Tab let go after Alt picks the window in the switcher",
+  "section": "Panels"
+ },
+ {
+  "key": "CTRL + ALT + Delete",
+  "description": "rescue: end a screenshot selection or frozen screen, free the keyboard from a hung surface, restart a stuck password dialog",
+  "section": "Session"
+ },
+ {
+  "key": "XF86AudioRaiseVolume",
+  "description": "volume up",
+  "section": "Media"
+ },
+ {
+  "key": "XF86AudioLowerVolume",
+  "description": "volume down",
+  "section": "Media"
+ },
+ {
+  "key": "XF86AudioMute",
+  "description": "mute",
+  "section": "Media"
+ },
+ {
+  "key": "XF86AudioMicMute",
+  "description": "mute microphone",
+  "section": "Media"
+ },
+ {
+  "key": "XF86AudioPause",
+  "description": "pause",
+  "section": "Media"
+ },
+ {
+  "key": "code:172",
+  "description": "play / pause",
+  "section": "Media"
+ },
+ {
+  "key": "code:208",
+  "description": "play (Bluetooth headset)",
+  "section": "Media"
+ },
+ {
+  "key": "code:215",
+  "description": "play",
+  "section": "Media"
+ },
+ {
+  "key": "XF86AudioPrev",
+  "description": "previous track",
+  "section": "Media"
+ },
+ {
+  "key": "XF86AudioNext",
+  "description": "next track",
+  "section": "Media"
+ },
+ {
+  "key": "CTRL + XF86AudioRaiseVolume",
+  "description": "player volume up",
+  "section": "Media"
+ },
+ {
+  "key": "CTRL + XF86AudioLowerVolume",
+  "description": "player volume down",
+  "section": "Media"
+ },
+ {
+  "key": "XF86MonBrightnessUp",
+  "description": "brightness up",
+  "section": "Media"
+ },
+ {
+  "key": "XF86MonBrightnessDown",
+  "description": "brightness down",
+  "section": "Media"
+ },
+ {
+  "key": "XF86KbdBrightnessUp",
+  "description": "keyboard light up",
+  "section": "Media"
+ },
+ {
+  "key": "XF86KbdBrightnessDown",
+  "description": "keyboard light down",
+  "section": "Media"
+ },
+ {
+  "key": "Caps_Lock",
+  "description": "internal: lock key popup",
+  "section": "Media"
+ },
+ {
+  "key": "Num_Lock",
+  "description": "internal: lock key popup",
+  "section": "Media"
+ },
+ {
+  "key": "switch:on:Lid Switch",
+  "description": "Lid closed: internal screen off",
+  "section": "Laptop"
+ },
+ {
+  "key": "switch:off:Lid Switch",
+  "description": "Lid opened: internal screen on",
+  "section": "Laptop"
+ },
+ {
+  "key": "SUPER + Q",
+  "description": "close window",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + F",
+  "description": "maximise window (again: back)",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + SHIFT + F",
+  "description": "fullscreen (again: back)",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + SHIFT + T",
+  "description": "float window (again: tile)",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + left",
+  "description": "focus the window left",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + SHIFT + left",
+  "description": "move window left",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + CTRL + left",
+  "description": "focus the monitor left",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + SHIFT + CTRL + left",
+  "description": "move window to the monitor left",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + right",
+  "description": "focus the window right",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + SHIFT + right",
+  "description": "move window right",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + CTRL + right",
+  "description": "focus the monitor right",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + SHIFT + CTRL + right",
+  "description": "move window to the monitor right",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + up",
+  "description": "focus the window up",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + SHIFT + up",
+  "description": "move window up",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + CTRL + up",
+  "description": "focus the monitor up",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + SHIFT + CTRL + up",
+  "description": "move window to the monitor up",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + down",
+  "description": "focus the window down",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + SHIFT + down",
+  "description": "move window down",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + CTRL + down",
+  "description": "focus the monitor down",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + SHIFT + CTRL + down",
+  "description": "move window to the monitor down",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + H",
+  "description": "focus the window left",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + SHIFT + H",
+  "description": "move window left",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + CTRL + H",
+  "description": "focus the monitor left",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + SHIFT + CTRL + H",
+  "description": "move window to the monitor left",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + L",
+  "description": "focus the window right",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + SHIFT + L",
+  "description": "move window right",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + CTRL + L",
+  "description": "focus the monitor right",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + SHIFT + CTRL + L",
+  "description": "move window to the monitor right",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + K",
+  "description": "focus the window up",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + SHIFT + K",
+  "description": "move window up",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + CTRL + K",
+  "description": "focus the monitor up",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + SHIFT + CTRL + K",
+  "description": "move window to the monitor up",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + J",
+  "description": "focus the window down",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + SHIFT + J",
+  "description": "move window down",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + CTRL + J",
+  "description": "focus the monitor down",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + SHIFT + CTRL + J",
+  "description": "move window to the monitor down",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + mouse:272",
+  "description": "drag window",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + mouse:273",
+  "description": "resize window",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + T",
+  "description": "terminal",
+  "section": "Apps"
+ },
+ {
+  "key": "SUPER + E",
+  "description": "file manager",
+  "section": "Apps"
+ },
+ {
+  "key": "SUPER + ALT + left",
+  "description": "resize window: narrower",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + ALT + right",
+  "description": "resize window: wider",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + ALT + up",
+  "description": "resize window: shorter",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + ALT + down",
+  "description": "resize window: taller",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + R",
+  "description": "turn the split (side by side / above each other)",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + W",
+  "description": "swap with the next window",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + G",
+  "description": "group windows as tabs (again: ungroup)",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + SHIFT + G",
+  "description": "take the window out of its group",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + CTRL + TAB",
+  "description": "next tab of the group",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + SHIFT + CTRL + TAB",
+  "description": "previous tab of the group",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + P",
+  "description": "pin floating window to every workspace (again: unpin)",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + C",
+  "description": "centre floating window",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + Z",
+  "description": "show the scratchpad (again: hide it)",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + SHIFT + Z",
+  "description": "move window to the scratchpad",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + SHIFT + Escape",
+  "description": "screens off (any key wakes them)",
+  "section": "Windows"
+ },
+ {
+  "key": "SUPER + equal",
+  "description": "zoom in",
+  "section": "Accessibility"
+ },
+ {
+  "key": "SUPER + minus",
+  "description": "zoom out",
+  "section": "Accessibility"
+ },
+ {
+  "key": "SUPER + 0",
+  "description": "zoom off",
+  "section": "Accessibility"
+ },
+ {
+  "key": "SUPER + SHIFT + P",
+  "description": "next display profile (10 s to keep it)",
+  "section": "Laptop"
+ },
+ {
+  "key": "SUPER + mouse_down",
+  "description": "next workspace",
+  "section": "Workspaces"
+ },
+ {
+  "key": "SUPER + mouse_up",
+  "description": "previous workspace",
+  "section": "Workspaces"
+ },
+ {
+  "key": "SUPER + CTRL + mouse_down",
+  "description": "window to the next workspace",
+  "section": "Workspaces"
+ },
+ {
+  "key": "SUPER + CTRL + mouse_up",
+  "description": "window to the previous workspace",
+  "section": "Workspaces"
+ },
+ {
+  "key": "SUPER + Page_Down",
+  "description": "next workspace",
+  "section": "Workspaces"
+ },
+ {
+  "key": "SUPER + Page_Up",
+  "description": "previous workspace",
+  "section": "Workspaces"
+ },
+ {
+  "key": "SUPER + CTRL + Page_Down",
+  "description": "window to the next workspace",
+  "section": "Workspaces"
+ },
+ {
+  "key": "SUPER + CTRL + Page_Up",
+  "description": "window to the previous workspace",
+  "section": "Workspaces"
+ },
+ {
+  "key": "SUPER + 1",
+  "description": "workspace 1 of the monitor",
+  "section": "Workspaces"
+ },
+ {
+  "key": "SUPER + SHIFT + 1",
+  "description": "window to workspace 1 of the monitor",
+  "section": "Workspaces"
+ },
+ {
+  "key": "SUPER + 2",
+  "description": "workspace 2 of the monitor",
+  "section": "Workspaces"
+ },
+ {
+  "key": "SUPER + SHIFT + 2",
+  "description": "window to workspace 2 of the monitor",
+  "section": "Workspaces"
+ },
+ {
+  "key": "SUPER + 3",
+  "description": "workspace 3 of the monitor",
+  "section": "Workspaces"
+ },
+ {
+  "key": "SUPER + SHIFT + 3",
+  "description": "window to workspace 3 of the monitor",
+  "section": "Workspaces"
+ },
+ {
+  "key": "SUPER + 4",
+  "description": "workspace 4 of the monitor",
+  "section": "Workspaces"
+ },
+ {
+  "key": "SUPER + SHIFT + 4",
+  "description": "window to workspace 4 of the monitor",
+  "section": "Workspaces"
+ },
+ {
+  "key": "SUPER + 5",
+  "description": "workspace 5 of the monitor",
+  "section": "Workspaces"
+ },
+ {
+  "key": "SUPER + SHIFT + 5",
+  "description": "window to workspace 5 of the monitor",
+  "section": "Workspaces"
+ },
+ {
+  "key": "SUPER + 6",
+  "description": "workspace 6 of the monitor",
+  "section": "Workspaces"
+ },
+ {
+  "key": "SUPER + SHIFT + 6",
+  "description": "window to workspace 6 of the monitor",
+  "section": "Workspaces"
+ },
+ {
+  "key": "SUPER + 7",
+  "description": "workspace 7 of the monitor",
+  "section": "Workspaces"
+ },
+ {
+  "key": "SUPER + SHIFT + 7",
+  "description": "window to workspace 7 of the monitor",
+  "section": "Workspaces"
+ },
+ {
+  "key": "SUPER + 8",
+  "description": "workspace 8 of the monitor",
+  "section": "Workspaces"
+ },
+ {
+  "key": "SUPER + SHIFT + 8",
+  "description": "window to workspace 8 of the monitor",
+  "section": "Workspaces"
+ },
+ {
+  "key": "SUPER + 9",
+  "description": "workspace 9 of the monitor",
+  "section": "Workspaces"
+ },
+ {
+  "key": "SUPER + SHIFT + 9",
+  "description": "window to workspace 9 of the monitor",
+  "section": "Workspaces"
+ },
+ {
+  "key": "SUPER + A",
+  "description": "swap the windows of monitors 1 and 2",
+  "section": "Workspaces"
+ },
+ {
+  "key": "SUPER + S",
+  "description": "swap the windows of monitors 1 and 3",
+  "section": "Workspaces"
+ },
+ {
+  "key": "SUPER + D",
+  "description": "swap the windows of monitors 2 and 3",
+  "section": "Workspaces"
+ }
+]

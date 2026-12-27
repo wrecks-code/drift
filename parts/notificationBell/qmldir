@@ -1,0 +1,6 @@
+module qs.parts.notificationBell
+Bell 1.0 Bell.qml
+BellIcon 1.0 BellIcon.qml
+BellPill 1.0 BellPill.qml
+Settings 1.0 Settings.qml
+Widget 1.0 Widget.qml

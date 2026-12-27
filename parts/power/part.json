@@ -1,0 +1,44 @@
+{
+    "kind": "surface",
+    "name": "Power Menu",
+    "what": "The power menu on Super+X and the power key: lock, suspend, reboot, log out and power off",
+    "keywords": ["shutdown", "shut down", "restart", "logout"],
+    "doc": "Power menu on Super+X and the power key: lock, suspend, hibernate (only where logind says CanHibernate is yes), reboot, log out, power off, with hold to confirm",
+    "icon": "power_settings_new",
+    "store": "driftPower",
+    "group": "Tools & Games",
+    "pageAfter": "driftScreenshots",
+    "qs": "power",
+    "service": "drift-power",
+    "helpers": ["systemd-inhibit", "busctl", "sleep"],
+    "shortcuts": [
+        "driftpower:click-",
+        "driftpower:toggle-"
+    ],
+    "optional": true,
+    "offNote": "Super+X does nothing, the power key powers off at once and there are no battery warnings; Quick Settings' power page still works.",
+    "migrations": [
+        {
+            "from": "dim",
+            "removed": true
+        }
+    ],
+    "suites": [
+        "notifications",
+        "powerprofiles"
+    ],
+    "needs": ["hyprlock", "power-profiles-daemon", "upower", "libnotify"],
+    "keys": [
+        {"key": "SUPER + X", "description": "power menu"},
+        {"key": "XF86PowerOff", "description": "power menu (power key)"}
+    ],
+    "settings": {
+        "holdMs": {"label": "Hold to confirm", "options": [{"value": 250, "label": "0.25 s"}, {"value": 500, "label": "0.5 s"}, {"value": 1000, "label": "1 s"}]},
+        "defaultAction": {"label": "Selected when it opens"},
+        "batteryAlerts": {"label": "Warn when the battery is low"},
+        "batteryLowThreshold": {"label": "Low at", "options": [{"value": 15, "label": "15%"}, {"value": 20, "label": "20%"}, {"value": 30, "label": "30%"}]},
+        "batteryCriticalThreshold": {"label": "Critical at", "options": [{"value": 5, "label": "5%"}, {"value": 10, "label": "10%"}, {"value": 15, "label": "15%"}]},
+        "batteryCriticalAction": {"label": "At critical, a minute later", "options": [{"value": "off", "label": "Off"}, {"value": "suspend", "label": "Suspend"}, {"value": "hibernate", "label": "Hibernate"}]},
+        "actions": {"label": "Actions shown", "count": "action", "words": {"": "All actions"}}
+    }
+}

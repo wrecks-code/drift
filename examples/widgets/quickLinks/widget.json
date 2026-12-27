@@ -1,0 +1,13 @@
+{
+  "name": "Links",
+  "icon": "link",
+  "description": "Opens the pages you need every day",
+  "zone": "right",
+  "popoutWidth": 340,
+  "defaults": {
+    "links": [
+      "Arch Wiki https://wiki.archlinux.org",
+      "Hyprland Wiki https://wiki.hypr.land"
+    ]
+  }
+}

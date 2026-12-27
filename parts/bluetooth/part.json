@@ -1,0 +1,14 @@
+{
+    "kind": "page",
+    "name": "Bluetooth",
+    "what": "Bluetooth on or off, your paired devices and pairing a new one",
+    "doc": "Bluetooth on or off, visible to other devices, paired devices (connect, disconnect, forget, rename, trust, battery), a Search button and pairing a new one; a prompt whenever pairing needs a code or a yes (drift-bt-agent, in the Drift bar); Blueman, where installed, for sending files",
+    "icon": "bluetooth",
+    "store": "driftBluetooth",
+    "pageAfter": "driftWifi",
+    "host": "settings",
+    "group": "Devices",
+    "helpers": ["drift-bt-agent"],
+    "needs": ["bluez", "python-gobject"],
+    "suites": ["shells", "surfacelayout", "notifications"]
+}

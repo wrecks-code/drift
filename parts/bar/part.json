@@ -1,0 +1,83 @@
+{
+    "kind": "surface",
+    "name": "Bar",
+    "what": "The bar at the top: the widgets and their popouts, the tray and the workspaces",
+    "doc": "Own top bar: the Drift widgets and their popouts, tray and workspaces; the list behind the notification bell",
+    "icon": "toolbar",
+    "oneWay": "Every bar widget's page links the bar; the bar's Layout opens every one of them",
+    "keywords": ["widgets", "widget", "top bar", "taskbar", "auto-hide"],
+    "store": "driftBar",
+    "machineKeys": ["leftItems", "centerItems", "rightItems", "monitors", "autoHideMonitors", "pixelShiftMonitors", "dimIdleMonitors"],
+    "uses": ["bluetooth", "hypr", "notifications", "sound", "wifi"],
+    "pageAfter": "driftWallpaper",
+    "group": "Desktop",
+    "qs": "bar",
+    "service": "drift-bar",
+    "helpers": [
+        "awk", "brightnessctl", "busctl", "cat", "ddcutil", "drift-bt-agent", "drift-nm-agent", "drift-tray-contextmenu", "fuser", "getent",
+        "head", "inotifywait", "lsblk", "nmcli", "nvidia-smi", "sleep", "systemctl"
+    ],
+    "shortcuts": [
+        "driftbar:click-",
+        "driftbar:notifications-"
+    ],
+    "migrations": [
+        {"from": "pillGap", "removed": true},
+        {"from": "driftQuickSettings.iconSet", "to": "iconFamily", "values": {"drift": "drawn", "material": "material"}},
+        {"from": "left", "to": "leftItems"},
+        {"from": "center", "to": "centerItems"},
+        {"from": "right", "to": "rightItems"},
+        {"from": "groupGap", "values": {
+            "0": "small", "1": "small", "2": "small", "3": "small", "4": "small", "5": "small", "6": "small", "7": "small",
+            "8": "small", "9": "small", "10": "small", "11": "small", "12": "small", "13": "small", "14": "small", "15": "small",
+            "16": "normal", "17": "normal", "18": "normal", "19": "normal", "20": "normal", "21": "normal", "22": "normal", "23": "normal",
+            "24": "normal", "25": "normal", "26": "normal", "27": "large", "28": "large", "29": "large", "30": "large", "31": "large",
+            "32": "large", "33": "large", "34": "large", "35": "large", "36": "large", "37": "large", "38": "large", "39": "large",
+            "40": "large"
+        }},
+        {"from": "leftItems", "list": true},
+        {"from": "centerItems", "list": true},
+        {"from": "rightItems", "list": true},
+        {"from": "autoHide", "to": "hideMode", "values": {"true": "always", "false": "never"}}
+    ],
+    "needs": ["pavucontrol", "pipewire", "sound-theme-freedesktop", "hyprlock", "hyprpicker", "slurp", "grim", "libnotify", "grimblast", "quickshell", "gtk-launch", "xdg-utils"],
+    "keys": [
+        {"key": "SUPER + N", "shortcut": "notifications", "description": "notifications"},
+        {"key": "SUPER + ALT + L", "run": "$HOME/.local/bin/drift-lock", "description": "lock screen", "section": "Session", "locked": true},
+        {"key": "Print", "run": "$HOME/.local/bin/drift-screenshot area", "description": "screenshot: region", "section": "Screenshots"},
+        {"key": "CTRL + Print", "run": "$HOME/.local/bin/drift-screenshot output", "description": "screenshot: monitor", "section": "Screenshots"},
+        {"key": "ALT + Print", "run": "$HOME/.local/bin/drift-screenshot active", "description": "screenshot: window", "section": "Screenshots"},
+        {"key": "SUPER + SHIFT + C", "run": "$HOME/.local/bin/drift-screenshot color", "description": "colour picker (copies the hex value)", "section": "Screenshots"},
+        {"key": "SUPER + Print", "run": "$HOME/.local/bin/drift-screenshot text", "description": "copy the text of a region (tesseract)", "section": "Screenshots"},
+        {"key": "SHIFT + Print", "run": "$HOME/.local/bin/drift-record area", "description": "screen recording: region (again: stop)", "section": "Screenshots"},
+        {"key": "SUPER + SHIFT + R", "run": "$HOME/.local/bin/drift-record area", "description": "screen recording: region (again: stop)", "section": "Screenshots"},
+        {"key": "CTRL + SHIFT + Print", "run": "$HOME/.local/bin/drift-record output", "description": "screen recording: monitor (again: stop)", "section": "Screenshots"},
+        {"key": "ALT + SHIFT + Print", "run": "$HOME/.local/bin/drift-record window", "description": "screen recording: window (again: stop)", "section": "Screenshots"}
+    ],
+    "layers": ["selection", "hyprpicker"],
+    "suites": ["bar", "barlayout", "barnarrow", "bardefault", "barseparators", "barbusy", "barkeys", "barbaselinesmall", "barbaselinenormal", "barbaselinelarge", "barhost", "notifications"],
+    "settings": {
+        "size": {"label": "Size", "options": [{"value": "small", "label": "Small"}, {"value": "normal", "label": "Normal"}, {"value": "large", "label": "Large"}]},
+        "scrollWorkspaces": {"label": "Scroll on the bar to change workspace"},
+        "iconFamily": {"label": "Icons", "options": [{"value": "drawn", "label": "Drawn"}, {"value": "material", "label": "Material"}]},
+        "groupGap": {"label": "Spacing", "options": [{"value": "small", "label": "Small"}, {"value": "normal", "label": "Normal"}, {"value": "large", "label": "Large"}]},
+        "separator": {"label": "Separator", "options": [{"value": "none", "label": "Off"}, {"value": "dot", "label": "Dot"}, {"value": "line", "label": "Line"}]},
+        "groupBackground": {"label": "Soft background behind widgets that sit together"},
+        "opacity": {"label": "Opacity", "min": 0, "max": 100, "unit": "%"},
+        "autoHideOpacity": {"label": "Opacity when it slides in", "min": 0, "max": 100, "unit": "%"},
+        "blur": {"label": "Blur what is behind it"},
+        "hideMode": {"label": "Hide the bar", "options": [{"value": "smart", "label": "Smart"}, {"value": "always", "label": "Always"}, {"value": "never", "label": "Never"}]},
+        "autoHideMode": {"label": "When it slides in", "options": [{"value": "room", "label": "Make room"}, {"value": "over", "label": "Over windows"}]},
+        "showAfterMs": {"label": "Show after", "options": [{"value": 0, "label": "Instantly"}, {"value": 250, "label": "0.25 s"}, {"value": 500, "label": "0.5 s"}]},
+        "hideAfterMs": {"label": "Hide after", "options": [{"value": 400, "label": "0.4 s"}, {"value": 800, "label": "0.8 s"}, {"value": 1500, "label": "1.5 s"}]},
+        "pixelShift": {"label": "Move it a little now and then"},
+        "shiftPixels": {"label": "As far as", "min": 1, "max": 4, "unit": "px"},
+        "shiftMinutes": {"label": "A pixel every", "options": [{"value": 1, "label": "1 min"}, {"value": 3, "label": "3 min"}, {"value": 5, "label": "5 min"}, {"value": 10, "label": "10 min"}, {"value": 30, "label": "30 min"}]},
+        "dimIdle": {"label": "Dim it while you are away"},
+        "dimMinutes": {"label": "After", "options": [{"value": 1, "label": "1 min"}, {"value": 5, "label": "5 min"}, {"value": 10, "label": "10 min"}, {"value": 30, "label": "30 min"}, {"value": 60, "label": "60 min"}]},
+        "dimOpacity": {"label": "Down to", "min": 10, "max": 90, "step": 10, "unit": "%"},
+        "leftItems": {"label": "Widgets on the left", "count": "widget"},
+        "centerItems": {"label": "Widgets in the centre", "count": "widget"},
+        "rightItems": {"label": "Widgets on the right", "count": "widget"}
+    }
+}

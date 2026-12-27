@@ -1,0 +1,27 @@
+[Unit]
+Description=Drift · Lid (holds logind's lid switch so hypr/drift/lid.lua handles the lid; not while both lid settings are suspend)
+# Only while a Drift session runs: in GNOME, at the login screen and between sessions logind
+# acts on the lid itself. It starts with drift-session.target, which bin/drift-session starts as
+# soon as Hyprland has loaded its config; no After=, so nothing waits for the rest of the session.
+# Between the login and that moment (about a second) a lid close does what logind is set to.
+PartOf=drift-session.target
+# Only under Hyprland: a drift-session.target started from another desktop (GNOME) starts none of it.
+ConditionEnvironment=HYPRLAND_INSTANCE_SIGNATURE
+# `drift apply` writes this file while one of Screen & Sleep's two lid settings is not suspend.
+ConditionPathExists=%h/.config/drift/lid-inhibit
+# Never give up after failed starts: without it logind suspends on lid close (and suspend kills
+# a laptop's Wi-Fi).
+StartLimitIntervalSec=0
+# differs: OnFailure: it never gives up (no start limit), so there is no last failure to tell; each start failure would be a notice.
+# systemd-inhibit only needs logind on the system bus. Only hypr/drift/lid.lua acts on the lid.
+
+[Service]
+# The desktop's own process, not an app: session.slice, so systemd-oomd ends the app that causes memory pressure, not the shell.
+Slice=session.slice
+# As GNOME's gsd-power does: while held, logind neither suspends nor does anything else on lid close.
+ExecStart=systemd-inhibit --what=handle-lid-switch --who=Drift --why="Drift handles the lid (Settings → Screen & Sleep)" --mode=block sleep infinity
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=drift-session.target

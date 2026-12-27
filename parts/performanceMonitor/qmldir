@@ -1,0 +1,11 @@
+module qs.parts.performanceMonitor
+GpuFill 1.0 GpuFill.qml
+HwIcon 1.0 HwIcon.qml
+Load 1.0 Load.qml
+singleton LoadApps 1.0 LoadApps.qml
+LoadPill 1.0 LoadPill.qml
+Popout 1.0 Popout.qml
+Settings 1.0 Settings.qml
+TopApps 1.0 TopApps.qml
+VramChip 1.0 VramChip.qml
+Widget 1.0 Widget.qml

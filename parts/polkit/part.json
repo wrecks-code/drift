@@ -1,0 +1,16 @@
+{
+    "kind": "surface",
+    "name": "Password Dialog",
+    "what": "Asks for your password when an app needs more rights",
+    "doc": "Asks for your password when an app needs more rights (pkexec, mounting a drive, a setting that needs root): the polkit agent of the session",
+    "icon": "lock",
+    "qs": "polkit",
+    "service": "drift-polkit",
+    "migrations": [
+        {
+            "from": "driftPolkit.dim",
+            "removed": true
+        }
+    ],
+    "needs": ["libnotify"]
+}

@@ -1,0 +1,281 @@
+#!/usr/bin/python3
+"""drift · System updates: how many package, Flatpak and firmware updates wait, and whether a restart
+is pending. Settings → System → Updates ("System" card) and the Update News widget read what it
+writes. It only reads: it never refreshes the package database as root and never installs.
+
+    drift-sysupdates            check now (drift-sysupdates.timer, "Check now"), write the state, print it as JSON
+    drift-sysupdates --show     print the last state without checking
+    drift-sysupdates --upgrade  run the distribution's update in this terminal (the page's "Update in terminal")
+
+Sources, each optional (a program that is not there is left out, not an error; deps.json names them):
+
+- packages: Arch `checkupdates` (pacman-contrib: syncs a copy of the database as the user, in its
+  own folder); Ubuntu `apt list --upgradable` (the package lists as the system's own apt timer
+  last fetched them; their time is `asOf`).
+- Flatpak: `flatpak remote-ls --updates`, one ref and its name a line (an app, a runtime, an extension);
+  the apps by their names, the rest as a count of runtimes.
+- firmware: `fwupdmgr get-updates --json --no-metadata-check` (the metadata fwupd has; never refreshed here).
+- restart: Ubuntu /run/reboot-required (its .pkgs names why); Arch: the running kernel's modules
+  folder is gone (a new kernel is installed).
+
+State: ~/.local/state/drift/updates/system.json. A source that fails (no network) keeps its last
+count, says why in `error` and keeps `ok`, the time it last answered: the page says since when.
+"""
+import fcntl
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+REPO = Path(os.path.realpath(__file__)).parents[2]
+sys.path.insert(0, str(REPO / "bin"))
+from drift_lib.deps import distro  # noqa: E402
+from drift_lib.paths import DRIFT_STATE  # noqa: E402
+from drift_lib.helpers import usage, write_atomic  # noqa: E402
+
+STATE_DIR = DRIFT_STATE / "updates"
+STATE = STATE_DIR / "system.json"
+LOCK = STATE_DIR / "system.lock"
+# DRIFT_SYSROOT points the tests at a fake system (as in drift_lib/deps.py).
+ROOT = os.environ.get("DRIFT_SYSROOT", "")
+APT_STAMP = "/var/lib/apt/periodic/update-success-stamp"
+APT_LISTS = "/var/lib/apt/lists"
+REBOOT_REQUIRED = ("/run/reboot-required", "/var/run/reboot-required")
+TIMEOUT = 300
+# English output whatever the locale: the parsers read apt's "[upgradable from: …]".
+ENV = dict(os.environ, LC_ALL="C", LANG="C")
+
+
+def sysroot(path):
+    return Path(ROOT + path)
+
+
+def run(argv):
+    """(exit code, stdout, stderr); (None, "", why) when it could not run."""
+    try:
+        r = subprocess.run(argv, capture_output=True, text=True, timeout=TIMEOUT, env=ENV, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return None, "", str(e)
+    return r.returncode, r.stdout, r.stderr
+
+
+def last_line(text, fallback):
+    lines = [l.strip() for l in (text or "").splitlines() if l.strip()]
+    return lines[-1][:200] if lines else fallback
+
+
+# Parsers: pure, tested with fixtures (tests/unit/test_sysupdates.py, tests/unit/fixtures/sysupdates/).
+
+def parse_checkupdates(text):
+    """`checkupdates`: one "name old -> new" a line."""
+    return [l.split()[0] for l in text.splitlines() if " -> " in l]
+
+
+def parse_apt(text):
+    """`apt list --upgradable`: "name/suite new arch [upgradable from: old]"; "Listing..." and warnings left out."""
+    return [l.split("/", 1)[0] for l in text.splitlines() if "[upgradable from:" in l]
+
+
+def parse_flatpak(text):
+    """`flatpak remote-ls --updates --columns=ref,name`: one ref (and its name after a tab) a line -> the refs."""
+    return [l.split("\t", 1)[0].strip() for l in text.splitlines() if l.split("\t", 1)[0].strip().count("/") >= 3]
+
+
+def flatpak_apps(text):
+    """The same lines -> (the apps' names as the user knows them, how many runtimes and extensions).
+    An app without a name shows the last part of its id ("app/org.gnome.Maps/…" -> "Maps")."""
+    names, runtimes = [], 0
+    for line in text.splitlines():
+        ref, _, name = line.partition("\t")
+        ref = ref.strip()
+        if ref.count("/") < 3:
+            continue
+        if ref.startswith("app/"):
+            names.append(name.strip() or ref.split("/")[1].rsplit(".", 1)[-1])
+        else:
+            runtimes += 1
+    return names, runtimes
+
+
+def parse_fwupd(text):
+    """`fwupdmgr get-updates --json`: the devices that have a release to install, by name."""
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return None
+    return [d.get("Name") or d.get("DeviceId") or "?" for d in data.get("Devices", []) if d.get("Releases")]
+
+
+# Sources: each returns None (not here: its program is missing) or {count, names, error, asOf}.
+
+def packages(dist):
+    if dist == "arch":
+        if not shutil.which("checkupdates"):
+            return None
+        code, out, err = run(["checkupdates"])
+        # 0: updates, 2: none, 1: failed (no network, a broken mirror).
+        if code == 2:
+            return {"tool": "pacman", "count": 0, "names": []}
+        if code != 0:
+            return {"tool": "pacman", "error": last_line(err, "checkupdates failed")}
+        names = parse_checkupdates(out)
+        return {"tool": "pacman", "count": len(names), "names": names}
+    if dist == "ubuntu":
+        if not shutil.which("apt"):
+            return None
+        code, out, err = run(["apt", "list", "--upgradable"])
+        if code != 0:
+            return {"tool": "apt", "error": last_line(err, "apt list failed")}
+        names = parse_apt(out)
+        return {"tool": "apt", "count": len(names), "names": names, "asOf": apt_lists_time()}
+    return None
+
+
+def apt_lists_time():
+    """When apt last fetched its package lists (the system's apt-daily timer or an `apt update`)."""
+    for p in (APT_STAMP, APT_LISTS):
+        try:
+            return int(sysroot(p).stat().st_mtime)
+        except OSError:
+            continue
+    return 0
+
+
+def flatpak():
+    if not shutil.which("flatpak"):
+        return None
+    code, out, err = run(["flatpak", "remote-ls", "--updates", "--columns=ref,name"])
+    if code != 0:
+        return {"error": last_line(err, "flatpak remote-ls failed")}
+    names, runtimes = flatpak_apps(out)
+    return {"count": len(parse_flatpak(out)), "names": names, "runtimes": runtimes}
+
+
+def firmware():
+    if not shutil.which("fwupdmgr"):
+        return None
+    code, out, err = run(["fwupdmgr", "get-updates", "--json", "--no-metadata-check"])
+    # 2: nothing to update (no device has a newer release).
+    if code == 2:
+        return {"count": 0, "names": []}
+    names = parse_fwupd(out) if code == 0 else None
+    if names is None:
+        return {"error": last_line(err or out, "fwupdmgr get-updates failed")}
+    return {"count": len(names), "names": names}
+
+
+def restart(dist):
+    """{needed, why}: a restart pending since the last boot."""
+    if dist == "ubuntu":
+        for p in REBOOT_REQUIRED:
+            if sysroot(p).exists():
+                try:
+                    pkgs = sysroot(p + ".pkgs").read_text().split()
+                except OSError:
+                    pkgs = []
+                return {"needed": True, "why": ", ".join(dict.fromkeys(pkgs)) or "an update asks for it"}
+    elif dist == "arch":
+        release = os.uname().release
+        if not sysroot("/usr/lib/modules/" + release).exists():
+            return {"needed": True, "why": f"a new kernel is installed (running {release})"}
+    return {"needed": False, "why": ""}
+
+
+def merge(old, new, now):
+    """A source's new answer, the last good count kept when it failed. `ok`: when it last answered."""
+    if new is None:
+        return None
+    if "error" not in new:
+        return dict(new, ok=now, error="")
+    old = old or {}
+    return {**{k: v for k, v in old.items() if k in ("tool", "count", "names", "runtimes", "asOf")}, **new, "ok": old.get("ok", 0)}
+
+
+def update_command(dist, state):
+    """The shell line "Update in terminal" runs: the distribution's update, then Flatpak and firmware
+    where they have something."""
+    steps = []
+    if dist == "arch":
+        steps.append("sudo pacman -Syu")
+    elif dist == "ubuntu":
+        steps.append("sudo apt update && sudo apt upgrade")
+    if state.get("flatpak") is not None:
+        steps.append("flatpak update")
+    if (state.get("firmware") or {}).get("count"):
+        steps.append("fwupdmgr update")
+    return "; ".join(steps)
+
+
+def total(state):
+    return sum((state.get(k) or {}).get("count", 0) for k in ("packages", "flatpak", "firmware"))
+
+
+def read_state():
+    try:
+        return json.loads(STATE.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def write_state(state):
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    write_atomic(STATE, json.dumps(state, indent=1) + "\n")
+
+
+def check():
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    with open(LOCK, "w") as lock:
+        # A second check (the timer and "Check now" at once) waits for the first one.
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        dist, name = distro()
+        old = read_state()
+        found = {"packages": packages(dist), "flatpak": flatpak(), "firmware": firmware()}
+        now = int(time.time())
+        state = {"checked": now, "distro": dist or "", "system": name}
+        for k, v in found.items():
+            state[k] = merge(old.get(k), v, now)
+        state["restart"] = restart(dist)
+        state["total"] = total(state)
+        errors = [k for k in found if (state[k] or {}).get("error")]
+        # The last check every source answered: what the page says after a failed one.
+        state["ok"] = now if not errors else old.get("ok", 0)
+        state["command"] = update_command(dist, state)
+        write_state(state)
+    return state
+
+
+def upgrade():
+    """In a terminal the user opened: the update, then a fresh count."""
+    dist, _ = distro()
+    line = update_command(dist, read_state() or {"flatpak": {} if shutil.which("flatpak") else None})
+    if not line:
+        print("No package manager Drift knows here.")
+    else:
+        print("$ " + line, flush=True)
+        subprocess.run(["sh", "-c", line])
+        print("\nCounting again…", flush=True)
+        check()
+    try:
+        input("\nPress Enter to close.")
+    except EOFError:
+        pass
+    return 0
+
+
+def main(argv):
+    if argv == ["--show"]:
+        print(json.dumps(read_state(), indent=1))
+        return 0
+    if argv == ["--upgrade"]:
+        return upgrade()
+    if argv:
+        return usage(__doc__, argv)
+    print(json.dumps(check(), indent=1))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

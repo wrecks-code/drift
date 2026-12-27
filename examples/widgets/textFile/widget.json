@@ -1,0 +1,11 @@
+{
+  "name": "Text File",
+  "icon": "description",
+  "description": "Shows the first line of a text file",
+  "zone": "right",
+  "popoutWidth": 340,
+  "display": true,
+  "defaults": {
+    "path": "note.txt"
+  }
+}

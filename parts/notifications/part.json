@@ -1,0 +1,50 @@
+{
+    "kind": "surface",
+    "name": "Notifications",
+    "what": "Popups on the monitors you choose, do not disturb, sounds, rules per app and the history",
+    "keywords": ["dnd"],
+    "doc": "Popups on the monitors you choose, do not disturb, sounds, rules per app, the history the bell's list shows; its own process, so a bar restart loses nothing",
+    "icon": "notifications",
+    "store": "driftNotifications",
+    "machineKeys": ["monitors"],
+    "uses": ["bar", "dock", "hypr"],
+    "group": "Desktop",
+    "pageAfter": "driftLauncher",
+    "qs": "notifications",
+    "service": "drift-notifications",
+    "shortcuts": [
+        "driftnotifications:dock-up-",
+        "driftnotifications:dock-down-"
+    ],
+    "migrations": [
+        {"from": "monitor", "to": "monitors", "values": {"": "focused", "*": ["*"]}},
+        {"from": "timeoutLow", "removed": true},
+        {"from": "screenshotPreview", "removed": true},
+        {"from": "historyMax", "removed": true},
+        {"from": "scale", "to": "size", "nearest": {"small": 85, "normal": 100, "large": 120}},
+        {"from": "groupByApp", "removed": true},
+        {"from": "timeoutNormal", "to": "timeoutNormalSeconds"},
+        {"from": "timeoutCritical", "to": "timeoutCriticalSeconds"},
+        {"from": "timeLeft", "to": "timerStyle"}
+    ],
+    "needs": ["pipewire", "sound-theme-freedesktop", "libnotify", "xdg-utils", "quickshell"],
+    "settings": {
+        "timeoutNormalSeconds": {"label": "Stays for"},
+        "timeoutCriticalSeconds": {"label": "Critical ones stay for"},
+        "appTimeouts": {"label": "Apps may set their own time"},
+        "position": {"label": "Position", "options": [{"value": "topRight", "label": "Top right"}, {"value": "top", "label": "Top centre"}, {"value": "bottomRight", "label": "Bottom right"}]},
+        "offset": {"label": "Distance from the edge", "options": [{"value": 0, "label": "None"}, {"value": 32, "label": "Small"}, {"value": 64, "label": "Normal"}, {"value": 128, "label": "Large"}]},
+        "cardStyle": {"options": [{"value": "app", "label": "With app line"}, {"value": "message", "label": "Message"}, {"value": "compact", "label": "Compact"}]},
+        "timerStyle": {"label": "Time left as", "options": [{"value": "water", "label": "Water"}, {"value": "light", "label": "Light"}, {"value": "tint", "label": "Tint"}, {"value": "bar", "label": "Bar"}, {"value": "off", "label": "Off"}]},
+        "overFullscreen": {"label": "Over fullscreen windows", "options": [{"value": "never", "label": "Never"}, {"value": "critical", "label": "Critical ones"}, {"value": "always", "label": "All"}]},
+        "sound": {"label": "Play a sound"},
+        "quietWhileMedia": {"label": "Quiet while something plays"},
+        "historyDays": {"label": "Keep in the list for", "options": [{"value": 1, "label": "1 day"}, {"value": 7, "label": "7 days"}, {"value": 30, "label": "30 days"}, {"value": 0, "label": "Always"}]},
+        "groupApps": {"label": "Group by app"},
+        "keepAfterRestart": {"label": "Keep the list after a restart"},
+        "dndAllowCritical": {"label": "Critical ones still show"},
+        "dndWhileSharing": {"label": "On while the screen is shared"},
+        "quietHours": {"label": "Quiet hours", "options": [{"value": "off", "label": "Off"}, {"value": "daily", "label": "Every day"}, {"value": "weekdays", "label": "Weekdays"}]},
+        "rules": {"label": "Rules", "count": "rule"}
+    }
+}

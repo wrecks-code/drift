@@ -1,0 +1,9 @@
+wallpaper.jpg: the wallpaper of the README's pictures.
+
+Title:    Morning Reflections at Lake McDonald
+Author:   NPS / Jacob W. Frank (Glacier National Park)
+Licence:  public domain (a work of the United States National Park Service; Flickr: Public Domain Mark)
+File:     https://commons.wikimedia.org/wiki/File:Morning_Reflections_at_Lake_McDonald_(18750990873).jpg
+Original: https://www.flickr.com/photos/glaciernps/18750990873
+Accessed: 2026-12-27
+Changed:  scaled from 4399 x 2933 and cropped to 2560 x 1440 (the top of the picture), metadata removed

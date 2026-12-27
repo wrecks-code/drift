@@ -1,0 +1,9 @@
+{
+    "kind": "tool",
+    "runs": "greetd's greeter, at the login screen",
+    "name": "Login Screen",
+    "what": "The login screen of greetd: who logs in, the password and the session",
+    "doc": "Drift's login screen for greetd (a machine with GDM keeps its own): the people who can log in, the password, the session (Hyprland (Drift) or Hyprland), suspend, restart and power off. Run by greetd's greeter user under cage from a copy in /usr/local/share/drift-greeter (`drift greeter install`, `drift setup`)",
+    "icon": "login",
+    "qs": "greeter"
+}

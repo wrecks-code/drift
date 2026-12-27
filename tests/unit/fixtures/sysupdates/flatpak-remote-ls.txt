@@ -1,0 +1,5 @@
+app/com.github.marktext.marktext/x86_64/stable	MarkText
+app/org.jellyfin.JellyfinDesktop/x86_64/stable	Jellyfin Desktop
+runtime/org.freedesktop.Platform.GL.default/x86_64/25.08	Mesa
+runtime/org.freedesktop.Platform.GL.default/x86_64/25.08-extra	Mesa (Extra)
+runtime/org.gnome.Platform/x86_64/50	GNOME Application Platform version 50

@@ -1,0 +1,446 @@
+#!/usr/bin/python3
+"""drift · Wallpaper (drift-wallpaper.service): runs awww-daemon, shows the picture
+~/.local/state/drift/session.json names, follows it when the settings page changes it, and rotates
+through the picture's folder as drift · Wallpaper's settings say (settings.json, driftWallpaper:
+every n seconds or once a day, in order or shuffled; how the picture fits the screen).
+With "One per monitor" (perMonitor), a monitor whose Hyprland description has a picture of its own
+in session.json's monitorWallpapers shows that one; every other monitor shows wallpaperPath, the
+one the rotation changes.
+With an online source (source: wallhaven), the rotation takes its pictures from the source's cache
+instead of a folder: parts/wallpaper/drift-wallpaper-source fills and prunes it (in the background,
+at every wake of the loop) and hands out the next one.
+
+  drift-wallpaper          the service
+  drift-wallpaper next     the next picture now (written to session.json, which the service follows)
+  drift-wallpaper keep     copy the current picture into the keep folder (keepFolder)
+
+An output that appears later (dock, MST) gets its picture too: on Hyprland's monitoradded event
+and, as a safety net, at every wake of the loop below (it logs one line each time it repairs one).
+A new version of this file on disk ends the service (exit 75, systemd starts the new one): Python
+keeps running the code it read at start, and an update does not restart this service.
+The loop waits on inotify (ctypes) for a change in the state or settings folder, at most a
+minute.
+
+AWWW, HYPRCTL, DRIFT_REPO (where drift_lib is, for a copy of this file), DRIFT_WALLPAPER_SESSION,
+DRIFT_WALLPAPER_SETTINGS, DRIFT_WALLPAPER_LOCK, DRIFT_WALLPAPER_GRACE and DRIFT_WALLPAPER_SETTLE
+(seconds to wait after an event) are for the tests. Standard library only.
+"""
+import atexit
+import ctypes
+import datetime
+import json
+import os
+import random
+import re
+import select
+import signal
+import socket
+import struct
+import subprocess
+import sys
+import threading
+import time
+from functools import partial
+from pathlib import Path
+
+USAGE = """usage: drift-wallpaper [next | keep]
+  drift-wallpaper          the service
+  drift-wallpaper next     the next picture now (written to session.json, which the service follows)
+  drift-wallpaper keep     copy the current picture into the keep folder"""
+
+SELF = Path(os.path.realpath(__file__))
+# drift_lib is beside this file; a copy elsewhere (the tests) finds it in $DRIFT_REPO.
+BIN = SELF.parent if (SELF.parent / "drift_lib").is_dir() else Path(os.environ.get("DRIFT_REPO", "")) / "bin"
+sys.path.insert(0, str(BIN))
+from drift_lib import settings as drift_settings  # noqa: E402
+from drift_lib.helpers import check_args, hypr_sockets, log as drift_log, write_atomic  # noqa: E402
+from drift_lib.paths import DRIFT_CACHE, DRIFT_CONFIG, DRIFT_STATE  # noqa: E402
+from drift_lib.registry import registry  # noqa: E402
+
+log = partial(drift_log, "drift-wallpaper")
+
+SOURCE_CMD = BIN.parent / "parts/wallpaper/drift-wallpaper-source"
+CACHE = DRIFT_CACHE / "wallpapers"
+SESSION = Path(os.environ.get("DRIFT_WALLPAPER_SESSION") or DRIFT_STATE / "session.json")
+SETTINGS = Path(os.environ.get("DRIFT_WALLPAPER_SETTINGS") or DRIFT_CONFIG / "settings.json")
+LOCK = Path(os.environ.get("DRIFT_WALLPAPER_LOCK") or SETTINGS.parent / ".lock")
+AWWW = os.environ.get("AWWW") or "awww"
+HYPRCTL = os.environ.get("HYPRCTL") or "hyprctl"
+STORE = "driftWallpaper"
+EXTS = re.compile(r".*\.(jpg|jpeg|png|webp|gif|bmp|tif|tiff|tga|pnm|avif|jxl)$", re.I)
+_reg = []
+
+
+# ---------------------------------------------------------------- state
+
+def conf():
+    """drift · Wallpaper's settings as every part reads them: the stored values typed by
+    parts/wallpaper/defaults.js, the one place the defaults are written. No file: the defaults."""
+    if not _reg:
+        _reg.append(registry())
+    return drift_settings.conf(STORE, SETTINGS, _reg[0])
+
+
+def read_session():
+    try:
+        data = json.loads(SESSION.read_text())
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def read_state():
+    """The settings, and from session.json the picture (`path`), the transitions "random" picks from
+    (`included`) and the monitors' own pictures (`own`, {} unless perMonitor is on)."""
+    s = read_session() or {}
+    w = conf()
+    included = s.get("includedTransitions")
+    own = s.get("monitorWallpapers") if w.get("perMonitor") is True else None
+    return {**w, "path": s.get("wallpaperPath") or "", "included": included if isinstance(included, list) else ["fade"],
+            "own": own if isinstance(own, dict) else {}}
+
+
+def resize(fit):
+    """Fit -> awww's --resize: fill the screen (cropped), the whole picture (bars), or its own size, centred."""
+    return {"fit": "fit", "centre": "no"}.get(fit, "crop")
+
+
+# The transition names of the settings page -> awww's.
+TRANSITIONS = {"none": "none", "wipe": "wipe", "disc": "grow", "stripes": "wave", "iris bloom": "outer",
+               "portal": "center", "pixelate": "simple"}
+
+
+def transition(t, included):
+    """awww's transition for the page's name; "random" picks one of the included ones."""
+    if t == "random":
+        t = random.choice(included) if included else "fade"
+    return TRANSITIONS.get(t, "fade")
+
+
+def pictures(folder, recursive):
+    """The pictures in `folder` (and below with `recursive`), sorted, as paths under it; no links."""
+    out = []
+    for top, _dirs, files in os.walk(folder):
+        for f in files:
+            p = os.path.join(top, f)
+            if EXTS.match(f) and not os.path.islink(p) and os.path.isfile(p):
+                out.append(p)
+        if not recursive:
+            break
+    return sorted(out)
+
+
+def next_picture(current, folder, shuffle, recursive, keep):
+    """The picture after `current` in its folder (or the rotation folder), in name order or at random;
+    None without one. A picture of an online source's cache has no folder to go on in: then the keep folder."""
+    folder = folder or os.path.dirname(current)
+    if folder.startswith(f"{CACHE}/"):
+        folder = os.path.expanduser(keep)
+    found = pictures(folder, recursive) if folder else []
+    if not found:
+        return None
+    if shuffle and len(found) > 1:
+        return random.choice([p for p in found if p != current] or found)
+    if current in found:
+        return found[(found.index(current) + 1) % len(found)]
+    return found[0]
+
+
+def write_path(path):
+    """The one read-modify-write of session.json, under the lock every writer of settings.json and
+    session.json takes (drift_lib.settings.drift_lock), renamed into place (write_atomic)."""
+    with drift_settings.drift_lock(LOCK):
+        data = read_session()
+        if data is None:
+            return False
+        data["wallpaperPath"] = path
+        write_atomic(SESSION, json.dumps(data, indent=2) + "\n")
+    return True
+
+
+def advance():
+    """The next picture into session.json; False when there is none."""
+    st = read_state()
+    if (st.get("source") or "folder") == "folder":
+        nxt = next_picture(st["path"], st.get("folder") or "", st.get("shuffle") is True,
+                           st.get("subfolders") is True, st.get("keepFolder") or "")
+    else:
+        r = subprocess.run([str(SOURCE_CMD), "next", st["path"]], stdout=subprocess.PIPE, text=True)
+        nxt = r.stdout.strip() if r.returncode == 0 else None
+    return bool(nxt) and write_path(nxt)
+
+
+def due_in(st, since, now=None):
+    """Seconds until the next rotation, or 0 when rotation is off."""
+    if st.get("rotate") is not True:
+        return 0
+    now = time.time() if now is None else now
+    at = str(st.get("rotateAt") or "")
+    if st.get("rotateMode") == "time" and re.fullmatch(r"\d{1,2}:\d{2}", at):
+        h, m = map(int, at.split(":"))
+        if h < 24 and m < 60:
+            when = datetime.datetime.fromtimestamp(now).replace(hour=h, minute=m, second=0, microsecond=0)
+            if when.timestamp() <= now:
+                when += datetime.timedelta(days=1)
+            return int(when.timestamp() - now)
+    interval = st.get("rotateIntervalSeconds")
+    if not (isinstance(interval, (int, float)) and not isinstance(interval, bool) and float(interval).is_integer() and interval >= 60):
+        interval = drift_settings.defaults_for(STORE, _reg[0] if _reg else None)["rotateIntervalSeconds"]
+    left = int(since + interval - now)
+    return left if left > 1 else 1
+
+
+# ---------------------------------------------------------------- outputs
+
+def read_outputs():
+    """The outputs `awww query` lists, in its order, and what each one shows."""
+    try:
+        text = subprocess.run([AWWW, "query"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True).stdout
+    except OSError:
+        return [], {}
+    outputs, displays = [], {}
+    for line in text.splitlines():
+        m = re.match(r"^: ?([^:]+):", line)
+        if m:
+            outputs.append(m[1])
+            displays[m[1]] = line.rsplit("currently displaying: ", 1)[-1]
+    return outputs, displays
+
+
+def monitor_keys(monitors):
+    """[(connector, key)] of Hyprland's monitors, left to right: the key is the description without
+    the " (DP-1)" it may end with, "#2" on a second one of the same description (kit/qs/monitors.js)."""
+    live = [m for m in monitors if isinstance(m, dict) and m.get("disabled") is not True
+            and isinstance(m.get("name"), str) and m["name"]]
+    seen, out = {}, []
+    for m in sorted(live, key=lambda m: (m.get("x") or 0, m.get("y") or 0)):
+        d = str(m.get("description") or "")
+        tail = f" ({m['name']})"
+        if d.endswith(tail):
+            d = d[:-len(tail)]
+        if not d:
+            d = str(m.get("model") or "") or m["name"]
+        seen[d] = seen.get(d, 0) + 1
+        out.append((m["name"], d if seen[d] == 1 else f"{d} #{seen[d]}"))
+    return out
+
+
+def read_own(own, last):
+    """The monitors' own pictures ({"<description>": picture}) by connector name. When hyprctl
+    cannot be read, the last answer stays."""
+    if not own:
+        return {}
+    try:
+        monitors = json.loads(subprocess.run([HYPRCTL, "-j", "monitors"], stdout=subprocess.PIPE,
+                                             stderr=subprocess.DEVNULL, text=True).stdout)
+    except (OSError, ValueError):
+        return last
+    if not isinstance(monitors, list):
+        return last
+    return {name: own[key] for name, key in monitor_keys(monitors) if isinstance(own.get(key), str)}
+
+
+def show(kind, outputs, picture, fit):
+    """Shows `picture` on the outputs (comma-separated; "" = all) with transition `kind`. Its exit code."""
+    argv = [AWWW, "img", *(["--outputs", outputs] if outputs else []), "--resize", resize(fit),
+            "--transition-type", kind, "--", picture]
+    try:
+        return subprocess.run(argv).returncode
+    except OSError:
+        return 127
+
+
+# ---------------------------------------------------------------- waking up
+
+class Inotify:
+    """inotify on the state and settings folders (libc through ctypes): any file written or moved in."""
+    MASK = 0x8 | 0x80  # CLOSE_WRITE, MOVED_TO
+
+    def __init__(self, folders):
+        self.libc = ctypes.CDLL(None, use_errno=True)
+        self.fd = self.libc.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)
+        if self.fd < 0:
+            raise OSError(ctypes.get_errno(), "inotify_init1")
+        for folder in folders:
+            if self.libc.inotify_add_watch(self.fd, os.fsencode(folder), self.MASK) < 0:
+                raise OSError(ctypes.get_errno(), f"inotify_add_watch {folder}")
+
+    def drain(self):
+        while True:
+            try:
+                if not os.read(self.fd, 65536):
+                    return
+            except BlockingIOError:
+                return
+
+    def wait(self, timeout):
+        """Up to `timeout` seconds for a change; a burst of changes counts as one."""
+        if select.select([self.fd], [], [], timeout)[0]:
+            self.drain()
+            while select.select([self.fd], [], [], 0.05)[0]:
+                self.drain()
+
+
+def watch_monitors(poke):
+    """Hyprland's event socket: every monitoradded pokes the loop (a file in the state folder it
+    watches), once soon and once more later, when awww-daemon has surely made the output."""
+    settle = float(os.environ.get("DRIFT_WALLPAPER_SETTLE") or 0.5)
+
+    def twice():
+        time.sleep(settle)
+        poke.write_text("")
+        time.sleep(2)
+        poke.write_text("")
+
+    while True:
+        # Ends at once while there is no socket (no Hyprland yet): tried again after the pause.
+        try:
+            with socket.socket(socket.AF_UNIX) as s:
+                s.connect(str(hypr_sockets()[1]))
+                for line in s.makefile(errors="replace"):
+                    if line.startswith("monitoradded"):
+                        threading.Thread(target=twice, daemon=True).start()
+        except OSError:
+            pass
+        time.sleep(5)
+
+
+def self_id():
+    """This file as it is on disk now (a new version is a new inode or mtime; through the ~/.local/bin link)."""
+    try:
+        st = SELF.stat()
+    except OSError:
+        return None
+    return (st.st_dev, st.st_ino, int(st.st_mtime))
+
+
+# ---------------------------------------------------------------- the service
+
+def serve():
+    children = []
+
+    def end():
+        for p in children:
+            if p.poll() is None:
+                p.terminate()
+
+    def terminated(signum, _frame):
+        # The daemon and the source's fill go with it, then it ends as the signal says.
+        end()
+        signal.signal(signum, signal.SIG_DFL)
+        os.kill(os.getpid(), signum)
+
+    atexit.register(end)
+    signal.signal(signal.SIGTERM, terminated)
+    signal.signal(signal.SIGINT, terminated)
+
+    # --no-cache: restoring its own last picture would race the one set below and can win.
+    try:
+        daemon = subprocess.Popen([AWWW + "-daemon", "--no-cache"])
+    except OSError as e:
+        log(f"{AWWW}-daemon: {e}")
+        return 1
+    children.append(daemon)
+    while subprocess.run([AWWW, "query"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode != 0:
+        if daemon.poll() is not None:
+            return 1
+        time.sleep(0.1)
+
+    poke = SESSION.parent / "wallpaper.poke"
+    threading.Thread(target=watch_monitors, args=(poke,), daemon=True).start()
+    # One watcher of the state folder for the whole run, not one per pass: a change while the loop is
+    # busy (awww img, awww query) waits for the next wait instead of being lost until the 60 s timer.
+    try:
+        watch = Inotify(sorted({str(SESSION.parent), str(SETTINGS.parent)}))
+    except OSError as e:
+        log(f"no inotify ({e}): the 60 s timer alone")
+        watch = None
+
+    started_as = self_id()
+    # meant[output]: the fit and picture last put there. An output with an entry that the plan now
+    # differs from changes with the transition; an output without one (it came later) or that does not
+    # show its picture (black after DPMS) is repaired by the safety net, without one, and logged.
+    meant, own_by_output = {}, {}
+    started, shown, since = False, "", time.time()
+    filling = None
+    while daemon.poll() is None:
+        st = read_state()
+        path, fit = st["path"], st.get("fit")
+        # An online source tops up its pool meanwhile (one at a time; nothing to do mostly, no network then).
+        if (st.get("source") or "folder") != "folder" and (filling is None or filling.poll() is not None):
+            filling = subprocess.Popen([str(SOURCE_CMD), "fill"])
+            children.append(filling)
+        children[:] = [p for p in children if p is daemon or p.poll() is None]
+        outputs, displays = read_outputs()
+        own_by_output = read_own(st["own"], own_by_output)
+        want = {}
+        for o in outputs:
+            pic = own_by_output.get(o) or ""
+            if not (pic and os.path.isfile(pic)):
+                pic = path
+            if pic and os.path.isfile(pic):
+                want[o] = pic
+        # Changes, grouped by picture: at start every output (without a transition), later the ones
+        # whose plan changed. All outputs on one picture is one call without --outputs.
+        change, changing = {}, set()
+        for o, pic in want.items():
+            if not started or (o in meant and meant[o] != f"{fit} {pic}"):
+                change.setdefault(pic, []).append(o)
+                changing.add(o)
+        kind = transition(st.get("transition"), st["included"]) if started else "none"
+        for pic, group in change.items():
+            only = "" if len(change) == 1 and len(group) == len(outputs) else ",".join(group)
+            if show(kind, only, pic, fit) == 0:
+                for o in group:
+                    meant[o] = f"{fit} {pic}"
+                started = True
+        # The rotation counts from the last change of the common picture.
+        if started and path and path != shown:
+            shown, since = path, time.time()
+        # Outputs that came later (or went black): their picture, only there, without a transition.
+        lacking = {}
+        if started:
+            for o in outputs:
+                if o not in want or o in changing:
+                    continue
+                meant[o] = f"{fit} {want[o]}"
+                if displays.get(o) != f"image: {want[o]}":
+                    lacking.setdefault(want[o], []).append(o)
+        for pic, group in lacking.items():
+            rc = show("none", ",".join(group), pic, fit)
+            seen = ", ".join(f"{o} ({displays.get(o, '')})" for o in group)
+            log(f"safety net: {seen} instead of the picture; awww img --outputs {','.join(group)}: exit {rc}")
+        wait_s = due_in(st, since)
+        due_at = time.time() + wait_s if wait_s else 0
+        # Wake on a change of session.json or the settings, at the next rotation, and at least every minute (daemon check).
+        timeout = 60 if wait_s == 0 or wait_s > 60 else wait_s
+        if watch:
+            watch.wait(timeout)
+        else:
+            time.sleep(timeout)
+        now_as = self_id()
+        if started_as and now_as and now_as != started_as:
+            log("drift-wallpaper changed on disk: ending, systemd starts the new version")
+            return 75
+        if due_at and time.time() >= due_at and not advance():
+            since = time.time()
+    return 0
+
+
+def main():
+    argv = check_args(sys.argv[1:], USAGE, ([], ["next"], ["keep"]))
+    if os.environ.get("DRIFT_WALLPAPER_GRACE"):
+        drift_settings.GRACE = float(os.environ["DRIFT_WALLPAPER_GRACE"])
+    SESSION.parent.mkdir(parents=True, exist_ok=True)
+    SETTINGS.parent.mkdir(parents=True, exist_ok=True)
+    if not SESSION.exists():
+        SESSION.write_text("{}\n")
+    if argv == ["next"]:
+        return 0 if advance() else 1
+    if argv == ["keep"]:
+        os.execv(str(SOURCE_CMD), [str(SOURCE_CMD), "keep"])
+    return serve()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,4 @@
+#!/bin/sh
+# No commit message with a word that must not leave this machine (`drift deny`: the list in
+# ~/.config/drift/deny-words; without one nothing is checked). On via `drift install`.
+exec "$(git rev-parse --show-toplevel)/bin/drift" deny "$1"

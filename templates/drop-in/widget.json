@@ -1,0 +1,11 @@
+{
+  "name": "Example",
+  "icon": "event",
+  "description": "Shows a word from its settings",
+  "zone": "right",
+  "popoutWidth": 340,
+  "defaults": {
+    "label": "Example",
+    "showIcon": true
+  }
+}

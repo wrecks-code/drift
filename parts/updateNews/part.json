@@ -1,0 +1,19 @@
+{
+    "kind": "widget",
+    "name": "Update News",
+    "what": "Pending system updates, a restart they need, and what the last update brought",
+    "doc": "Pending system updates and a restart they need (drift-sysupdates, Settings → Updates), and what the last update brought where a script writes that down (its news file is in the README)",
+    "icon": "new_releases",
+    "store": "driftUpdateNews",
+    "uses": ["updates"],
+    "migrations": [
+        {"from": "popoutEntries", "removed": true}
+    ],
+    "needs": ["xdg-terminal-exec"],
+    "settings": {
+        "trigger": {"label": "Appears for", "options": [{"value": "all", "label": "Everything new"}, {"value": "attention", "label": "Only decisions"}]},
+        "showCount": {"label": "Number next to the icon"},
+        "systemUpdates": {"label": "Pending system updates"},
+        "rebootHint": {"label": "Restart icon when an update needs a reboot"}
+    }
+}

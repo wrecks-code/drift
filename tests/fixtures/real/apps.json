@@ -1,0 +1,17 @@
+[
+ {
+  "name": "Very Long Application Name For Testing Layouts In Narrow Rows",
+  "icon": "",
+  "exec": "true"
+ },
+ {
+  "name": "Kein Symbol",
+  "icon": "",
+  "exec": "true"
+ },
+ {
+  "name": "日本語アプリ",
+  "icon": "missing-icon-name",
+  "exec": "true"
+ }
+]

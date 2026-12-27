@@ -1,0 +1,588 @@
+#!/usr/bin/python3
+"""drift · Night Light (drift-night-light.service): night mode through wlsunset.
+
+  drift-night-light           the service
+  drift-night-light --print   the wlsunset arguments the settings give now, then exit (tests)
+
+A plain tint covers every monitor at once, and the SDR colour shift turns everything red on a
+monitor in HDR. So wlsunset runs on every monitor (`-o` for each) except one that shows HDR right
+now, while "Skip HDR monitors" is on. HDR is read from the EOTF byte of the connector's DRM
+HDR_OUTPUT_METADATA blob (non-zero: PQ or HLG), from whatever DRM device is there (ioctls on
+/dev/dri/card*, no modetest). Colorspace is no use here: an HDR monitor's EDID gamut can keep it at
+BT2020 in SDR too. With no monitor left to tint, wlsunset is stopped: started
+without `-o` it would tint every output, the HDR ones too.
+
+It waits on events and polls nothing:
+- Hyprland's event socket (socket2): monitoradded / monitorremoved re-read the monitors (the tint is
+  on a new monitor within a second); fullscreen, workspace, focusedmon and configreloaded re-read
+  the HDR state (a game switches HDR on in fullscreen).
+- inotify on the folders of ~/.config/drift/settings.json (the settings, written in place or by
+  rename), ~/.local/state/drift/nightLight/on ("On" on the page: the night colour all day) and
+  ~/.cache/drift/location.json (the place found from the internet address, shared with the
+  weather: drift_lib/location.py).
+- logind's monitor fd (sd-login, libsystemd): DRM is opened only while the user's display session
+  is active. Opening the primary node while the session is paused (VT switch around suspend) makes
+  the opener DRM master, and logind can't hand the card back to Hyprland on resume: black screens.
+- wlsunset's pidfd: when it ends, it is started again (after a growing pause, if it keeps ending).
+
+The settings are drift · Night Light's (driftNightLight) and drift · Region & Location's latitude and
+longitude (driftRegion), with the defaults of parts/nightLight/defaults.js and parts/region/defaults.js
+(read once at start; an update that changes them restarts this service). Numbers may be stored as
+text; anything unusable falls back to the default. DRIFT_OFFLINE=1 (tests): no location lookup.
+Standard library only.
+"""
+from functools import partial
+import ctypes
+import fcntl
+import glob
+import json
+import os
+import re
+import select
+import signal
+import socket
+import struct
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+REPO = Path(os.path.realpath(__file__)).parents[2]
+sys.path.insert(0, str(REPO / "bin"))
+from drift_lib.helpers import log as drift_log  # noqa: E402
+from drift_lib import location  # noqa: E402
+from drift_lib.helpers import check_args, hypr_sockets  # noqa: E402
+from drift_lib.paths import DRIFT_CONFIG, DRIFT_STATE  # noqa: E402
+from drift_lib.settings import load_store, typed  # noqa: E402
+
+CONFIG = DRIFT_CONFIG
+STATE = DRIFT_STATE / "nightLight"
+# Day colour: 6500 K is no tint at all.
+DAY = 6500
+# Hyprland events after which the monitors are read again, and those after which the HDR state is.
+MONITOR_EVENTS = ("monitoradded", "monitorremoved")
+HDR_EVENTS = ("fullscreen", "workspace", "focusedmon", "configreloaded", "activespecial")
+
+
+log = partial(drift_log, "drift-night-light")
+
+
+# ---------------------------------------------------------------- settings -> wlsunset arguments
+
+def parse_defaults(text):
+    """A defaults.js (one `key: <JSON>,` per line) -> dict."""
+    out = {}
+    for line in text.splitlines():
+        m = re.match(r"^\s*([A-Za-z]+): (.*[^,]),?$", line)
+        if m:
+            try:
+                out[m.group(1)] = json.loads(m.group(2))
+            except ValueError:
+                pass
+    return out
+
+
+def read_defaults():
+    return (parse_defaults((REPO / "parts/nightLight/defaults.js").read_text()),
+            parse_defaults((REPO / "parts/region/defaults.js").read_text()))
+
+
+def text(v):
+    """A stored value as text, the way jq's tostring gives it (numbers without a needless .0)."""
+    if isinstance(v, str):
+        return v
+    if isinstance(v, float) and v.is_integer():
+        return str(int(v))
+    return json.dumps(v)
+
+
+NUMBER = re.compile(r"^[-+]?[0-9]+(\.[0-9]+)?$")
+CLOCK = re.compile(r"^[0-9]{1,2}:[0-9]{2}$")
+
+
+def wanted(store, defaults, region, forced=False, auto=None):
+    """What the settings ask for: (wlsunset arguments, skip HDR monitors, needs the automatic
+    location: no place, and finding it is switched on). `store` is settings.json's content, `auto` the
+    (lat, lon) found from the internet address or None."""
+    def group(key):
+        v = store.get(key) if isinstance(store, dict) else None
+        return v if isinstance(v, dict) else {}
+    n = {**defaults, **group("driftNightLight")}
+    g = {**region, **group("driftRegion")}
+    night, start, end, fade = text(n.get("nightTemp")), text(n.get("nightStart")), text(n.get("nightEnd")), text(n.get("fadeMinutes"))
+    if not (night.isdigit() and night.isascii() and int(night) < DAY):
+        night = text(defaults["nightTemp"])
+    if not (fade.isdigit() and fade.isascii()):
+        fade = text(defaults["fadeMinutes"])
+    if not (CLOCK.match(start) and CLOCK.match(end)):
+        start, end = defaults["nightStart"], defaults["nightEnd"]
+    sun = n.get("schedule") == "sun"
+    lat, lon = text(g.get("latitude")), text(g.get("longitude"))
+    needs_location = False
+    if not (NUMBER.match(lat) and NUMBER.match(lon)):
+        lat = lon = ""
+        if sun:
+            needs_location = typed(region["autoLocation"], group("driftRegion").get("autoLocation"))
+            if auto and needs_location:
+                lat, lon = repr(auto[0]), repr(auto[1])
+    lat, lon = lat.lstrip("+"), lon.lstrip("+")
+    # On: a day colour one kelvin above the night colour (wlsunset needs it higher).
+    args = ["-t", night, "-T", str(int(night) + 1) if forced else str(DAY)]
+    if sun and lat:
+        args += ["-l", lat, "-L", lon]
+    else:
+        # Fixed times, and the sun's schedule while no location is known.
+        args += ["-s", start, "-S", end, "-d", str(int(fade) * 60)]
+    # A switch as every part reads it: true or "true", the default when unset.
+    return args, typed(defaults["skipHdr"], group("driftNightLight").get("skipHdr")), needs_location
+
+
+# ---------------------------------------------------------------- the decision
+
+def tinted(monitors, hdr, skip_hdr):
+    """The outputs wlsunset gets, sorted: every monitor, less those showing HDR while skipping is on."""
+    return tuple(sorted(m for m in monitors if not (skip_hdr and m in hdr)))
+
+
+def plan(running, want, alive):
+    """What to do with wlsunset. `running` and `want` are (args, outputs) or None, `alive` whether
+    the running one still runs. "stop" when no output is left (never wlsunset without -o)."""
+    if want is None or not want[1]:
+        return "stop" if running is not None and alive else "none"
+    if running is None or not alive:
+        return "start"
+    return "keep" if tuple(running[0]) == tuple(want[0]) and tuple(running[1]) == tuple(want[1]) else "restart"
+
+
+# ---------------------------------------------------------------- the outside world
+
+class Hyprland:
+    def __init__(self, env=os.environ):
+        self.request_path, self.events_path = hypr_sockets(env)
+
+    def monitors(self):
+        """The enabled monitors' connector names, or None when Hyprland can't be asked."""
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+                s.settimeout(2)
+                s.connect(str(self.request_path))
+                s.sendall(b"j/monitors")
+                data = b""
+                while chunk := s.recv(65536):
+                    data += chunk
+            return [m["name"] for m in json.loads(data) if m.get("name") and not m.get("disabled")]
+        except (OSError, ValueError, TypeError, KeyError):
+            return None
+
+    def events(self):
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM | socket.SOCK_CLOEXEC)
+        try:
+            s.connect(str(self.events_path))
+        except OSError:
+            s.close()
+            raise
+        s.setblocking(False)
+        return s
+
+
+# DRM ioctls (include/uapi/drm/drm.h, drm_mode.h): _IOWR('d', nr, struct of size).
+def _iowr(nr, size):
+    return (3 << 30) | (size << 16) | (ord("d") << 8) | nr
+
+
+GETRESOURCES, GETCONNECTOR, GETPROPERTY, GETPROPBLOB = _iowr(0xA0, 64), _iowr(0xA7, 80), _iowr(0xAA, 64), _iowr(0xAC, 16)
+DROP_MASTER = (ord("d") << 8) | 0x1F
+# The kernel's connector type names (drm_connector_enum_list): what Hyprland names outputs by.
+CONNECTOR_TYPES = {1: "VGA", 2: "DVI-I", 3: "DVI-D", 4: "DVI-A", 5: "Composite", 6: "SVIDEO", 7: "LVDS", 8: "Component",
+                   9: "DIN", 10: "DP", 11: "HDMI-A", 12: "HDMI-B", 13: "TV", 14: "eDP", 15: "Virtual", 16: "DSI",
+                   17: "DPI", 18: "Writeback", 19: "SPI", 20: "USB"}
+
+
+def _connector_hdr(fd, cid, names):
+    """(connector name, its HDR_OUTPUT_METADATA EOTF byte or 0) for one connector."""
+    b = bytearray(80)
+    struct.pack_into("I", b, 48, cid)
+    fcntl.ioctl(fd, GETCONNECTOR, b)
+    count = struct.unpack_from("I", b, 36)[0]
+    props, values = (ctypes.c_uint32 * count)(), (ctypes.c_uint64 * count)()
+    b = bytearray(80)
+    struct.pack_into("4Q", b, 0, 0, 0, ctypes.addressof(props), ctypes.addressof(values))
+    struct.pack_into("3I", b, 32, 0, count, 0)
+    struct.pack_into("I", b, 48, cid)
+    fcntl.ioctl(fd, GETCONNECTOR, b)
+    kind, kind_id = struct.unpack_from("2I", b, 52)
+    name = f"{CONNECTOR_TYPES.get(kind, 'Unknown')}-{kind_id}"
+    if struct.unpack_from("I", b, 36)[0] != count:
+        return name, 0  # its properties changed between the two calls: read again on the next event
+    for prop, value in zip(props, values):
+        if prop not in names:
+            p = bytearray(64)
+            struct.pack_into("I", p, 16, prop)
+            fcntl.ioctl(fd, GETPROPERTY, p)
+            names[prop] = bytes(p[24:56]).split(b"\0")[0].decode(errors="replace")
+        if names[prop] != "HDR_OUTPUT_METADATA" or not value:
+            continue
+        blob = bytearray(16)
+        struct.pack_into("I", blob, 0, value)
+        fcntl.ioctl(fd, GETPROPBLOB, blob)
+        size = struct.unpack_from("I", blob, 4)[0]
+        if size < 5:
+            return name, 0
+        data = ctypes.create_string_buffer(size)
+        struct.pack_into("IIQ", blob, 0, value, size, ctypes.addressof(data))
+        fcntl.ioctl(fd, GETPROPBLOB, blob)
+        # struct hdr_output_metadata: u32 metadata_type, then the infoframe, whose first byte is the EOTF.
+        return name, data.raw[4]
+    return name, 0
+
+
+def drm_hdr_outputs(cards=None):
+    """The connector names whose HDR_OUTPUT_METADATA says HDR right now, from every DRM card; None
+    when no card could be read. Call only while the session is active (see the top)."""
+    found, readable = set(), False
+    for card in cards if cards is not None else sorted(glob.glob("/dev/dri/card[0-9]*")):
+        try:
+            fd = os.open(card, os.O_RDONLY | os.O_CLOEXEC)
+        except OSError:
+            continue
+        # With no master at that moment (around suspend, whatever active() said) the open made us
+        # DRM master: give it up at once, or logind can't hand the card back to Hyprland.
+        try:
+            fcntl.ioctl(fd, DROP_MASTER)
+        except OSError:
+            pass  # we weren't master: the normal case
+        try:
+            res = bytearray(64)
+            fcntl.ioctl(fd, GETRESOURCES, res)
+            count = struct.unpack_from("I", res, 40)[0]
+            ids = (ctypes.c_uint32 * count)()
+            res = bytearray(64)
+            struct.pack_into("Q", res, 16, ctypes.addressof(ids))
+            struct.pack_into("I", res, 40, count)
+            fcntl.ioctl(fd, GETRESOURCES, res)
+            names = {}
+            for cid in ids[:min(count, struct.unpack_from("I", res, 40)[0])] if count else ():
+                name, eotf = _connector_hdr(fd, cid, names)
+                if eotf:
+                    found.add(name)
+            readable = True
+        except OSError:
+            pass
+        finally:
+            os.close(fd)
+    return found if readable else None
+
+
+class Login:
+    """Whether the user's display session is active, and an fd that wakes on logind changes
+    (sd-login through libsystemd). Without libsystemd: always active, no fd."""
+
+    def __init__(self):
+        self.fd, self._monitor = None, ctypes.c_void_p()
+        try:
+            self.sd = ctypes.CDLL("libsystemd.so.0")
+            self.libc = ctypes.CDLL(None)
+        except OSError:
+            self.sd = None
+            return
+        self.sd.sd_session_is_active.argtypes = [ctypes.c_char_p]
+        self.sd.sd_uid_get_display.argtypes = [ctypes.c_uint, ctypes.POINTER(ctypes.c_void_p)]
+        self.sd.sd_login_monitor_get_fd.argtypes = [ctypes.c_void_p]
+        self.sd.sd_login_monitor_flush.argtypes = [ctypes.c_void_p]
+        self.libc.free.argtypes = [ctypes.c_void_p]
+        if self.sd.sd_login_monitor_new(None, ctypes.byref(self._monitor)) >= 0:
+            fd = self.sd.sd_login_monitor_get_fd(self._monitor)
+            self.fd = fd if fd >= 0 else None
+
+    def flush(self):
+        if self.fd is not None:
+            self.sd.sd_login_monitor_flush(self._monitor)
+
+    def active(self):
+        if self.sd is None:
+            return True
+        session = ctypes.c_void_p()
+        if self.sd.sd_uid_get_display(os.getuid(), ctypes.byref(session)) < 0 or not session.value:
+            return False
+        try:
+            return self.sd.sd_session_is_active(ctypes.string_at(session.value)) > 0
+        finally:
+            self.libc.free(session)
+
+
+class Inotify:
+    """inotify on a few folders, each with the file names that count (libc through ctypes)."""
+    MASK = 0x8 | 0x40 | 0x80 | 0x100 | 0x200  # CLOSE_WRITE, MOVED_FROM, MOVED_TO, CREATE, DELETE
+
+    def __init__(self):
+        self.libc = ctypes.CDLL(None, use_errno=True)
+        self.fd = self.libc.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)
+        if self.fd < 0:
+            raise OSError(ctypes.get_errno(), "inotify_init1")
+        self.watches = {}
+
+    def watch(self, folder, names):
+        folder.mkdir(parents=True, exist_ok=True)
+        wd = self.libc.inotify_add_watch(self.fd, os.fsencode(folder), self.MASK)
+        if wd < 0:
+            raise OSError(ctypes.get_errno(), f"inotify_add_watch {folder}")
+        self.watches[wd] = set(names)
+
+    def changed(self):
+        """True when a file that counts changed since the last call."""
+        hit = False
+        while True:
+            try:
+                data = os.read(self.fd, 65536)
+            except BlockingIOError:
+                return hit
+            i = 0
+            while i + 16 <= len(data):
+                wd, _mask, _cookie, size = struct.unpack_from("iIII", data, i)
+                name = data[i + 16:i + 16 + size].split(b"\0")[0].decode(errors="replace")
+                hit |= name in self.watches.get(wd, ())
+                i += 16 + size
+
+
+class Wlsunset:
+    """The running wlsunset: started with argv, ends on stop(); `fd` is readable once it ended."""
+
+    def __init__(self, argv):
+        self.proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+        self.fd = os.pidfd_open(self.proc.pid)
+        self.started = time.monotonic()
+
+    def alive(self):
+        return self.proc.poll() is None
+
+    def reap(self):
+        if self.fd is not None:
+            os.close(self.fd)
+            self.fd = None
+        return self.proc.wait()
+
+    def stop(self):
+        if self.alive():
+            self.proc.terminate()
+            try:
+                self.proc.wait(3)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+        self.reap()
+
+
+# ---------------------------------------------------------------- the daemon
+
+class NightLight:
+    """The state and the reactions to events. Everything outside is handed in, so the tests drive
+    it with fake events: `monitors()`, `hdr()`, `active()`, `spawn(argv)`, `store()`, `forced()`,
+    `located()`, `lookup()` (starts the lookup in the background)."""
+
+    def __init__(self, monitors, hdr, active, spawn, store, forced, located, lookup, defaults, offline=False, now=time.monotonic):
+        self.monitors, self.hdr, self.active, self.spawn = monitors, hdr, active, spawn
+        self.store, self.forced, self.located, self.lookup = store, forced, located, lookup
+        self.defaults, self.region = defaults
+        self.offline, self.now = offline, now
+        self.child = None
+        self.running = None      # (args, outputs) of the running wlsunset
+        self.last_store = None   # settings.json's content the last time it could be read
+        self.last_hdr = set()    # the HDR monitors the last time DRM could be read
+        self.skip_hdr = True
+        self.failures = 0        # wlsunset ends in a row, for the pause before the next start
+        self.timers = {}         # name -> monotonic deadline
+        self.last_lookup = None  # monotonic time of the last lookup started
+
+    def at(self, name, delay):
+        self.timers[name] = self.now() + delay
+
+    def due(self):
+        now = self.now()
+        fired = [n for n, t in self.timers.items() if t <= now]
+        for n in fired:
+            del self.timers[n]
+        return fired
+
+    def timeout(self):
+        return max(0.0, min(self.timers.values()) - self.now()) if self.timers else None
+
+    def location(self, needs):
+        """The automatic location from the shared cache; a lookup when it is stale or missing."""
+        self.timers.pop("location", None)
+        if not needs:
+            return None
+        cached = self.located()
+        if location.fresh(cached):
+            self.at("location", cached[2] + location.MAX_AGE - time.time() + 1)
+        elif not self.offline:
+            if self.last_lookup is None or self.now() - self.last_lookup >= location.RETRY:
+                self.last_lookup = self.now()
+                self.lookup()  # its answer lands in the cache, whose change wakes evaluate()
+            self.at("location", location.RETRY)
+        return cached[:2] if cached else None
+
+    def evaluate(self):
+        """Read everything and make wlsunset match it. Returns what it did (tests)."""
+        if not self.active():
+            return "inactive"
+        store = self.store()
+        if store is None:
+            if self.last_store is None:
+                store = {}  # never read: the defaults
+            else:
+                store = self.last_store  # a write in progress: keep the last values
+        self.last_store = store
+        args, self.skip_hdr, needs = wanted(store, self.defaults, self.region, self.forced())
+        auto = self.location(needs)
+        if auto:
+            args, _, _ = wanted(store, self.defaults, self.region, self.forced(), auto)
+        monitors = self.monitors()
+        if monitors is None:
+            return "no hyprland"
+        if self.skip_hdr:
+            hdr = self.hdr()
+            if hdr is not None:
+                self.last_hdr = hdr
+        outputs = tinted(monitors, self.last_hdr, self.skip_hdr)
+        alive = self.child is not None and self.child.alive()
+        action = plan(self.running, (args, outputs), alive)
+        skipped = sorted(set(monitors) - set(outputs))
+        if action in ("stop", "restart"):
+            self.child.stop()
+            self.child, self.running = None, None
+        if action == "stop":
+            log("night mode off: no monitor left" + (f" (skipping {' '.join(skipped)}, HDR)" if skipped else ""))
+        if action in ("start", "restart"):
+            if self.child is not None:
+                self.child.reap()
+            argv = ["wlsunset", *args]
+            for o in outputs:
+                argv += ["-o", o]
+            self.child, self.running = self.spawn(argv), (args, outputs)
+            log(f"night mode on: {' '.join(outputs)}" + (f" (skipping {' '.join(skipped)}, HDR)" if skipped else ""))
+        return action
+
+    def ended(self):
+        """wlsunset ended by itself: start it again, after a pause that grows while it keeps ending."""
+        code = self.child.reap()
+        ran = self.now() - self.child.started
+        self.child, self.running = None, None
+        self.failures = 0 if ran > 60 else self.failures + 1
+        delay = min(60, 2 ** self.failures) if self.failures else 0.5
+        log(f"wlsunset ended (exit {code}); starting it again in {delay:g} s")
+        self.at("evaluate", delay)
+
+    def event(self, line):
+        """One line from Hyprland's event socket."""
+        name = line.split(">>", 1)[0]
+        if name.startswith(MONITOR_EVENTS):
+            # A dock brings several at once: one evaluation once they settle.
+            self.at("evaluate", 0.3)
+        elif self.skip_hdr and name.startswith(HDR_EVENTS):
+            # The HDR switch lands a moment after the event: look twice.
+            self.timers.setdefault("hdr", self.now() + 0.5)
+            self.at("hdr-late", 2.5)
+
+
+def read_store():
+    """settings.json's content ({} before the first setting is saved), None while it can't be read."""
+    return load_store()[0]
+
+
+def background_lookup():
+    def run():
+        c = location.lookup()
+        if c:
+            location.write_cache(*c)
+        else:
+            log("location lookup failed; the fixed times hold until it works")
+    threading.Thread(target=run, daemon=True).start()
+
+
+def print_args():
+    defaults = read_defaults()
+    store = read_store() or {}
+    forced = (STATE / "on").exists()
+    args, _, needs = wanted(store, *defaults, forced)
+    if needs:
+        cached = location.read_cache()
+        if not location.fresh(cached) and os.environ.get("DRIFT_OFFLINE") != "1":
+            c = location.lookup()
+            if c:
+                location.write_cache(*c)
+                cached = (*c, time.time())
+        if cached:
+            args, _, _ = wanted(store, *defaults, forced, cached[:2])
+    print(" ".join(args))
+
+
+def main():
+    check_args(sys.argv[1:], __doc__, ([], ["--print"]))
+    if sys.argv[1:] == ["--print"]:
+        print_args()
+        return
+    hypr, login, watch = Hyprland(), Login(), Inotify()
+    watch.watch(CONFIG, ["settings.json"])
+    watch.watch(STATE, ["on"])
+    watch.watch(location.cache_path().parent, [location.cache_path().name])
+    nl = NightLight(
+        monitors=hypr.monitors, hdr=drm_hdr_outputs, active=login.active, spawn=Wlsunset,
+        store=read_store, forced=lambda: (STATE / "on").exists(), located=location.read_cache,
+        lookup=background_lookup, defaults=read_defaults(), offline=os.environ.get("DRIFT_OFFLINE") == "1")
+
+    def bye(*_):
+        raise SystemExit(0)
+    signal.signal(signal.SIGTERM, bye)
+    signal.signal(signal.SIGINT, bye)
+
+    events, buf, pause = None, b"", 1.0
+    nl.at("evaluate", 0)
+    nl.at("connect", 0)
+    try:
+        while True:
+            for name in nl.due():
+                if name == "connect":
+                    try:
+                        events, buf, pause = hypr.events(), b"", 1.0
+                        nl.at("evaluate", 0)
+                    except OSError:
+                        pause = min(30.0, pause * 2)
+                        nl.at("connect", pause)
+                else:
+                    nl.evaluate()
+            fds = [watch.fd] + [f for f in (login.fd, events.fileno() if events else None, nl.child.fd if nl.child else None) if f is not None]
+            try:
+                ready, _, _ = select.select(fds, [], [], nl.timeout())
+            except InterruptedError:
+                continue
+            if watch.fd in ready and watch.changed():
+                nl.at("evaluate", 0.2)
+            if login.fd is not None and login.fd in ready:
+                login.flush()
+                nl.at("evaluate", 0.2)
+            if nl.child and nl.child.fd in ready:
+                nl.ended()
+            if events and events.fileno() in ready:
+                try:
+                    chunk = events.recv(65536)
+                except BlockingIOError:
+                    continue
+                except OSError:
+                    chunk = b""
+                if not chunk:
+                    # Hyprland went away: try again, slower and slower.
+                    events.close()
+                    events = None
+                    nl.at("connect", pause)
+                    continue
+                buf += chunk
+                *lines, buf = buf.split(b"\n")
+                for line in lines:
+                    nl.event(line.decode(errors="replace"))
+    finally:
+        if nl.child:
+            nl.child.stop()
+
+
+if __name__ == "__main__":
+    main()

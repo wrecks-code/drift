@@ -1,0 +1,16 @@
+module qs.kit.bar
+BarDetail 1.0 BarDetail.qml
+BarDot 1.0 BarDot.qml
+BarIcon 1.0 BarIcon.qml
+BarText 1.0 BarText.qml
+DeviceRows 1.0 DeviceRows.qml
+DrawnIcon 1.0 DrawnIcon.qml
+DriveIcon 1.0 DriveIcon.qml
+DriveRow 1.0 DriveRow.qml
+DriveScan 1.0 DriveScan.qml
+FamilyIcon 1.0 FamilyIcon.qml
+Glyph 1.0 Glyph.qml
+MeterBar 1.0 MeterBar.qml
+ProcList 1.0 ProcList.qml
+RingGauge 1.0 RingGauge.qml
+TopAppIcon 1.0 TopAppIcon.qml

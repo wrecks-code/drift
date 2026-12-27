@@ -1,0 +1,44 @@
+import QtQuick
+import Quickshell
+import qs.bar
+import "kit/qs"
+import "parts/wifi" as Wifi
+import "parts/bluetooth" as Bt
+import "parts/sound" as Sound
+
+SurfaceShell {
+    Bar {
+        id: surface
+    }
+
+    // NetworkManager's secret agent and the Wi-Fi password prompt (drift · Wi-Fi).
+    Wifi.SecretPrompt {}
+    // BlueZ's pairing agent and the pairing prompt (drift · Bluetooth).
+    Bt.PairPrompt {}
+    // Bluetooth headphones that connect become the output, and back (drift · Sound).
+    Sound.BluetoothSwitch {}
+    // settings.json or session.json broken at start: one notification says so.
+    StoreNotice {}
+    // `drift apply` on every change of settings.json, whoever made it.
+    SettingsApply {
+        syncs: true
+    }
+
+    SurfaceIpc {
+        target: "bar"
+        // Opens (or closes again) a widget's popout in the bar of the focused monitor, by the
+        // widget's id as the bar's layout names it, or notifications for the list (Super+N): for
+        // scripts, such as the checks in tests/showcase.
+        function popout(id: string): void {
+            surface.popout(id);
+        }
+        // Super+N's fallback when no monitor is under the pointer (core.lua `shortcut`): the list.
+        function notifications(): void {
+            surface.popout("notifications");
+        }
+        // Closes the popout that is open, on whatever monitor.
+        function close(): void {
+            surface.popoutOpened(null);
+        }
+    }
+}

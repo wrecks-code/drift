@@ -1,0 +1,20 @@
+{
+    "kind": "widget",
+    "name": "Disk Space",
+    "what": "Drives that are filling up",
+    "icon": "hard_drive",
+    "store": "driftDiskSpace",
+    "machineKeys": ["drives"],
+    "display": true,
+    "needs": ["xdg-utils"],
+    "migrations": [
+        {"from": "drives", "list": true}
+    ],
+    "settings": {
+        "threshold": {"label": "From", "unit": "%"},
+        "style": {"label": "Each drive", "options": [{"value": "value", "label": "Value"}, {"value": "ringValue", "label": "Ring with value"}, {"value": "ring", "label": "Ring"}, {"value": "underline", "label": "Line underneath"}, {"value": "level", "label": "Level bar"}]},
+        "unit": {"label": "Value as"},
+        "labels": {"label": "Label", "options": [{"value": "name", "label": "Name"}, {"value": "iconName", "label": "Icon and name"}, {"value": "icon", "label": "Icon"}]},
+        "drives": {"label": "Drives shown", "count": "drive", "words": {"": "All drives"}}
+    }
+}

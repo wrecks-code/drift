@@ -1,0 +1,20 @@
+[Unit]
+Description=Drift · Settings (Quickshell: the settings window, started by `drift settings`, gone when it closes)
+PartOf=drift-session.target
+After=drift-session.target
+# A crash of the settings window shows: drift-failed@ tells what stopped. Closing it is a clean exit.
+OnFailure=drift-failed@%n.service
+
+[Service]
+# The desktop's own process, not an app: session.slice, so systemd-oomd ends the app that causes memory pressure, not the shell.
+Slice=session.slice
+# Mesa (Intel) frees a closed window's buffers at once instead of keeping them cached while
+# nothing draws: 40-170 MiB per surface on three monitors (docs/MEMORY.md).
+Environment=bo_reuse=0
+# differs: Environment: QS_APP_ID: the one surface with a normal window: the app id the window rule floats it by (hypr/drift/rules.lua) and `drift settings` focuses it by.
+Environment=QS_APP_ID=drift-settings
+# App icons on the pages' previews (the bar sets the same theme).
+Environment=QS_ICON_THEME=Papirus-Dark
+ExecStart=qs -c settings
+# differs: Restart: a window you opened; after a crash it stays closed (the notice says so) instead of opening again by itself.
+Restart=no

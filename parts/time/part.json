@@ -1,0 +1,19 @@
+{
+    "kind": "widget",
+    "name": "Time",
+    "what": "Time at the exact screen centre",
+    "keywords": ["clock"],
+    "icon": "schedule",
+    "store": "driftTime",
+    "exceptions": {
+        "clock": "the time is the one bold text in the bar"
+    },
+    "migrations": [
+        {"from": "bold", "removed": true},
+        {"from": "showDots", "removed": true}
+    ],
+    "needs": ["pipewire"],
+    "settings": {
+        "showSeconds": {"label": "Seconds"}
+    }
+}

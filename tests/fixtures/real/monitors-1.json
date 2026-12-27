@@ -1,0 +1,30 @@
+[
+ {
+  "id": 0,
+  "name": "eDP-1",
+  "description": "Sample Display Corp. SMPL40HQ00-0",
+  "make": "Sample Display Corp.",
+  "model": "SMPL40HQ00-0",
+  "serial": "",
+  "width": 2880,
+  "height": 1800,
+  "refreshRate": 120.0,
+  "x": 0,
+  "y": 0,
+  "scale": 1.5,
+  "transform": 0,
+  "focused": true,
+  "vrr": false,
+  "disabled": false,
+  "currentFormat": "XRGB8888",
+  "colorManagementPreset": "srgb",
+  "availableModes": [
+   "2880x1800@120.00Hz",
+   "1920x1080@60.00Hz"
+  ],
+  "hardwareDetails": {
+   "vrrCapable": true,
+   "hdr": false
+  }
+ }
+]

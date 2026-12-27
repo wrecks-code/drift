@@ -1,0 +1,13 @@
+#!/bin/sh
+# Stand-in for hyprctl in the notifications test: two monitors, DP-1 focused; a fullscreen window
+# on DP-1's workspace while $HOME/fullscreen exists. Anything else is only logged.
+case "$*" in
+"-j monitors") echo '[{"id":0,"name":"DP-1","model":"ZEN PZ270Q","description":"Zenit Communications Inc ZEN PZ270Q EXMPLE000002","x":0,"y":0,"focused":true,"activeWorkspace":{"id":1}},{"id":1,"name":"DP-2","model":"D27QC","description":"DLT D27QC 0x00001234","x":2560,"y":0,"focused":false,"activeWorkspace":{"id":11}}]' ;;
+"-j clients")
+	if [ -e "$HOME/fullscreen" ]; then
+		echo '[{"address":"0x1","workspace":{"id":1},"fullscreen":2,"class":"game"}]'
+	else
+		echo '[{"address":"0x1","workspace":{"id":1},"fullscreen":0,"class":"term"}]'
+	fi ;;
+*) echo "hyprctl $*" >>"$HOME/calls.log" ;;
+esac

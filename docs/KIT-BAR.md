@@ -1,0 +1,22 @@
+# The kit's building blocks for bar widgets
+
+Part of [KIT.md](KIT.md) (and so of [STANDARDS.md](STANDARDS.md)): for each need of a bar widget or its popout, the kit's block to use and what not to build instead. Everything else, popouts included, is in [KIT.md → Building blocks](KIT.md#building-blocks).
+
+## Bar widgets and popouts
+
+| Need | Use | Not |
+|---|---|---|
+| The user's drop-in bar widgets | `UserWidgets` (kit/qs): `list` (`id`, `name`, `icon`, `zone`, `defaults`, `storeId`, `url`, `settingsUrl`), `problems` | reading `~/.config/drift/widgets` yourself |
+| Put a bar widget on or take it off | `Layout.turnOn(layout, id, home, zone)`, `Layout.zoneOf(layout, id)` (kit/bar/layout.js) | appending to the end of a zone, own zone search |
+| Bar widget that comes and goes | `DriftReveal` around the pill content | toggling `visible` |
+| The part of a bar widget that folds (Compact / Expand on hover) | `BarDetail { look; expanded }` (kit/bar) + `"display": true` in part.json; the settings row comes by itself | an own compact switch, own hover handling |
+| Refresh or another action in a bar popout | `popoutActions: [{ icon, text, run }]` (the heading row) | a button on the pill, a right click |
+| Bar widget logic and drawing | `parts/<id>/Widget.qml` with the widget contract ([WIDGETS.md](WIDGETS.md#widgetqml)): settings as `conf`, colours and sizes as `look.<key>` (`kit/qs/look.js`), the slot as `bar`; data and drawing in the part's own files, host-free | `qs.*` imports, colours or sizes of its own in the widget's own code |
+| Calendar events in a bar widget | `CalendarFeed` (kit/services, one fetch per bar: `events`, `error`, `fetched`, `refetch()`), `Calendar {}` for drift · Calendar's rules and app (`clean(events)`, `appCommand`), `CalendarFeedProblem` in a popout, `CalendarFeedState` on a page; parsing in `kit/services/calendar-events.js`. The widget lists `"uses": ["calendar"]` in part.json | an import of `parts/calendar`, a fetch of its own |
+| "Open system monitor" in a stats popout | `SystemMonitor.action(bar)` / `SystemMonitor.open()` (kit/launch) | `import qs.bar`, a lookup of its own |
+| A bar popout taller than the screen | nothing: the card (`PopoutCard`) stops at the screen below the bar and scrolls its content | a height limit of the popout's own, a list that scrolls inside it |
+| Start an app or a command from a bar popout | `bar.launch(command, name)` (the popout closes, the app starts once the keyboard is free); `bar.afterClose(fn)` for anything else | `Launch.app` or a `closePopout()` before it, a `sleep` |
+| Motion config in a bar widget | `look.motion` (the slot fills it from drift · Appearance) | building the object by hand |
+| Drawn bar icons and gauges | `kit/bar`: `DrawnIcon` as the Canvas root (drawn again on size and colour), `draw.js` (`Draw.rrect`, `Draw.fillRRect`, `Draw.shade`/`shadeColor` (one level, `P.states.shade`), `Draw.cut`, `Draw.slash`, `Draw.stroke(size)`, `Draw.mic`, `Draw.iconSize(look, small)`), `RingGauge`, `MeterBar`, `BarText` (host-free) | a per-part copy; a shading alpha, a cut or a slash of its own; `look.iconSize * 0.95` |
+| Show a bar widget only while a value stays above its line | `kit/bar/dwell.js`: `Dwell.step(state, above, after, now, holdMs)` per sample, `Dwell.shown(state, now, holdMs)` | own streak and hot-at counters |
+| Layout, text, rows, lines and buttons in a bar popout (`PopoutColumn`) | the popout blocks (kit/qs, [WIDGETS.md → The contract](WIDGETS.md#the-contract)): `PopoutText { role: "panel" \| "heading" \| "title" \| "body" \| "quiet" }` ("panel" a standalone panel's or prompt's title, "heading" a popout's heading or a question in a panel, "title" a heading inside a popout or list: a day, a menu's app, the launcher's groups; `zoom` for a surface's own scale), `PopoutRow { name; onClicked }` (hover fill, focus ring, Enter and Space) and its two-line form `PopoutRow { iconName \| leading; text; description; trailing; below }` (a drive: `DriveRow { drive }`, kit/bar), `PopoutValueRow { label; value; detail; labelWidth }` for a label and its value (Weather's days, Work Time), `PopoutDivider`, `EmptyState` for every empty list, `PopoutFooter` for the buttons at the bottom. `drift lint` fails on a `Text` or `BarText` in a popout file | a `Text` with `Colours`/`Sizes` or `look.*` of its own, a restyled `BarText`, a `MouseArea` row with a hover colour of its own, a grey "No …" line |

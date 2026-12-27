@@ -1,0 +1,34 @@
+#!/bin/sh
+# drift-wine-tray: what drift-xembedsniproxy.service runs: xembedsniproxy, which bridges Wine
+# apps' XEmbed tray icons to the bar's tray (SNI), once the tray and XWayland's socket are there
+# (60 s at most each). The unit runs only while drift · Games and its "Tray icons of Wine apps" are
+# on (~/.config/drift/wine-tray, written by `drift apply`, parts/games/apply.py), and only one runs.
+# Without xembedsniproxy it ends at once, without an error: `drift doctor` names the package.
+#
+# Usage: drift-wine-tray      run xembedsniproxy (the unit)
+set -u
+self=$(readlink -f -- "$0")
+case "${1:-}" in
+"") ;;
+-h | --help)
+	sed -n '2,8s/^# \{0,1\}//p' "$self"
+	exit 0
+	;;
+*)
+	echo "drift-wine-tray: unknown word '$1'" >&2
+	sed -n '2,8s/^# \{0,1\}//p' "$self" >&2
+	exit 2
+	;;
+esac
+# shellcheck source=SCRIPTDIR/../../bin/drift_lib/tray.sh
+. "$(dirname "$self")/../../bin/drift_lib/tray.sh"
+command -v xembedsniproxy >/dev/null || exit 0
+# One started some other way (a KDE session's own) does the work already.
+pgrep -x -u "$(id -u)" xembedsniproxy >/dev/null && exit 0
+drift_tray_wait 120
+d=${DISPLAY:-:0}
+for _ in $(seq 120); do
+	[ -S "/tmp/.X11-unix/X${d#:}" ] && break
+	sleep 0.5
+done
+DISPLAY=$d exec xembedsniproxy

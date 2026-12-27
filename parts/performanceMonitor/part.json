@@ -1,0 +1,33 @@
+{
+    "kind": "widget",
+    "name": "Performance Monitor",
+    "what": "CPU, GPU, RAM, VRAM load and temperatures",
+    "icon": "monitoring",
+    "store": "driftPerformanceMonitor",
+    "rowKeywords": {"Video memory": ["vram"], "Video memory as": ["vram"], "Memory": ["ram"], "CPU": ["processor"], "GPU": ["graphics card"]},
+    "machineKeys": ["gpuPciId"],
+    "needs": ["mission-center"],
+    "display": true,
+    "migrations": [
+        {"from": "vramShow", "values": {"high": "busy"}},
+        {"from": "ramMode", "to": "unit"},
+        {"from": "vramUnit", "to": "unit"}
+    ],
+    "settings": {
+        "labels": {"label": "Labels", "options": [{"value": "text", "label": "Text"}, {"value": "icons", "label": "Drawn icons"}, {"value": "none", "label": "Off"}]},
+        "showTemps": {"label": "Temperatures"},
+        "showTopApp": {"label": "Top app's icon"},
+        "dots": {"label": "Dots between values"},
+        "unit": {"label": "Value as", "options": [{"value": "percent", "label": "78%"}, {"value": "gb", "label": "7.8G"}]},
+        "cpuShow": {"label": "CPU", "options": [{"value": "always", "label": "Always"}, {"value": "busy", "label": "Above a load"}, {"value": "off", "label": "Off"}]},
+        "cpuThreshold": {"label": "CPU from", "unit": "%"},
+        "gpuShow": {"label": "GPU", "options": [{"value": "always", "label": "Always"}, {"value": "busy", "label": "Above a load"}, {"value": "off", "label": "Off"}]},
+        "gpuThreshold": {"label": "GPU from", "unit": "%"},
+        "gpuPciId": {"label": "Temperature from", "words": {"": "The first card", "*": "Another card"}},
+        "vramShow": {"label": "Video memory", "options": [{"value": "always", "label": "Always"}, {"value": "busy", "label": "Above a load"}, {"value": "off", "label": "Off"}]},
+        "vramThreshold": {"label": "Video memory from", "unit": "%"},
+        "vramStyle": {"label": "Video memory as", "options": [{"value": "value", "label": "Second value"}, {"value": "ringValue", "label": "Ring with value"}, {"value": "ring", "label": "Ring"}, {"value": "underline", "label": "Line under the GPU"}, {"value": "level", "label": "Level bar"}, {"value": "icon", "label": "Card icon fills up"}]},
+        "ramShow": {"label": "Memory", "options": [{"value": "always", "label": "Always"}, {"value": "busy", "label": "Above a load"}, {"value": "off", "label": "Off"}]},
+        "ramThreshold": {"label": "Memory from", "unit": "%"}
+    }
+}

@@ -1,0 +1,58 @@
+# Builds each pinned recipe of deps.json (`sources`) once on Ubuntu 26.04 with `drift deps --build
+# <id> --yes`, one job per program, so a broken pin or a missing build package shows by name.
+# Started by hand, after a pin changed: Actions → recipes → Run workflow, or `gh workflow run
+# recipes.yml`. The Hyprland build is the long one. Like test.yml only in a public repository.
+name: recipes
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.event.repository.visibility == 'public'
+    runs-on: ubuntu-latest
+    container: ubuntu:26.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: sunshine
+          - id: adw-gtk3
+          - id: grimblast
+          - id: awww
+          - id: material-symbols
+          - id: quickshell
+          - id: satty
+          - id: hyprland
+          # Older in Ubuntu than Drift needs: --build takes them once the distro's one is there.
+          - id: nwg-displays
+            before: sudo apt-get install -y nwg-displays
+          # The hyprwm libraries of the Hyprland recipe come first.
+          - id: hypridle
+            before: sudo apt-get install -y hypridle && bin/drift deps --build hyprland --yes
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      LANG: C.UTF-8
+    steps:
+      - name: Install tools
+        # A user with sudo for the steps: the container's run as root, which `drift` refuses.
+        run: |
+          apt-get update
+          apt-get install -y ca-certificates git python3 curl sudo xz-utils fontconfig
+          useradd -m tester
+          echo 'tester ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/tester
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - run: chown -R tester .
+      - name: Before
+        if: matrix.before
+        shell: runuser -u tester -- env HOME=/home/tester bash -eo pipefail {0}
+        run: ${{ matrix.before }}
+      - name: drift deps --build ${{ matrix.id }}
+        shell: runuser -u tester -- env HOME=/home/tester bash -eo pipefail {0}
+        run: bin/drift deps --build ${{ matrix.id }} --yes

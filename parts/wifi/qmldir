@@ -1,0 +1,10 @@
+module qs.parts.wifi
+DetailRow 1.0 DetailRow.qml
+JoinForm 1.0 JoinForm.qml
+PortalNotice 1.0 PortalNotice.qml
+QrEncode 1.0 QrEncode.qml
+SecretAsk 1.0 SecretAsk.qml
+SecretCard 1.0 SecretCard.qml
+SecretPrompt 1.0 SecretPrompt.qml
+Settings 1.0 Settings.qml
+ShareCode 1.0 ShareCode.qml

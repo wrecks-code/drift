@@ -1,0 +1,35 @@
+{
+    "kind": "page",
+    "name": "Region & Location",
+    "what": "Where you are, °C or °F, the language of dates, 12 h or 24 h times and the public holidays",
+    "keywords": ["timezone", "time zone", "celsius", "fahrenheit", "holidays"],
+    "doc": "Where you are (a place looked up by name, or found automatically), °C or °F, the language of dates, 12 h or 24 h times and the public holidays: one place for weather, the moon and ISS times, the night light's sunset and the calendar",
+    "icon": "public",
+    "store": "driftRegion",
+    "pageAfter": "driftGames",
+    "host": "settings",
+    "group": "System",
+    "migrations": [
+        {"from": "driftWeatherMoon.latitude", "to": "latitude"},
+        {"from": "driftWeatherMoon.longitude", "to": "longitude"},
+        {"from": "driftWeatherMoon.elevation", "to": "elevation"},
+        {"from": "driftNightLight.latitude", "to": "latitude"},
+        {"from": "driftNightLight.longitude", "to": "longitude"},
+        {"from": "driftServices.useFahrenheit", "to": "fahrenheit"},
+        {"from": "driftServices.useAutoLocation", "removed": true},
+        {"from": "driftServices.audioShowStreamDevices", "removed": true},
+        {"from": "driftServices.batteryLowThreshold", "to": "driftPower.batteryLowThreshold"},
+        {"from": "driftDate.holidays", "to": "holidays"},
+        {"from": "holidays", "pin": "DE"},
+        {"from": "autoLocation", "pin": true},
+        {"from": "driftTime.format", "to": "timeFormat", "values": {"host": "HH:mm"}},
+        {"from": "holidays", "step": 14, "values": {
+            "BW": "DE-BW", "BY": "DE-BY", "BE": "DE-BE", "BB": "DE-BB", "HB": "DE-HB", "HH": "DE-HH", "HE": "DE-HE", "MV": "DE-MV",
+            "NI": "DE-NI", "NW": "DE-NW", "RP": "DE-RP", "SL": "DE-SL", "SN": "DE-SN", "ST": "DE-ST", "SH": "DE-SH", "TH": "DE-TH"}}
+    ],
+    "settings": {
+        "autoLocation": {"label": "Find my location automatically"},
+        "place": {"label": "Place"},
+        "holidays": {"label": "Public holidays"}
+    }
+}

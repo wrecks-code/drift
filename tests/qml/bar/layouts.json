@@ -1,0 +1,69 @@
+{
+    "_": "Bar layouts the tests load (bin/drift_lib/testing.py): they name widget ids, so they live with the tests, not in the core.",
+    "before148": {
+        "driftBar": {
+            "centerItems": "time,weatherMoon,date",
+            "rightItems": "updateNews,networkTraffic,diskSpace,performanceMonitor,separator,notificationBell,privacyIndicator,quickSettings,separator,nonsense,separator,hello"
+        }
+    },
+    "laptop": {
+        "driftPerformanceMonitor": {
+            "gpuShow": "off",
+            "showTemps": false
+        },
+        "widget:hello": {
+            "label": "Tray"
+        },
+        "driftBar": {
+            "leftItems": "windowTitle",
+            "centerItems": "nextMeeting,separator,weatherMoon,time,date,separator,workTime,allDayEvents",
+            "rightItems": "privacyIndicator,separator,networkTraffic,performanceMonitor,separator,hello,separator,notificationBell,quickSettings"
+        }
+    },
+    "laptopSeparators": {
+        "driftPerformanceMonitor": {
+            "cpuShow": "busy",
+            "ramShow": "busy",
+            "cpuThreshold": 101,
+            "ramThreshold": 101
+        },
+        "driftNetworkTraffic": {
+            "downThreshold": 1000000000.0,
+            "upThreshold": 1000000000.0
+        }
+    },
+    "examples": {
+        "leftItems": [],
+        "centerItems": ["time"],
+        "rightItems": ["commandOutput", "textFile", "quickLinks", "date", "notificationBell"]
+    },
+    "laptopEditor": {
+        "leftItems": "windowTitle",
+        "centerItems": "nextMeeting,separator,weatherMoon,time,date,separator,workTime,allDayEvents",
+        "rightItems": "privacyIndicator,separator,networkTraffic,performanceMonitor,separator,tray,separator,notificationBell,quickSettings"
+    },
+    "baseline": {
+        "leftItems": "windowTitle,keyboardLayout,updateNews,runningTasks",
+        "centerItems": "nextMeeting,weatherMoon,time,date,workTime,allDayEvents",
+        "rightItems": "privacyIndicator,networkTraffic,diskSpace,performanceMonitor,notificationBell,quickSettings"
+    },
+    "baselineSettings": {
+        "driftPerformanceMonitor": {
+            "gpuShow": "off"
+        },
+        "driftNotificationBell": {
+            "showCount": true
+        },
+        "driftWeatherMoon": {
+            "moonPercent": true
+        },
+        "driftUpdateNews": {
+            "showCount": true
+        },
+        "driftQuickSettings": {
+            "showAudioPercent": true,
+            "showBatteryPercent": true,
+            "showBrightnessPercent": true
+        }
+    }
+}

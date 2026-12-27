@@ -1,0 +1,1150 @@
+#!/usr/bin/python3
+"""drift · Displays: change a monitor with a way back, display profiles, and open nwg-displays safely.
+
+  drift-displays                 nwg-displays, for free arrangement (refused while it is too old)
+  drift-displays can-arrange     {"ok", "why"} as JSON: whether nwg-displays saves what Drift loads
+  drift-displays state           monitors, a pending change and what blocks one, as JSON; a
+                                 monitor's `overridden_by` names a later file whose rule for it
+                                 wins over monitors.lua at the next reload (`maybe`: a rule
+                                 under a condition, named only while it is in effect)
+  drift-displays try <description> <key> <value>
+                                 apply, then go back after 10 s unless `keep` comes first. Keys:
+                                 mode, scale, vrr, cm, bitdepth, transform <0-3>,
+                                 place <left-of|right-of|above|below>:<description of another>,
+                                 power <on|off>, mirror <description of another|none>,
+                                 layout <{"description": [x, y], …} of every monitor that is on>
+                                 (the page's dragged arrangement: no gap, no overlap)
+  drift-displays keep | revert   answer the pending change
+  drift-displays profile <name>  switch these monitors to their profile <name> ("": their own,
+                                 "Laptop only" is built in), with the same 10 s way back
+  drift-displays save [<name>]   what the monitors show now becomes that profile (default: the one
+                                 in use) and the one in use
+  drift-displays forget <name>   remove a named profile of these monitors
+  drift-displays use <name>      put the profile <name> of these monitors into effect for now, with no
+                                 countdown and without choosing it (drift-streaming, while a client is
+                                 connected)
+  drift-displays unuse           the way back from `use`: the monitors as they were before it, or
+                                 when they changed meanwhile, their chosen profile (`apply`)
+  drift-displays next            the next profile of these monitors; a notification asks to keep it
+                                 (the key Super+Shift+P and the Quick Settings tile)
+  drift-displays profiles        the profile in use and the choices, as JSON
+  drift-displays apply           put the profile of the monitors there are now into effect (Hyprland
+                                 runs it when a monitor comes or goes, hypr/drift/displays.lua)
+
+`try` and `profile` are the countdown: they have to run in a scope of their own, so closing Settings
+cannot end them. Nothing is written before `keep`: it saves the change into the profile in use
+(~/.config/drift/display-profiles.json) and, for the monitors' own profile, into
+~/.config/hypr/monitors.lua. Monitors are matched by EDID description (`desc:`), never by connector
+name (one without a description by its connector).
+NWG_DISPLAYS, DRIFT_DISPLAYS_TIMEOUT and DRIFT_DISPLAYS_STATE are for the tests.
+"""
+import contextlib
+import fcntl
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(os.path.realpath(__file__)).parent))
+from drift_lib.luastring import quote, unquote  # noqa: E402
+from drift_lib import monitor_rules  # noqa: E402
+from drift_lib.helpers import notify_args, usage, write_atomic  # noqa: E402
+from drift_lib.paths import CONFIG_HOME, DRIFT_STATE, RUNTIME  # noqa: E402
+from drift_lib.monitor_rules import blocks, description  # noqa: E402
+
+config = CONFIG_HOME
+lua = config / "hypr/monitors.lua"
+runtime = Path(os.environ.get("DRIFT_DISPLAYS_STATE") or RUNTIME / "drift/displays")
+pending_file = runtime / "pending.json"
+message_file = runtime / "message.json"
+timeout = float(os.environ.get("DRIFT_DISPLAYS_TIMEOUT") or 10)
+
+HEADER = "-- Monitor rules saved by drift · Displays and nwg-displays; they override the ones loaded before.\n"
+COLOURS = ("srgb", "edid", "wide", "hdr", "hdredid")
+
+
+class Refused(Exception):
+    pass
+
+
+def hyprctl(*args):
+    return subprocess.run(["hyprctl", *args], capture_output=True, text=True, timeout=15).stdout
+
+
+def query(*args):
+    return json.loads(hyprctl("-j", *args))
+
+
+# monitors.lua (which rules win: drift_lib/monitor_rules.py)
+
+def overrides(monitors):
+    return monitor_rules.overrides(monitors, config / "hypr")
+
+
+def ident(m):
+    """What names a monitor here: its description, or its connector when it has none (a headless or
+    virtual output: `desc:` with nothing after it matches no monitor)."""
+    return description(m) or m["name"]
+
+
+def selector(m):
+    return "desc:" + description(m) if description(m) else m["name"]
+
+
+def matches(source, m):
+    output = source.strip("\"'")
+    if output.startswith("desc:"):
+        return bool(output[5:]) and description(m).startswith(output[5:])
+    return output == m["name"]
+
+
+def saved_rule(m):
+    try:
+        text = lua.read_text()
+    except OSError:
+        return {}
+    rules = [r for _, _, r in blocks(text) if matches(r.get("output", ""), m)]
+    return rules[-1] if rules else {}
+
+
+def render(rule):
+    return "hl.monitor({ " + ", ".join(f"{k} = {v}" for k, v in rule.items()) + " })"
+
+
+def save(changes):
+    """`changes`: [(monitor, rule)]. Everything else in the file stays as it is."""
+    try:
+        text = lua.read_text()
+    except OSError:
+        text = ""
+    text = text if text.strip() else HEADER
+    for m, rule in changes:
+        mine = [(a, b) for a, b, r in blocks(text) if matches(r.get("output", ""), m)]
+        if not mine:
+            text = text.rstrip("\n") + "\n" + render(rule) + "\n"
+            continue
+        # The last one counts: it gets the new rule, earlier ones for the same monitor go.
+        a, b = mine[-1]
+        text = text[:a] + render(rule) + text[b:]
+        for a, b in reversed(mine[:-1]):
+            text = text[:a] + text[b:].lstrip("\n")
+    lua.parent.mkdir(parents=True, exist_ok=True)
+    write_atomic(lua.resolve(), text)
+
+
+# Rules in other files that load after monitors.lua and win over it.
+#
+# Read, never run: the files are followed the way Hyprland 0.56.2 loads them
+# (src/config/lua/ConfigManager.cpp: `require` searches <config dir>/?.lua and ?/init.lua; a name
+# starting with /, ./, ../ or ~/ is a path, with * ? [ a glob). For one monitor the last rule that
+# names it, by `desc:` or by connector, wins; a catch-all (`output = ""`) only serves a monitor no
+# rule names, so it never beats a saved one (MonitorRuleManager.cpp, get). A Lua config cannot
+# source a .conf file, so there is no rule in the old syntax to look for.
+# Hyprland 0.56.2 cannot list the monitor rules it has loaded (no hyprctl request, no Lua getter;
+# `hl.get_monitors` is the live state), so the code is read, and what the read cannot decide (a
+# rule under `if` or `while`, in a callback, in a function never called) "may win": see monitor_rules.guarded.
+
+
+
+def in_effect(m, rule):
+    """Whether a rule that may not run is what the monitor shows now: every value it sets that can
+    be read without running the config (a literal) is the live one, and at least one of them
+    differs from monitors.lua. Without such a value nothing is known, so no."""
+    saved, shown, differs = saved_rule(m), False, False
+    for key, source in rule.items():
+        value = source.strip().strip("\"'")
+        if key == "disabled" and value in ("true", "false"):
+            now, kept = str(bool(m.get("disabled"))).lower(), saved.get("disabled", "false").strip()
+        elif key == "mode" and re.fullmatch(r"\d+x\d+(@[\d.]+)?(Hz)?", value):
+            w, h, hz = re.match(r"(\d+)x(\d+)(?:@([\d.]+))?", value).groups()
+            fits = (int(w), int(h)) == (m.get("width"), m.get("height")) and (not hz or abs(float(hz) - m.get("refreshRate", 0)) < 1)
+            now, kept = (value, saved.get("mode", "").strip("\"'")) if fits else (None, None)
+        elif key == "position" and re.fullmatch(r"-?\d+x-?\d+", value):
+            now, kept = f'{m.get("x")}x{m.get("y")}', saved.get("position", "").strip("\"'")
+        elif key == "scale" and re.fullmatch(r"[\d.]+", value):
+            now, kept = number(float(m.get("scale", 1))), number(float(saved["scale"])) if re.fullmatch(r"[\d.]+", saved.get("scale", "")) else ""
+            value = number(float(value))
+        elif key == "transform" and value in TURNS:
+            now, kept = str(m.get("transform", 0)), saved.get("transform", "0").strip()
+        else:
+            continue
+        if now != value:
+            return False
+        shown, differs = True, differs or kept != value
+    return shown and differs
+
+
+# Rules
+
+def number(v):
+    return f"{v:.6f}".rstrip("0").rstrip(".")
+
+
+def settings_of(m, default_vrr=0):
+    """What a monitor runs, with monitors.lua having the last word on colour and VRR: a live value
+    can be temporary (VRR only in fullscreen, automatic HDR)."""
+    saved = saved_rule(m)
+
+    def pick(key, live):
+        return saved[key].strip("\"'") if key in saved else live
+
+    return {
+        "cm": pick("cm", m.get("colorManagementPreset") or "srgb"),
+        "bitdepth": int(pick("bitdepth", 10 if "2101010" in m.get("currentFormat", "") else 8)),
+        "vrr": int(pick("vrr", 1 if m.get("vrr") else default_vrr)),
+    }
+
+
+def is_active(m):
+    """On and showing a picture of its own: the monitors that make up the arrangement."""
+    return not m.get("disabled") and str(m.get("mirrorOf", "none")) == "none"
+
+
+def source_of(m, monitors):
+    """The monitor `m` mirrors, or None (Hyprland's list names it by id)."""
+    if str(m.get("mirrorOf", "none")) == "none":
+        return None
+    return next((s for s in monitors if str(s.get("id")) == str(m["mirrorOf"])), None)
+
+
+def rule_of(m, default_vrr, monitors=()):
+    s = settings_of(m, default_vrr)
+    rule = {
+        "output": quote(selector(m)),
+        "mode": f'"{m["width"]}x{m["height"]}@{m["refreshRate"]:.3f}"',
+        "position": f'"{m["x"]}x{m["y"]}"',
+        "scale": number(m["scale"]),
+        "transform": str(m.get("transform", 0)),
+        "bitdepth": str(s["bitdepth"]),
+        "cm": f'"{s["cm"]}"',
+        "vrr": str(s["vrr"]),
+    }
+    for live, key in (("sdrBrightness", "sdrbrightness"), ("sdrSaturation", "sdrsaturation")):
+        if m.get(live, 1) != 1:
+            rule[key] = number(m[live])
+    keep = {k: v for k, v in saved_rule(m).items() if k not in ("output", "mode", "position", "scale", "transform", "disabled", "mirror")}
+    rule = {**rule, **keep}
+    source = source_of(m, monitors)
+    if source:
+        rule["mirror"] = quote(selector(source))
+    if m.get("disabled"):
+        rule["disabled"] = "true"
+    return rule
+
+
+def live(rule):
+    """A rule as it is applied at runtime. hl.monitor merges into an earlier rule for the same
+    output (Hyprland 0.56.2, src/config/lua/bindings/LuaBindingsConfigRules.cpp, hlMonitor), so it
+    says outright that the monitor is on and mirrors nothing: `disabled = false`, `mirror = ""`."""
+    return {**rule, "disabled": rule.get("disabled", "false"), "mirror": rule.get("mirror", '""')}
+
+
+def logical(w, h, scale, transform=0):
+    if transform % 2:
+        w, h = h, w
+    return round(w / scale), round(h / scale)
+
+
+def fits(size, scale):
+    return scale > 0 and all(abs(v / scale - round(v / scale)) < 0.01 for v in size)
+
+
+# The arrangement: {name: [x, y, width, height]} in logical pixels, for the active monitors.
+
+def touches(a, b):
+    """Whether two rectangles share a stretch of an edge."""
+    ax, ay, aw, ah = a
+    bx, by, bw, bh = b
+    side = (abs(ax + aw - bx) <= 1 or abs(bx + bw - ax) <= 1) and ay < by + bh and by < ay + ah
+    level = (abs(ay + ah - by) <= 1 or abs(by + bh - ay) <= 1) and ax < bx + bw and bx < ax + aw
+    return side or level
+
+
+def edge(rect, side):
+    x, y, w, h = rect
+    return {"right": x + w, "left": x, "below": y + h, "above": y}[side]
+
+
+def beyond(rect, side, line):
+    x, y, w, h = rect
+    return {"right": x >= line - 1, "left": x + w <= line + 1, "below": y >= line - 1, "above": y + h <= line + 1}[side]
+
+
+def group(rects, base, side, skip=()):
+    """The monitors on `side` of the rectangle `base` that hang together with it edge to edge: they
+    move as one when `base` grows, shrinks, goes or gets a new neighbour there."""
+    line, found, todo = edge(base, side), set(), [base]
+    while todo:
+        a = todo.pop()
+        for name, b in rects.items():
+            if name not in found and name not in skip and beyond(b, side, line) and touches(a, b):
+                found.add(name)
+                todo.append(b)
+    return found
+
+
+def shift(rects, names, dx, dy):
+    for n in names:
+        rects[n][0] += dx
+        rects[n][1] += dy
+
+
+def resize(rects, name, w, h):
+    old = list(rects[name])
+    right, below = group(rects, old, "right", {name}), group(rects, old, "below", {name})
+    shift(rects, right, w - old[2], 0)
+    shift(rects, below, 0, h - old[3])
+    rects[name][2:] = [w, h]
+
+
+def take_out(rects, name):
+    """The monitor leaves the arrangement; the ones right of it (else below it) close the gap."""
+    old = rects.pop(name)
+    right = group(rects, old, "right")
+    if right:
+        shift(rects, right, -old[2], 0)
+    else:
+        shift(rects, group(rects, old, "below"), 0, -old[3])
+
+
+def put(rects, name, size, side, other):
+    """Next to `other`: left or right at its top edge, above or below centred on it. What already
+    sits on that side moves out by the new monitor's size."""
+    w, h = size
+    ox, oy, ow, oh = rects[other]
+    room = group(rects, rects[other], side, {name})
+    pos, move = {"right": ((ox + ow, oy), (w, 0)), "left": ((ox - w, oy), (-w, 0)),
+                 "below": ((ox + (ow - w) // 2, oy + oh), (0, h)), "above": ((ox + (ow - w) // 2, oy - h), (0, -h))}[side]
+    shift(rects, room, *move)
+    rects[name] = [*pos, w, h]
+
+
+def add(rects, name, size):
+    """A monitor that comes on (or stops mirroring) goes right of the others, at the top."""
+    x = max((r[0] + r[2] for r in rects.values()), default=0)
+    y = min((r[1] for r in rects.values()), default=0)
+    rects[name] = [x, y, *size]
+
+
+def together(rects):
+    """Whether every monitor reaches every other edge to edge (no monitor apart)."""
+    names = list(rects)
+    if not names:
+        return True
+    seen, todo = {names[0]}, [names[0]]
+    while todo:
+        a = todo.pop()
+        for b in names:
+            if b not in seen and touches(rects[a], rects[b]):
+                seen.add(b)
+                todo.append(b)
+    return len(seen) == len(names)
+
+
+def overlap(rects):
+    items = list(rects.values())
+    return any(a[0] < b[0] + b[2] - 1 and b[0] < a[0] + a[2] - 1 and a[1] < b[1] + b[3] - 1 and b[1] < a[1] + a[3] - 1
+               for i, a in enumerate(items) for b in items[i + 1:])
+
+
+# Hyprland 0.56.2's Lua monitor rule (src/config/lua/bindings/LuaBindingsConfigRules.cpp,
+# MONITOR_FIELDS): `transform` an integer 0-7 (0 normal, 1 90°, 2 180°, 3 270°, 4-7 the same
+# flipped), `mirror` a monitor selector such as "desc:…" ("" mirrors nothing), `disabled` a boolean.
+SIDES = {"left-of": "left", "right-of": "right", "above": "above", "below": "below"}
+TURNS = ("0", "1", "2", "3")
+
+
+def plan(monitors, wanted, key, value, default_vrr=0):
+    """[(monitor, old rule, new rule)] for every monitor the change touches."""
+    target = next((m for m in monitors if ident(m) == wanted), None)
+    if not target:
+        raise Refused("That monitor is not connected.")
+    active = [m for m in monitors if is_active(m)]
+    if key not in ("power", "mirror") and target not in active:
+        raise Refused("That monitor is not on.")
+    name = target["name"]
+    old = {m["name"]: rule_of(m, default_vrr, monitors) for m in monitors}
+    new = {n: dict(r) for n, r in old.items()}
+    rule = new[name]
+    rects = {m["name"]: [m["x"], m["y"], *logical(m["width"], m["height"], m["scale"], m.get("transform", 0))] for m in active}
+    anchor = (min((r[0] for r in rects.values()), default=0), min((r[1] for r in rects.values()), default=0))
+    size, scale, turn = (target["width"], target["height"]), target["scale"], target.get("transform", 0)
+    mirrored_by = [m for m in monitors if not m.get("disabled") and source_of(m, monitors) is target]
+
+    if key == "mode":
+        if value + "Hz" not in target.get("availableModes", []):
+            raise Refused(f"The monitor does not offer {value}.")
+        size = tuple(int(v) for v in value.split("@")[0].split("x"))
+        rule["mode"] = f'"{value}"'
+        if not fits(size, scale):
+            scale = 1
+            rule["scale"] = "1"
+    elif key == "scale":
+        scale = float(value)
+        if not fits(size, scale):
+            raise Refused(f"Scale {value} does not divide this resolution.")
+        rule["scale"] = number(scale)
+    elif key == "transform" and value in TURNS:
+        turn = int(value)
+        rule["transform"] = value
+    elif key == "vrr" and value in ("0", "1", "2"):
+        rule["vrr"] = value
+    elif key == "bitdepth" and value in ("8", "10"):
+        rule["bitdepth"] = value
+    elif key == "cm" and value in COLOURS:
+        if value.startswith("hdr"):
+            if not target.get("hardwareDetails", {}).get("hdr"):
+                raise Refused("This monitor has no HDR.")
+            rule["bitdepth"] = "10"
+        rule["cm"] = f'"{value}"'
+    elif key == "place":
+        side, _, beside = value.partition(":")
+        other = next((m for m in active if ident(m) == beside), None)
+        if side not in SIDES or not other or other is target:
+            raise Refused("It cannot go there.")
+        mine = rects[name][2:]
+        take_out(rects, name)
+        put(rects, name, mine, SIDES[side], other["name"])
+    elif key == "layout":
+        try:
+            want = json.loads(value)
+            places = {m["name"]: [int(want[ident(m)][0]), int(want[ident(m)][1])] for m in active}
+        except (ValueError, KeyError, TypeError, IndexError):
+            raise Refused("The arrangement must place every monitor that is on.") from None
+        for n, (x, y) in places.items():
+            rects[n][:2] = [x, y]
+        if overlap(rects):
+            raise Refused("Two monitors would cover each other.")
+        if not together(rects):
+            raise Refused("A monitor would stand apart; let it touch another.")
+    elif key == "power" and value == "off":
+        if target.get("disabled"):
+            return []
+        if mirrored_by:
+            raise Refused("Another monitor mirrors this one. Stop that first.")
+        if target in active and len(active) == 1:
+            raise Refused("It is the only monitor on.")
+        rule["disabled"] = "true"
+        rule.pop("mirror", None)
+        if name in rects:
+            take_out(rects, name)
+    elif key == "power" and value == "on":
+        if not target.get("disabled"):
+            return []
+        rule.pop("disabled")
+        add(rects, name, logical(*size, scale, turn))
+    elif key == "mirror" and value == "none":
+        if target.get("disabled") or target in active:
+            return []
+        rule.pop("mirror")
+        add(rects, name, logical(*size, scale, turn))
+    elif key == "mirror":
+        source = next((m for m in active if ident(m) == value), None)
+        if not source or source is target:
+            raise Refused("It cannot mirror that monitor.")
+        if target.get("disabled"):
+            raise Refused("That monitor is not on.")
+        if mirrored_by:
+            raise Refused("Another monitor mirrors this one. Stop that first.")
+        rule["mirror"] = quote(selector(source))
+        if name in rects:
+            take_out(rects, name)
+    else:
+        raise Refused(f"Unknown change: {key} {value}")
+
+    if key in ("mode", "scale", "transform"):
+        resize(rects, name, *logical(*size, scale, turn))
+    if rects:
+        shift(rects, rects, anchor[0] - min(r[0] for r in rects.values()), anchor[1] - min(r[1] for r in rects.values()))
+        if overlap(rects):
+            raise Refused("It would cover another monitor; use Arrange displays.")
+    for n, (x, y, _, _) in rects.items():
+        new[n]["position"] = f'"{x}x{y}"'
+    return [(m, old[m["name"]], new[m["name"]]) for m in monitors if old[m["name"]] != new[m["name"]]]
+
+
+def blocked(monitors):
+    """Why a monitor must not be touched now: a game or a fullscreen window is on screen."""
+    shown = {m.get(k, {}).get("id") for m in monitors for k in ("activeWorkspace", "specialWorkspace")} - {0, None}
+    for c in query("clients"):
+        if c.get("workspace", {}).get("id") not in shown or c.get("hidden"):
+            continue
+        name = c.get("class", "")
+        if re.match(r"(steam_app_(\d|default)|gamescope)", name):
+            return "A game is on screen. Close it first."
+        if c.get("fullscreen", 0) >= 2:
+            return f"{name.split('.')[-1] or 'A window'} is fullscreen. Leave fullscreen first."
+    return ""
+
+
+# Display profiles
+#
+# A profile is the arrangement for one set of monitors: a rule for each of them, the set matched by
+# description (a dock's DP-6 is DP-10 the next day). The set's own profile (named "", shown as
+# Standard) is saved whenever a change is kept, here or in nwg-displays. Named ones for the same
+# set ("Laptop only" at the dock, built in) are chosen by hand and stay chosen for that set until
+# another is (~/.local/state/drift/displays/chosen.json: a KVM switch makes the laptop see its
+# monitors go and come, a login should not turn them on for the other computer). `apply` (hypr/drift/displays.lua runs it when a monitor comes or goes) puts the profile of
+# the monitors there are now into effect, and current.lua keeps its rules for the next config reload.
+# All profiles are in one file, ~/.config/drift/display-profiles.json: {"profiles": [{"monitors":
+# [descriptions, sorted], "name", "rules": {description: {mode, position, scale, …, disabled}}}]}.
+
+profiles_file = config / "drift/display-profiles.json"
+current_file = runtime / "current.lua"
+chosen_file = DRIFT_STATE / "displays/chosen.json"
+arranging_file = runtime / "arranging"
+used_file = runtime / "used.json"
+lid_file = RUNTIME / "drift-lid.lua"
+LAPTOP_ONLY = "Laptop only"
+INTERNAL = re.compile(r"^(eDP|LVDS|DSI)-")
+
+
+def connected(monitors):
+    """Every monitor plugged in, the ones switched off too; not Hyprland's stand-in for none."""
+    return [m for m in monitors if m.get("name") != "FALLBACK"]
+
+
+def set_of(monitors):
+    return sorted(ident(m) for m in monitors)
+
+
+def to_value(source):
+    """A rule's value from Lua source to JSON: text, true/false, a number; anything else kept as
+    {"lua": source}."""
+    s = source.strip()
+    text = unquote(s)
+    if text is not None:
+        return text
+    if s in ("true", "false"):
+        return s == "true"
+    if re.fullmatch(r"-?\d+", s):
+        return int(s)
+    if re.fullmatch(r"-?\d*\.\d+", s):
+        return float(s)
+    return {"lua": s}
+
+
+def to_source(value):
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, int):
+        return str(value)
+    if isinstance(value, float):
+        return number(value)
+    if isinstance(value, dict) and isinstance(value.get("lua"), str):
+        return value["lua"]
+    return quote(str(value))
+
+
+def stored(rule):
+    return {k: to_value(v) for k, v in rule.items() if k != "output"}
+
+
+def restored(m, values):
+    return {"output": quote(selector(m)), **{k: to_source(v) for k, v in values.items() if k != "output"}}
+
+
+def is_off(rule):
+    return rule.get("disabled", "false").strip() == "true"
+
+
+def load_profiles():
+    data = read(profiles_file)
+    found = data.get("profiles") if isinstance(data, dict) else None
+    return [p for p in found if isinstance(p, dict) and isinstance(p.get("monitors"), list)
+            and isinstance(p.get("rules"), dict) and isinstance(p.get("name", ""), str)] if isinstance(found, list) else []
+
+
+def save_profiles(profiles):
+    profiles_file.parent.mkdir(parents=True, exist_ok=True)
+    write_atomic(profiles_file, json.dumps({"profiles": profiles}, indent=2, ensure_ascii=False) + "\n")
+
+
+def find(profiles, monitors_set, name):
+    return next((p for p in profiles if sorted(p["monitors"]) == monitors_set and p.get("name", "") == name), None)
+
+
+def chosen():
+    c = read(chosen_file)
+    found = c.get("chosen") if isinstance(c, dict) else None
+    return [e for e in found if isinstance(e, dict) and isinstance(e.get("monitors"), list) and isinstance(e.get("name"), str)] if isinstance(found, list) else []
+
+
+def in_use(monitors_set):
+    """The profile chosen by hand for these monitors, else "" (their own)."""
+    return next((e["name"] for e in chosen() if sorted(e["monitors"]) == monitors_set), "")
+
+
+def shown_for_now(monitors_set):
+    """The profile `use` shows on these monitors for now, or None."""
+    used = read(used_file)
+    return used.get("name") if isinstance(used, dict) and used.get("monitors") == monitors_set else None
+
+
+def picked_by_hand():
+    """A profile or change kept while `use` shows one: `apply` no longer puts that one back. `unuse`
+    still knows what the monitors showed before."""
+    used = read(used_file)
+    if isinstance(used, dict) and used.pop("name", None) is not None:
+        write_atomic(used_file, json.dumps(used) + "\n")
+
+
+def choose(monitors_set, name):
+    picked_by_hand()
+    rest = [e for e in chosen() if sorted(e["monitors"]) != monitors_set]
+    rest += [{"monitors": monitors_set, "name": name}] if name else []
+    chosen_file.parent.mkdir(parents=True, exist_ok=True)
+    write_atomic(chosen_file, json.dumps({"chosen": rest}, indent=2, ensure_ascii=False) + "\n")
+
+
+def held_by_lid():
+    """The outputs a closed lid switched off (hypr/drift/lid.lua's saved state): the lid turns them
+    on again, nothing here does."""
+    try:
+        text = lid_file.read_text()
+    except OSError:
+        return set()
+    return {m.group(1) for m in re.finditer(r'\{\s*output\s*=\s*"([^"]+)"([^}\n]*)\}', text) if "dpms" not in m.group(2)}
+
+
+def laptop_only(monitors, profiles, live_rules):
+    """The built-in "Laptop only" for a laptop with other monitors: its own screen as the laptop's
+    own profile has it (else as it is), at the top left; the others off."""
+    inside = [m for m in monitors if INTERNAL.match(m["name"])]
+    if len(inside) != 1 or len(monitors) < 2:
+        return None
+    alone = find(profiles, [ident(inside[0])], "") or {"rules": {}}
+    rules = {}
+    for m in monitors:
+        values = dict(live_rules[m["name"]])
+        values.pop("mirror", None)
+        if m is inside[0]:
+            values.update(alone["rules"].get(ident(m), {}))
+            values.update(position="0x0", disabled=False)
+            values.pop("mirror", None)
+        else:
+            values["disabled"] = True
+        rules[ident(m)] = values
+    return {"monitors": set_of(monitors), "name": LAPTOP_ONLY, "rules": rules}
+
+
+def choices(monitors, profiles):
+    """The profiles these monitors can switch to: their own first ("": stored or not), Laptop only
+    where it applies, then the named ones in the order they were made."""
+    now = set_of(monitors)
+    named = [p["name"] for p in profiles if sorted(p["monitors"]) == now and p.get("name")]
+    built = [LAPTOP_ONLY] if any(INTERNAL.match(m["name"]) for m in monitors) and len(monitors) > 1 and LAPTOP_ONLY not in named else []
+    return [{"name": "", "stored": bool(find(profiles, now, ""))}] + \
+        [{"name": n, "stored": False} for n in built] + [{"name": n, "stored": True} for n in named]
+
+
+def label(name):
+    return name or "Standard"
+
+
+def profiles_now():
+    """The profile in use and the choices of the monitors there are now, for Quick Settings."""
+    monitors = connected(query("monitors", "all"))
+    name = in_use(set_of(monitors)) if monitors else ""
+    return {"in_use": name, "label": label(name), "choices": choices(monitors, load_profiles()) if monitors else []}
+
+
+def next_profile():
+    """The key and the Quick Settings tile: the next profile of these monitors, asking in a
+    notification whether to keep it."""
+    now = profiles_now()
+    names = [c["name"] for c in now["choices"]]
+    if len(names) < 2:
+        notify("No other display profile", "These monitors have one arrangement. More: Settings → Displays.")
+        return
+    following = names[(names.index(now["in_use"]) + 1) % len(names)] if now["in_use"] in names else names[0]
+    switch(following, ask=True)
+
+
+def notify(title, body, *extra):
+    """A notification from Drift; with `extra` (notify-send's -A … --wait) the running process."""
+    try:
+        return subprocess.Popen(notify_args(title, body, icon="video-display", extra=extra),
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    except OSError:
+        return None
+
+
+def profile_for(monitors, profiles, name, live_rules):
+    now = set_of(monitors)
+    found = find(profiles, now, name)
+    if not found and name == LAPTOP_ONLY:
+        found = laptop_only(monitors, profiles, live_rules)
+    return found
+
+
+def turned_on(m, monitors):
+    """A rule that turns `m` on as it last ran (Hyprland keeps a disabled monitor's last mode and
+    place), or in its preferred mode when it never ran."""
+    if m.get("width"):
+        rule = {k: v for k, v in rule_of(m, 0, monitors).items() if k != "mirror"}
+    else:
+        rule = {"output": quote(selector(m)), "mode": '"preferred"', "position": '"auto"', "scale": '"auto"'}
+    return {**rule, "disabled": "false"}
+
+
+def target(monitors, profile, held):
+    """{connector: rule} for what the profile wants. A monitor it has no rule for keeps its rule in
+    monitors.lua (none: it is left as it is, but an internal screen comes on); one a closed lid holds
+    off is the lid's. At least one monitor stays on."""
+    rules = {}
+    for m in monitors:
+        if m["name"] in held:
+            continue
+        values = (profile or {}).get("rules", {}).get(ident(m))
+        if isinstance(values, dict):
+            rules[m["name"]] = restored(m, values)
+        elif saved_rule(m):
+            rules[m["name"]] = dict(saved_rule(m))
+    for m in monitors:
+        # An internal screen that is off with no rule for it: the lid's, which has let it go.
+        if INTERNAL.match(m["name"]) and m.get("disabled") and m["name"] not in held and m["name"] not in rules:
+            rules[m["name"]] = turned_on(m, monitors)
+    free = [m for m in monitors if m["name"] not in held]
+    if free and all(is_off(rules[m["name"]]) if m["name"] in rules else m.get("disabled") for m in free):
+        m = next((m for m in free if INTERNAL.match(m["name"])), free[0])
+        rules[m["name"]] = {**rules[m["name"]], "disabled": "false"} if m["name"] in rules else turned_on(m, monitors)
+    return rules
+
+
+def differs(m, rule, monitors):
+    """Whether the monitor does not run what the rule says (mode, place, scale, turn, on/off,
+    mirror). Colour, depth and VRR are not compared: the live values can be temporary."""
+    if is_off(rule) or m.get("disabled"):
+        return is_off(rule) != bool(m.get("disabled"))
+    v = {k: unquote(s) if unquote(s) is not None else s.strip() for k, s in rule.items()}
+    mode = re.fullmatch(r"(\d+)x(\d+)(?:@([\d.]+))?(?:Hz)?", v.get("mode", ""))
+    if mode and ((int(mode[1]), int(mode[2])) != (m["width"], m["height"])
+                 or (mode[3] and abs(float(mode[3]) - m.get("refreshRate", 0)) > 0.5)):
+        return True
+    at = re.fullmatch(r"(-?\d+)x(-?\d+)", v.get("position", ""))
+    if at and (int(at[1]), int(at[2])) != (m["x"], m["y"]):
+        return True
+    if re.fullmatch(r"\d*\.?\d+", v.get("scale", "")) and abs(float(v["scale"]) - m["scale"]) > 0.01:
+        return True
+    if v.get("transform", "").isdigit() and int(v["transform"]) != m.get("transform", 0):
+        return True
+    source = source_of(m, monitors)
+    wanted = v.get("mirror", "")
+    if not wanted:
+        return source is not None
+    return source is None or not (selector(source).startswith(wanted) if wanted.startswith("desc:") else source["name"] == wanted)
+
+
+def write_current(rules):
+    """The rules in effect, for hypr/drift/displays.lua to load after monitors.lua at a reload."""
+    runtime.mkdir(parents=True, exist_ok=True)
+    write_atomic(current_file, "-- Written by drift-displays: the display profile in use. Hyprland loads it at a reload.\nreturn {\n"
+                   + "".join("\t{ " + ", ".join(f"{k} = {v}" for k, v in live(r).items()) + " },\n" for r in rules) + "}\n")
+
+
+def remember(monitors_set, name, rules):
+    """Save `rules` (one per monitor, as applied) as the profile `name` of these monitors. A monitor
+    that is off keeps the mode the profile had for it."""
+    profiles = load_profiles()
+    entry = find(profiles, monitors_set, name)
+    if not entry:
+        entry = {"monitors": monitors_set, "name": name, "rules": {}}
+        profiles.append(entry)
+    old, entry["rules"] = entry["rules"], {}
+    for rule in rules:
+        output = unquote(rule.get("output", "")) or ""
+        key = output[5:] if output.startswith("desc:") else output
+        values = stored(rule)
+        if values.get("disabled") is True and isinstance(old.get(key), dict):
+            values = {**old[key], **{k: values[k] for k in ("disabled",)}}
+        entry["rules"][key] = values
+    save_profiles(profiles)
+
+
+def arranging():
+    pid = read(arranging_file)
+    return isinstance(pid, int) and alive(pid)
+
+
+def held_back():
+    """Why profiles are not applied now: a change waits for its answer, or nwg-displays is open."""
+    p = read(pending_file)
+    if p and not alive(p["pid"]):
+        settle(False, p["token"])
+        p = None
+    return bool(p) or arranging()
+
+
+def apply_profile():
+    """Put the profile of the monitors there are now into effect (only what differs). A change that
+    waits for its answer is waited for (the lid opened meanwhile must still find its screen on);
+    while nwg-displays is open nothing is applied."""
+    end = time.time() + timeout + 5
+    while held_back():
+        if arranging() or time.time() > end:
+            return
+        time.sleep(0.2)
+    with locked():
+        if pending_file.exists():
+            return
+        monitors = connected(query("monitors", "all"))
+        if not monitors:
+            return
+        now = set_of(monitors)
+        name = shown_for_now(now)
+        if name is None:
+            name = in_use(now)
+        default_vrr = query("getoption", "misc:vrr").get("int", 0)
+        live_rules = {m["name"]: stored(rule_of(m, default_vrr, monitors)) for m in monitors}
+        rules = target(monitors, profile_for(monitors, load_profiles(), name, live_rules), held_by_lid())
+        write_current(rules.values())
+        named = {m["name"]: m for m in monitors}
+        changes = [r for n, r in rules.items() if differs(named[n], r, monitors)]
+        if changes:
+            apply(changes)
+
+
+def live_rules_now():
+    monitors = connected(query("monitors", "all"))
+    default_vrr = query("getoption", "misc:vrr").get("int", 0)
+    return monitors, [rule_of(m, default_vrr, monitors) for m in monitors]
+
+
+def save_as(name=None):
+    """What the monitors show now becomes the profile `name` of these monitors (default: the one in
+    use), and the one in use."""
+    with locked():
+        monitors, rules = live_rules_now()
+        if not monitors:
+            return
+        now = set_of(monitors)
+        name = in_use(now) if name is None else name
+        remember(now, name, rules)
+        choose(now, name)
+        write_current(rules)
+
+
+def forget(name):
+    """Remove the named profile of these monitors; when it was in use, their own one comes back."""
+    if not name:
+        raise Refused("The standard profile stays.")
+    with locked():
+        monitors = connected(query("monitors", "all"))
+        now = set_of(monitors)
+        save_profiles([p for p in load_profiles() if not (sorted(p["monitors"]) == now and p.get("name") == name)])
+        back = in_use(now) == name
+        if back:
+            choose(now, "")
+    if back:
+        apply_profile()
+
+
+# The pending change
+
+@contextlib.contextmanager
+def locked():
+    runtime.mkdir(parents=True, exist_ok=True)
+    with open(runtime / "lock", "w") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        yield
+
+
+def read(path):
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def say(text):
+    runtime.mkdir(parents=True, exist_ok=True)
+    message_file.write_text(json.dumps({"text": text, "at": time.time()}))
+
+
+def apply(rules):
+    out = hyprctl("eval", " ".join(render(live(r)) for r in rules)).strip()
+    if out != "ok":
+        raise Refused("Hyprland refused the change: " + out[:200])
+
+
+def settle(keep, token=None):
+    """Answer the pending change. Kept: a switch makes that profile the one in use; any other change
+    is saved into the profile in use, and into monitors.lua when that is the monitors' own."""
+    with locked():
+        p = read(pending_file)
+        if not p or token not in (None, p["token"]):
+            return
+        pending_file.unlink()
+        if not keep:
+            apply([c["old"] for c in p["changes"]])
+            return
+        now, rules = p.get("monitors"), p.get("rules")
+        if p.get("switch") is not None:
+            choose(now, p["switch"])
+        else:
+            picked_by_hand()
+            name = in_use(now) if now is not None else ""
+            if not name:
+                save([(c["monitor"], c["new"]) for c in p["changes"]])
+            if now is not None and rules is not None:
+                remember(now, name, rules)
+        if rules is not None:
+            write_current(rules)
+
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return False
+    return True
+
+
+def begin():
+    """Locked, no change pending, nothing on screen that a mode change would hurt: the monitors."""
+    if pending_file.exists():
+        raise Refused("Answer the pending change first.")
+    monitors = connected(query("monitors", "all"))
+    why = blocked(monitors)
+    if why:
+        raise Refused(why)
+    return monitors, query("getoption", "misc:vrr").get("int", 0)
+
+
+def attempt(wanted, key, value):
+    for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+        signal.signal(sig, lambda *_: sys.exit(1))
+    with locked():
+        monitors, default_vrr = begin()
+        changes = plan(monitors, wanted, key, value, default_vrr)
+        if not changes:
+            return
+        rules = {m["name"]: rule_of(m, default_vrr, monitors) for m in monitors}
+        rules.update({m["name"]: new for m, _, new in changes})
+        token, deadline = pend(changes, {"monitors": set_of(monitors), "rules": list(rules.values())})
+    wait_for_answer(token, deadline, changes)
+
+
+def switch(name, ask=False):
+    """Switch these monitors to their profile `name` ("" their own), with the way back; `ask`: a
+    notification asks whether to keep it (the key and Quick Settings have no page to answer on)."""
+    for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+        signal.signal(sig, lambda *_: sys.exit(1))
+    with locked():
+        monitors, default_vrr = begin()
+        now, profiles = set_of(monitors), load_profiles()
+        if name not in [c["name"] for c in choices(monitors, profiles)]:
+            raise Refused(f"These monitors have no profile {name!r}.")
+        live_rules = {m["name"]: stored(rule_of(m, default_vrr, monitors)) for m in monitors}
+        rules = target(monitors, profile_for(monitors, profiles, name, live_rules), held_by_lid())
+        changes = [(m, rule_of(m, default_vrr, monitors), rules[m["name"]]) for m in monitors
+                   if m["name"] in rules and differs(m, rules[m["name"]], monitors)]
+        if not changes:
+            choose(now, name)
+            write_current(rules.values())
+            if ask:
+                notify(label(name), "The monitors already show it.")
+            return
+        token, deadline = pend(changes, {"monitors": now, "rules": list(rules.values()), "switch": name})
+    wait_for_answer(token, deadline, changes, label(name) if ask else None)
+
+
+def use(name):
+    """Show the profile `name` of these monitors now, without the countdown and without choosing it
+    (chosen.json stays): current.lua keeps it over a config reload, `unuse` goes back to what the
+    monitors showed before (kept in used.json). `apply` keeps showing it while the same monitors are
+    plugged in: switching one off here is a monitor that goes, for Hyprland."""
+    with locked():
+        monitors, default_vrr = begin()
+        profiles = load_profiles()
+        if name not in [c["name"] for c in choices(monitors, profiles)]:
+            raise Refused(f"These monitors have no profile {name!r}.")
+        live_rules = {m["name"]: stored(rule_of(m, default_vrr, monitors)) for m in monitors}
+        before = read(used_file) or {"monitors": set_of(monitors), "rules": {ident(m): live_rules[m["name"]] for m in monitors}}
+        write_atomic(used_file, json.dumps({**before, "name": name}) + "\n")
+        rules = target(monitors, profile_for(monitors, profiles, name, live_rules), held_by_lid())
+        write_current(rules.values())
+        named = {m["name"]: m for m in monitors}
+        changes = [r for n, r in rules.items() if differs(named[n], r, monitors)]
+        if changes:
+            apply(changes)
+
+
+def unuse():
+    """Back from `use`: each monitor as it was before, when the same monitors are there; else (or
+    without a `use` to go back from) the chosen profile of the monitors there are now."""
+    before = read(used_file)
+    used_file.unlink(missing_ok=True)
+    if not isinstance(before, dict) or not isinstance(before.get("rules"), dict):
+        apply_profile()
+        return
+    with locked():
+        monitors = connected(query("monitors", "all"))
+        if not monitors or set_of(monitors) != before.get("monitors"):
+            monitors = None
+        else:
+            rules = target(monitors, before, held_by_lid())
+            write_current(rules.values())
+            named = {m["name"]: m for m in monitors}
+            changes = [r for n, r in rules.items() if differs(named[n], r, monitors)]
+            if changes:
+                apply(changes)
+    if monitors is None:
+        apply_profile()
+
+
+def pend(changes, extra):
+    token = f"{os.getpid()}-{time.time_ns()}"
+    message_file.unlink(missing_ok=True)
+    deadline = time.time() + timeout
+    pending_file.write_text(json.dumps({
+        "token": token, "pid": os.getpid(), "deadline": deadline,
+        "changes": [{"monitor": {"name": m["name"], "description": m["description"]}, "old": a, "new": b} for m, a, b in changes],
+        **extra,
+    }))
+    return token, deadline
+
+
+def wait_for_answer(token, deadline, changes, ask=None):
+    """Apply, then go back at the deadline unless an answer came: `keep` or `revert`, or with `ask`
+    the notification's Keep or Revert (dismissed: the deadline decides)."""
+    asker = None
+    try:
+        apply([new for _, _, new in changes])
+        if ask:
+            asker = notify(ask, f"Going back in {round(timeout)} s unless you keep it.", "-t", str(int(timeout * 1000)),
+                           "-A", "keep=Keep", "-A", "revert=Revert", "--wait")
+        while time.time() < deadline:
+            p = read(pending_file)
+            if not p or p["token"] != token:
+                return
+            if asker and asker.poll() is not None:
+                answer = asker.stdout.read().strip()
+                asker = None
+                if answer in ("keep", "revert"):
+                    settle(answer == "keep", token)
+                    return
+            time.sleep(0.1)
+    finally:
+        if asker:
+            asker.terminate()
+        settle(False, token)
+
+
+def state():
+    p = read(pending_file)
+    if p and not alive(p["pid"]):
+        settle(False, p["token"])
+        p = None
+    monitors = query("monitors", "all")
+    default_vrr = query("getoption", "misc:vrr").get("int", 0)
+    later = overrides(monitors)
+    for m in monitors:
+        o = later.get(description(m))
+        m["overridden_by"] = {k: v for k, v in o.items() if k != "rule"} if o and (not o["maybe"] or in_effect(m, o["rule"])) else None
+        m["settings"] = settings_of(m, default_vrr)
+        m["id_description"] = ident(m)
+        source = source_of(m, monitors)
+        m["mirror_description"] = ident(source) if source else ""
+    message = read(message_file)
+    plugged = connected(monitors)
+    now = set_of(plugged)
+    return {
+        "monitors": monitors,
+        "profiles": {"in_use": in_use(now), "choices": choices(plugged, load_profiles()) if plugged else []},
+        "pending": {"left": max(0, round(p["deadline"] - time.time()))} if p else None,
+        "blocked": blocked(monitors),
+        "message": message["text"] if message and time.time() - message["at"] < 8 else "",
+    }
+
+
+def too_old():
+    """Why nwg-displays can't be used here, "" when it can: before 0.4.3 (deps.json's minVersion;
+    Ubuntu 26.04 ships 0.3.26) it writes only monitors.conf, which Drift does not load, so an
+    arrangement is lost at the next reload. Not installed is no reason here: the launch says so."""
+    from drift_lib import deps
+    tool = os.environ.get("NWG_DISPLAYS", "nwg-displays")
+    entry = next(e for e in deps.load()["deps"] if e["id"] == "nwg-displays")
+    entry = dict(entry, check={"command": tool}, minVersion=dict(entry["minVersion"], argv=[tool, *entry["minVersion"]["argv"][1:]]))
+    found = deps.too_old(entry)
+    if not found:
+        return ""
+    return f"Arrange displays needs nwg-displays {entry['minVersion']['min']} or newer: {found} here saves no monitors.lua, so its arrangement would be lost. `drift deps` prints how to build a newer one."
+
+
+def arrange():
+    """nwg-displays, so that what it saves is safe: monitors by description (`use-desc`) and a
+    monitors.lua with content, because its 10 s revert only restores a file that had some."""
+    why = too_old()
+    if why:
+        say(why)
+        sys.exit(why)
+    settings = config / "nwg-displays/config"
+    values = read(settings) or {}
+    if values.get("use-desc") is not True:
+        values["use-desc"] = True
+        settings.parent.mkdir(parents=True, exist_ok=True)
+        settings.write_text(json.dumps(values, indent=2))
+    if not lua.is_file() or not lua.read_text().strip():
+        save([])
+    tool = os.environ.get("NWG_DISPLAYS", "nwg-displays")
+    # While it is open, a reload takes what it saved, not the profile, and no profile is applied.
+    runtime.mkdir(parents=True, exist_ok=True)
+    arranging_file.write_text(str(os.getpid()))
+    for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+        signal.signal(sig, lambda *_: sys.exit(1))
+    try:
+        code = subprocess.run([tool, "-m", str(config / "hypr/monitors.conf")]).returncode
+    finally:
+        arranging_file.unlink(missing_ok=True)
+    # What it left on screen is the arrangement of these monitors now.
+    try:
+        save_as()
+    except (OSError, ValueError, subprocess.SubprocessError) as e:
+        print(f"drift-displays: the arrangement was not saved as a profile: {e}", file=sys.stderr)
+    sys.exit(code)
+
+
+def main(args):
+    if not args:
+        arrange()
+    elif args == ["can-arrange"]:
+        why = too_old()
+        print(json.dumps({"ok": not why, "why": why}))
+    elif args == ["state"]:
+        print(json.dumps(state()))
+    elif args in (["keep"], ["revert"]):
+        settle(args == ["keep"])
+    elif args == ["apply"]:
+        apply_profile()
+    elif args == ["unuse"]:
+        try:
+            unuse()
+        except Refused as e:
+            sys.exit(str(e))
+    elif args == ["profiles"]:
+        print(json.dumps(profiles_now()))
+    elif args == ["next"]:
+        try:
+            next_profile()
+        except Refused as e:
+            notify("Display profile not switched", str(e))
+            sys.exit(str(e))
+    elif (args[0], len(args)) in (("try", 4), ("profile", 2), ("use", 2), ("save", 1), ("save", 2), ("forget", 2)):
+        run = {"try": attempt, "profile": switch, "use": use, "save": save_as, "forget": forget}[args[0]]
+        try:
+            run(*args[1:])
+        except Refused as e:
+            say(str(e))
+            sys.exit(str(e))
+    else:
+        sys.exit(usage(__doc__, args))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

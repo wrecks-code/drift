@@ -1,0 +1,25 @@
+#!/bin/sh
+# A stand-in for cliphist with three entries; logs what it was asked to change.
+log="$HOME/calls.log"
+case "$1" in
+list)
+    # With $HOME/slow: answers late and with a newer entry 5 (the list kept from before is stale).
+    if [ -e "$HOME/slow" ]; then
+        sleep 1
+        printf '5\tfresh entry\n'
+    fi
+    printf '4\tfile:///tmp/a%%20b.png file:///tmp/c.mp4\n3\t[[ binary data 1 KiB png 1x1 ]]\n2\thttps://example.org\n1\tline one line two\n'
+    ;;
+decode)
+    # Entry 1 decodes late, as under load: its pin's file comes after the pinned entry is listed
+    # and previewed (the preview reads it again once it is there).
+    [ "$2" = 1 ] && sleep 0.4
+    case "$2" in
+    3) printf '\211PNG\r\n\032\n\000\000\000\rIHDR\000\000\000\001\000\000\000\001\010\000\000\000\000:~\233U\000\000\000\nIDATx\234ch\000\000\000\202\000\201w\315r\266\000\000\000\000IEND\256B`\202' ;;
+    1) printf 'line one\nline two\n' ;;
+    *) printf 'x' ;;
+    esac
+    ;;
+delete) echo "delete $(cat)" >>"$log" ;;
+wipe) echo wipe >>"$log" ;;
+esac

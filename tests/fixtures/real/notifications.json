@@ -1,0 +1,238 @@
+{
+ "none": [],
+ "one": [
+  {
+   "app": "Mail",
+   "summary": "Neue Nachricht",
+   "body": "Hallo"
+  }
+ ],
+ "manyFromOne": [
+  {
+   "app": "Chat",
+   "summary": "Message 0",
+   "body": "text"
+  },
+  {
+   "app": "Chat",
+   "summary": "Message 1",
+   "body": "text"
+  },
+  {
+   "app": "Chat",
+   "summary": "Message 2",
+   "body": "text"
+  },
+  {
+   "app": "Chat",
+   "summary": "Message 3",
+   "body": "text"
+  },
+  {
+   "app": "Chat",
+   "summary": "Message 4",
+   "body": "text"
+  },
+  {
+   "app": "Chat",
+   "summary": "Message 5",
+   "body": "text"
+  },
+  {
+   "app": "Chat",
+   "summary": "Message 6",
+   "body": "text"
+  },
+  {
+   "app": "Chat",
+   "summary": "Message 7",
+   "body": "text"
+  },
+  {
+   "app": "Chat",
+   "summary": "Message 8",
+   "body": "text"
+  },
+  {
+   "app": "Chat",
+   "summary": "Message 9",
+   "body": "text"
+  },
+  {
+   "app": "Chat",
+   "summary": "Message 10",
+   "body": "text"
+  },
+  {
+   "app": "Chat",
+   "summary": "Message 11",
+   "body": "text"
+  },
+  {
+   "app": "Chat",
+   "summary": "Message 12",
+   "body": "text"
+  },
+  {
+   "app": "Chat",
+   "summary": "Message 13",
+   "body": "text"
+  },
+  {
+   "app": "Chat",
+   "summary": "Message 14",
+   "body": "text"
+  },
+  {
+   "app": "Chat",
+   "summary": "Message 15",
+   "body": "text"
+  },
+  {
+   "app": "Chat",
+   "summary": "Message 16",
+   "body": "text"
+  },
+  {
+   "app": "Chat",
+   "summary": "Message 17",
+   "body": "text"
+  },
+  {
+   "app": "Chat",
+   "summary": "Message 18",
+   "body": "text"
+  },
+  {
+   "app": "Chat",
+   "summary": "Message 19",
+   "body": "text"
+  },
+  {
+   "app": "Chat",
+   "summary": "Message 20",
+   "body": "text"
+  },
+  {
+   "app": "Chat",
+   "summary": "Message 21",
+   "body": "text"
+  },
+  {
+   "app": "Chat",
+   "summary": "Message 22",
+   "body": "text"
+  },
+  {
+   "app": "Chat",
+   "summary": "Message 23",
+   "body": "text"
+  },
+  {
+   "app": "Chat",
+   "summary": "Message 24",
+   "body": "text"
+  },
+  {
+   "app": "Chat",
+   "summary": "Message 25",
+   "body": "text"
+  },
+  {
+   "app": "Chat",
+   "summary": "Message 26",
+   "body": "text"
+  },
+  {
+   "app": "Chat",
+   "summary": "Message 27",
+   "body": "text"
+  },
+  {
+   "app": "Chat",
+   "summary": "Message 28",
+   "body": "text"
+  },
+  {
+   "app": "Chat",
+   "summary": "Message 29",
+   "body": "text"
+  },
+  {
+   "app": "Chat",
+   "summary": "Message 30",
+   "body": "text"
+  },
+  {
+   "app": "Chat",
+   "summary": "Message 31",
+   "body": "text"
+  },
+  {
+   "app": "Chat",
+   "summary": "Message 32",
+   "body": "text"
+  },
+  {
+   "app": "Chat",
+   "summary": "Message 33",
+   "body": "text"
+  },
+  {
+   "app": "Chat",
+   "summary": "Message 34",
+   "body": "text"
+  },
+  {
+   "app": "Chat",
+   "summary": "Message 35",
+   "body": "text"
+  },
+  {
+   "app": "Chat",
+   "summary": "Message 36",
+   "body": "text"
+  },
+  {
+   "app": "Chat",
+   "summary": "Message 37",
+   "body": "text"
+  },
+  {
+   "app": "Chat",
+   "summary": "Message 38",
+   "body": "text"
+  },
+  {
+   "app": "Chat",
+   "summary": "Message 39",
+   "body": "text"
+  }
+ ],
+ "body": [
+  {
+   "app": "Calendar",
+   "summary": "Meeting",
+   "body": "Line one\nLine two\n<a href=\"https://example.org\">Join</a>"
+  }
+ ],
+ "noSummary": [
+  {
+   "app": "Updates",
+   "summary": "",
+   "body": "Only a body"
+  }
+ ],
+ "longActions": [
+  {
+   "app": "Mail",
+   "summary": "Reply needed",
+   "body": "x",
+   "actions": [
+    "Reply to everyone in the thread",
+    "Mark as read and archive",
+    "Open in the browser window"
+   ]
+  }
+ ]
+}
