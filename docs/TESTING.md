@@ -16,8 +16,10 @@ and the entry point for a run on a fresh checkout. Setting up the copy takes und
 
 - **pre-commit**: `drift test --staged`, lint plus the suites the staged files can break, in
   seconds for a doc or a single part. The table is `PREFIXES` (with the rules for `parts/<id>/` and
-  `surfaces/<id>/`) in `bin/drift_lib/testing.py`: docs and the README run lint only; a part runs
-  `unit selftest probe bar barhost settingsapp settingslayout` and its own suite; a surface `unit selftest probe shells`,
+  `surfaces/<id>/`) in `bin/drift_lib/testing.py`: docs and the README run lint only; a part's
+  `Settings.qml` runs `unit settingsapp settingslayout`, its other QML `unit`, the bar's suites and `barhost` (and the settings
+  app's when a page names the type), its other files (part.json, defaults, programs) all of these with `selftest` and `probe`, each
+  with its own suite; a surface's QML runs `unit shells`, its other files `selftest` and `probe` too, each with
   its own and its part's `suites`; `kit/`, `bin/drift_lib/testing.py` and any file no rule maps run everything. A part also
   runs the suites whose tests import it (`import "parts/<id>"` under `tests/qml/`), and those named
   under `suites` in its part.json (`tests/unit/test_suites.py` holds that list to the imports); a
@@ -209,8 +211,9 @@ then once more at `QT_SCALE_FACTOR=2`. One generic check for every page, no page
 `drift test settingswindow` opens the real settings window floating on a headless sway: large, inside
 the work area of three monitor sizes, and with the size it was dragged to after closing and opening.
 
-`drift test surfacelayout` does the same for every bar popout: each in a `PopoutCard` as the
-bar shows it, at bar Size Small, Normal and Large and at `QT_SCALE_FACTOR` 1 and 2, on the fixture
+`drift test popoutlayout` (`popoutlayout2x` at `QT_SCALE_FACTOR` 2; the surfaces: `surfacelayout`,
+`surfacelayout2x`) does the same for every bar popout: each in a `PopoutCard` as the
+bar shows it, at bar Size Small, Normal and Large, on the fixture
 monitors (0, 1 and 3 of them), the meetings and all-day events titled like the fixture's windows, the
 power profiles from the powerprofiles suite's fake (three profiles, a battery). Its checks live in
 `tests/qml/surfacelayout/layout.js`, for any item tree: a text inside its box and off its edge, no

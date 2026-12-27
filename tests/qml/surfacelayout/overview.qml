@@ -7,7 +7,7 @@ import "standins.js" as StandIns
 // like real windows (tests/fixtures/real/window-titles.json), each with windows titled so, at the
 // Size slider's smallest, default and largest card (15, 30, 45 % of the screen), with app icons and
 // no live previews (no GL offscreen). bin/drift_lib/testing.py gives the stand-in Hyprland the
-// workspaces (OVERVIEW_LAYOUT_HYPR); `drift test surfacelayout` runs it at QT_SCALE_FACTOR 1 and 2 on
+// workspaces (OVERVIEW_LAYOUT_HYPR); `drift test surfacelayout` (surfacelayout2x) runs it at QT_SCALE_FACTOR 1 (2) on
 // three monitors; the checks are layout.js's (LayoutCheck.qml).
 ShellRoot {
     Overview {

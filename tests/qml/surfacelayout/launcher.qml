@@ -7,7 +7,7 @@ import "standins.js" as StandIns
 // The launcher laid out on real-shaped content: its search and results on one monitor at
 // Size Small, Normal and Large: empty, many results with a settings page among them, and the
 // fixture app with a 60-character name (tests/fixtures/real/apps.json).
-// `drift test surfacelayout` runs it at QT_SCALE_FACTOR 1 and 2 (bin/drift_lib/testing.py,
+// `drift test surfacelayout` (surfacelayout2x) runs it at QT_SCALE_FACTOR 1 (2) (bin/drift_lib/testing.py,
 // run_surface_layouts); the checks are layout.js's (LayoutCheck.qml).
 ShellRoot {
     Launcher {

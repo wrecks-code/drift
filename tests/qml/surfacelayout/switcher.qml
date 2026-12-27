@@ -6,7 +6,7 @@ import "standins.js" as StandIns
 // The window switcher laid out on real-shaped content: its cells on one monitor at Size
 // Small, Normal and Large, titled like real windows (tests/fixtures/real/window-titles.json: 300
 // characters, right-to-left, CJK, emoji, empty, markup; bin/drift_lib/testing.py gives them to the
-// stand-in Hyprland). `drift test surfacelayout` runs it at QT_SCALE_FACTOR 1 and 2; the checks
+// stand-in Hyprland). `drift test surfacelayout` (surfacelayout2x) runs it at QT_SCALE_FACTOR 1 (2); the checks
 // are layout.js's (LayoutCheck.qml).
 ShellRoot {
     Switcher {

@@ -682,9 +682,9 @@ LAYOUT_RUNS = [(size, scale, mons) for (size, scale), mons in zip([(z, c) for c 
                                                                    ["monitors-1.json", "monitors-3.json", "monitors-0.json"] * 2)]
 
 
-def run_surface_layout(reg):
+def run_popout_layout(reg, scale):
     """Every bar popout laid out on real-shaped content (tests/qml/surfacelayout/popouts.qml),
-    at each bar Size and scale of LAYOUT_RUNS, on the fixture monitors (tests/fixtures/real)."""
+    at each bar Size of LAYOUT_RUNS with that `scale`, on the fixture monitors (tests/fixtures/real)."""
     if not shutil.which("dbus-run-session"):
         report("FAIL", "headless popout layout: dbus-run-session missing (package dbus); never run against the session bus")
         return
@@ -697,7 +697,7 @@ def run_surface_layout(reg):
     script = ('export DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"; "$3" "$1" serve & '
               'n=0; until "$3" "$1" ping 2>/dev/null; do n=$((n+1)); [ $n -gt 100 ] && exit 1; sleep 0.1; done; '
               'exec qs -p "$2"')
-    for size, scale, mons in LAYOUT_RUNS:
+    for size, _, mons in (r for r in LAYOUT_RUNS if r[1] == scale):
         laptop = layouts()["laptop"]
         laptop.setdefault("driftBar", {}).update({"leftItems": "", "centerItems": "", "rightItems": list(ids), "size": size})
         laptop.setdefault("driftPerformanceMonitor", {}).update({"cpuShow": "always", "ramShow": "always", "showTopApp": True})  # its popout opens with rows
@@ -715,8 +715,6 @@ def run_surface_layout(reg):
                        "DRIFT_FAKE_PROFILES=power-saver,balanced,performance", "DRIFT_FAKE_BATTERY=1", "DRIFT_FAKE_CHARGE_LIMIT=1", "DRIFT_FAKE_DEVICES=1",
                        "sh", "-c", script, "sh", str(TESTS / "qml/powerprofiles/fake_power.py"), str(tmp / "popouts.qml"), py], 90)[1]
         headless_result(f"headless popout layout at {size}, scale {scale} (every bar popout, Quick Settings' pages and the notification list on real-shaped content, {mons})", out)
-    for scale in ("1", "2"):
-        run_surface_layouts(scale)
 
 
 def run_surface_layouts(scale):
@@ -1864,7 +1862,10 @@ def run_selftest():
 STATIC = ("unit", "selftest")
 SUITES = {
     "selftest": run_selftest,
-    "surfacelayout": lambda: run_surface_layout(registry()),
+    "popoutlayout": lambda: run_popout_layout(registry(), "1"),
+    "popoutlayout2x": lambda: run_popout_layout(registry(), "2"),
+    "surfacelayout": lambda: run_surface_layouts("1"),
+    "surfacelayout2x": lambda: run_surface_layouts("2"),
     "unit": run_unit,
     "try": run_try,
     "notifications": lambda: run_notifications(registry()),
@@ -2011,8 +2012,11 @@ SUITES.update(own_suites())
 ALL = None
 LINT_ONLY = ()
 # The bar's runs, split so they go side by side.
-BAR = ("bar", "barnarrow", "bardefault", "barseparators", "barbusy", "barkeys", "barbaselinesmall", "barbaselinenormal", "barbaselinelarge", "surfacelayout")
-PART_BASE = ("unit", "selftest", "probe", *BAR, "barhost", "settingsapp", "settingslayout")
+BAR = ("bar", "barnarrow", "bardefault", "barseparators", "barbusy", "barkeys", "barbaselinesmall", "barbaselinenormal", "barbaselinelarge", "popoutlayout", "popoutlayout2x")
+# The surfaces on real-shaped content, a run for each scale.
+LAYOUTS = ("surfacelayout", "surfacelayout2x")
+PAGES = ("settingsapp", "settingslayout")
+PART_BASE = ("unit", "selftest", "probe", *BAR, "barhost", *PAGES)
 
 
 def declared_suites(pid):
@@ -2070,6 +2074,8 @@ def core_links():
 
 # shells: every surface's real shell.qml.
 SURFACE_BASE = ("unit", "selftest", "probe", "shells")
+# Its drawing alone: no command reads it.
+SURFACE_QML = ("unit", "shells")
 # The surfaces surfacelayout lays out (SURFACE_LAYOUTS): an edit of one runs it too.
 LAYOUT_SURFACES = tuple(n for n in SURFACE_LAYOUTS if n != "prompts")
 
@@ -2113,13 +2119,34 @@ PREFIXES = {
     "tests/qml/settings.qml": ("settings",), "tests/qml/settings/": ("settings",), "tests/qml/outside.qml": ("settings",),
     "tests/qml/wifi/": ("wifiprompt",), "tests/qml/bluetooth/": ("bluetooth",), "tests/qml/powerprofiles/": ("powerprofiles",), "tests/qml/notify/": ("notifications",), "tests/qml/settingsapp/": ("settingsapp", "barlayout"), "tests/qml/settingslayout/": ("settingslayout",), "tests/fixtures/": ("settingslayout",),
     "tests/qml/bar/": BAR,
-    "tests/qml/surfacelayout/": ("surfacelayout", "notifications"), "tests/qml/powerprofiles/fake_power.py": ("powerprofiles", "surfacelayout"), "tests/fixtures/real/": ("settingslayout", "surfacelayout", "switcher", "launcher", "notifications"),
+    "tests/qml/surfacelayout/popouts.qml": ("popoutlayout", "popoutlayout2x"),
+    **{f"tests/qml/surfacelayout/{n}.qml": LAYOUTS for n in SURFACE_LAYOUTS},
+    "tests/qml/surfacelayout/": ("popoutlayout", "popoutlayout2x", *LAYOUTS, "notifications"), "tests/qml/powerprofiles/fake_power.py": ("powerprofiles", "popoutlayout", "popoutlayout2x"), "tests/fixtures/real/": ("settingslayout", "popoutlayout", "popoutlayout2x", *LAYOUTS, "switcher", "launcher", "notifications"),
     **{f"tests/qml/{n}/": (n,) for n in ("barhost", "calm", "clipboard", "osd", "polkit", "greeter", "power", "switcher", "launcher", "hyprevents", "dockmenu", "overview", "dock", "newapp")},
     # The stand-ins of the three-monitor suites.
-    "tests/qml/StandInPanel.qml": ("switcher", "launcher", "overview", "dock", "surfacelayout"),
-    "tests/qml/standins.js": ("switcher", "launcher", "overview", "dock", "surfacelayout"),
-    "tests/qml/fake_hypr.py": ("switcher", "launcher", "hyprevents", "overview", "dock", "surfacelayout"),
+    "tests/qml/StandInPanel.qml": ("switcher", "launcher", "overview", "dock", *LAYOUTS),
+    "tests/qml/standins.js": ("switcher", "launcher", "overview", "dock", *LAYOUTS),
+    "tests/qml/fake_hypr.py": ("switcher", "launcher", "hyprevents", "overview", "dock", *LAYOUTS),
 }
+
+
+@lru_cache(maxsize=1)
+def page_types():
+    """The types the settings pages draw: which of a part's own files are among them."""
+    pages = [*PARTS.glob("*/Settings.qml"), *(SURFACES / "settings").rglob("*.qml")]
+    return frozenset(re.findall(r"\b([A-Z]\w*)\s*\{", " ".join(p.read_text() for p in pages)))
+
+
+def part_base(pid, name):
+    """The suites a file of a part can break, whatever the part. Its drawing (*.qml) runs where it is
+    drawn: a settings page in the settings app, the rest in the bar, and in the settings app too
+    when a page names it. Everything else (part.json, defaults, programs) is also read by the
+    commands: selftest and probe. The full run on main covers what a change does beyond that."""
+    if not name.endswith(".qml"):
+        return PART_BASE
+    if name == "Settings.qml":
+        return ("unit", *PAGES)
+    return ("unit", *BAR, "barhost", *(PAGES if name[:-4] in page_types() else ()))
 
 
 def suites_of(path):
@@ -2131,10 +2158,10 @@ def suites_of(path):
     if bits[0] in ("parts", "surfaces") and len(bits) > 2 and path.endswith(".md"):
         return LINT_ONLY  # a part's README.md: nothing runs it
     if bits[0] in ("parts", "surfaces") and len(bits) > 2:
-        base = PART_BASE if bits[0] == "parts" else SURFACE_BASE
+        base = part_base(bits[1], bits[-1]) if bits[0] == "parts" else SURFACE_QML if path.endswith(".qml") else SURFACE_BASE
         extra = part_suites(bits[1]) if bits[0] == "parts" else declared_suites(surface_parts().get(bits[1], ""))
         own = (bits[1],) if bits[1] in SUITES else ()
-        laid = ("surfacelayout",) if bits[0] == "surfaces" and bits[1] in LAYOUT_SURFACES else ()
+        laid = LAYOUTS if bits[0] == "surfaces" and bits[1] in LAYOUT_SURFACES else ()
         return tuple(dict.fromkeys(base + own + extra + laid))
     hits = [p for p in PREFIXES if path == p or (p.endswith("/") and path.startswith(p))]
     if not hits and bits[:2] == ["tests", "qml"] and len(bits) > 3 and own_test(bits[2]).is_file() and bits[2] in SUITES:

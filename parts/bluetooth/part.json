@@ -10,5 +10,5 @@
     "group": "Devices",
     "helpers": ["drift-bt-agent"],
     "needs": ["bluez", "python-gobject"],
-    "suites": ["shells", "surfacelayout", "notifications"]
+    "suites": ["shells", "surfacelayout", "surfacelayout2x", "notifications"]
 }

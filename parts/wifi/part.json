@@ -17,6 +17,7 @@
         "wifiprompt",
         "shells",
         "surfacelayout",
+        "surfacelayout2x",
         "notifications"
     ],
     "needs": ["nm-connection-editor", "nmcli", "python-gobject", "qrencode", "libnotify"]

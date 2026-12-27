@@ -62,23 +62,28 @@ def read_text(path, errors=None):
     return _read_text(path, errors, st.st_mtime_ns, st.st_size)
 
 
+@functools.lru_cache(maxsize=None)
+def listing(repo):
+    """(path, its text) of every file and link of the repo, sorted, asked once per run: about a hundred
+    rules ask for the files below some folder."""
+    found = git_listing()
+    if found is None:
+        found = []
+        for root, dirs, files in os.walk(repo):
+            r = Path(root)
+            dirs[:] = [d for d in dirs if d != ".git" and not (r / d / ".git").exists() and r / d != repo / WORKTREE]
+            found += [r / f for f in files]
+            found += [r / d for d in dirs if (r / d).is_symlink()]
+    return tuple((f, str(f)) for f in sorted(found))
+
+
 def repo_files(under=None):
     """The files and links of this repo below `under`: tracked ones plus untracked ones git does not ignore.
     Never walks into the issue-lane worktree folder, another git worktree or any ignored folder. In a copy without
     .git (the clean-copy test run) it walks the folders and skips `.git`, WORKTREE and any folder
     that has a `.git` of its own."""
-    under = Path(under or REPO)
-    listing = git_listing()
-    if listing is not None:
-        found = [f for f in listing if f.is_symlink() or f.is_file()]
-    else:
-        found = []
-        for root, dirs, files in os.walk(REPO):
-            r = Path(root)
-            dirs[:] = [d for d in dirs if d != ".git" and not (r / d / ".git").exists() and r / d != REPO / WORKTREE]
-            found += [r / f for f in files]
-            found += [r / d for d in dirs if (r / d).is_symlink()]
-    return sorted(f for f in found if f == under or under in f.parents)
+    under = str(Path(under or REPO))
+    return [f for f, name in listing(REPO) if (name == under or name.startswith(under + "/")) and (f.is_symlink() or f.is_file())]
 
 
 def settings_groups():

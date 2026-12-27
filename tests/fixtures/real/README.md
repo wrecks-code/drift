@@ -12,5 +12,5 @@ Made up, but in the shape real machines have: what broke layouts that tidy demo 
 A settings.json with a stored value that is not the default for every part is made from the parts' defaults when the test starts (`real_settings()` in `bin/drift_lib/testing.py`).
 
 A new suite that draws content uses these, not its own tidy copy. Who reads them: `settingslayout`
-(monitors-3, monitors-gone), `surfacelayout` (window titles, apps, notifications, monitors-0, -1, -3), the notification
+(monitors-3, monitors-gone), `popoutlayout` and `surfacelayout` (window titles, apps, notifications, monitors-0, -1, -3), the notification
 popups (notifications), the switcher (window titles), the launcher (apps).

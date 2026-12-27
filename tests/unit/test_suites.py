@@ -23,8 +23,8 @@ class SuitesOf(unittest.TestCase):
         self.assertEqual(suites_for(["docs/PROCESS.md", "docs/MEMORY.md", "README.md"]), ([], None))
 
     def test_a_part_runs_the_bar_settings_and_its_own_suite(self):
-        got = suites_of("parts/time/Widget.qml")
-        self.assertEqual(set(got), set(PART_BASE))
+        for path in ("parts/time/part.json", "parts/time/defaults.js"):
+            self.assertEqual(set(suites_of(path)), set(PART_BASE), path)
         self.assertIn("osd", suites_of("parts/osd/Settings.qml"))
         self.assertIn("wifiprompt", suites_of("parts/wifi/SecretPrompt.qml"))
         self.assertIn("bluetooth", suites_of("parts/bluetooth/PairCard.qml"))
@@ -40,6 +40,18 @@ class SuitesOf(unittest.TestCase):
         self.assertIn("power", suites_of("parts/quickSettings/PowerPage.qml"))
         self.assertIn("notifications", suites_of("parts/power/Settings.qml"))
         self.assertIn("calm", suites_of("parts/privacyIndicator/Widget.qml"))
+
+    def test_a_parts_drawing_runs_where_it_is_drawn(self):
+        """The bar's or the settings app's suites, not both, and no self-test of the commands."""
+        widget, page = suites_of("parts/time/Widget.qml"), suites_of("parts/time/Settings.qml")
+        self.assertLessEqual({"unit", "barhost", *testing.BAR}, set(widget))
+        self.assertFalse({"selftest", *testing.PAGES} & set(widget))
+        self.assertLessEqual({"unit", *testing.PAGES}, set(page))
+        self.assertFalse({"selftest", "bar", "popoutlayout"} & set(page))
+        with mock.patch.object(testing, "page_types", lambda: {"Face"}):
+            self.assertLess({"bar", "settingsapp"}, set(suites_of("parts/time/Face.qml")), "a type a page draws too")
+        self.assertNotIn("selftest", suites_of("surfaces/osd/Card.qml"))
+        self.assertIn("selftest", suites_of("surfaces/osd/drift-osd.js"))
 
     def test_a_part_file_linked_into_the_kit_is_kit_code(self):
         for path in ("parts/style/defaults.js", "parts/region/defaults.js", "parts/region/dates.js", "parts/power/defaults.js"):

@@ -9,7 +9,7 @@ import "parts/notificationBell/defaults.js" as BellD
 
 // Headless layout check of every bar popout on real-shaped content: each built-in widget's
 // popout in a PopoutCard as PopoutLayer shows it, offscreen, at the bar Size of settings.json;
-// `drift test surfacelayout` runs it at Small, Normal and Large, at QT_SCALE_FACTOR 1 and 2, on the
+// `drift test popoutlayout` (popoutlayout2x: QT_SCALE_FACTOR 2) runs it at Small, Normal and Large, on the
 // fixture monitors (tests/fixtures/real: $DRIFT_FIXTURE_MONITORS through its hyprctl stand-in).
 // The lists are filled from the fixtures: meetings and all-day events titled like real windows
 // (window-titles.json); last the list behind the bell with notifications.json. The checks
