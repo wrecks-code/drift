@@ -50,6 +50,12 @@ class Schemas(unittest.TestCase):
                          ['zone: one of "left", "center", "right", not "top"', "popoutWidth: at least 1", "extra: unknown key"])
         self.assertEqual(schema.problems({}, schema.load("widget")), [])
 
+    def test_a_drop_ins_programs_are_a_list_of_names(self):
+        shape = schema.load("widget")
+        self.assertEqual(schema.problems({"needs": ["curl", "notify-send", "lua5.4", "g++"]}, shape), [])
+        for wrong in ("curl", {"curl": "7"}, [1], [""], ["curl -s"], ["/usr/bin/curl"], ["../curl"], ["curl; reboot"], ["curl", "curl"]):
+            self.assertTrue(schema.problems({"needs": wrong}, shape), wrong)
+
 
 if __name__ == "__main__":
     unittest.main()

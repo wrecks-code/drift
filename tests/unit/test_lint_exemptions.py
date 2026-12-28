@@ -2,6 +2,7 @@
 and must excuse something; the motion rule holds per animation; a size property of a file's own is
 a size; lint reads the repo only, `drift doctor` the user's drop-ins.
 Run: python3 -m unittest discover -s tests/unit -p 'test_*.py'"""
+import json
 import sys
 import tempfile
 import unittest
@@ -13,13 +14,13 @@ sys.path.insert(0, str(BIN))
 from drift_lib import common, doctor, lint  # noqa: E402
 
 
-def reported(fn, *args):
+def reported(fn, *args, at="FAIL"):
     out = []
     with mock.patch.object(lint, "report", lambda level, msg: out.append((level, msg))), \
             mock.patch.object(doctor, "report", lambda level, msg: out.append((level, msg))), \
             mock.patch.object(lint, "rel", lambda f: str(f)):
         fn(*args)
-    return [m for level, m in out if level == "FAIL"]
+    return [m for level, m in out if level == at]
 
 
 class Exemptions(unittest.TestCase):
@@ -134,6 +135,17 @@ class DropIns(unittest.TestCase):
             self.assertEqual(len(out), 1, out)
             self.assertIn("Text in a bar pill", out[0])
             common.fails = before
+
+    def test_doctor_names_a_missing_program_and_its_widget(self):
+        with tempfile.TemporaryDirectory() as d:
+            for name, needs in (("prices", ["sh", "no-such-program"]), ("plain", ["sh"])):
+                (Path(d) / name).mkdir()
+                (Path(d) / name / "widget.json").write_text(json.dumps({"name": name.title(), "needs": needs}))
+            out = reported(doctor.check_drop_ins, Path(d), at="WARN")
+            self.assertEqual(len(out), 1, out)
+            self.assertIn("drop-in Prices", out[0])
+            self.assertIn("needs no-such-program, which is not installed", out[0])
+            self.assertEqual(reported(doctor.check_drop_ins, Path(d)), [])
 
 
 if __name__ == "__main__":

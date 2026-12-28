@@ -4,7 +4,7 @@ A drop-in widget is a folder in `~/.config/drift/widgets/`. It belongs to the ma
 
 ```
 ~/.config/drift/widgets/<id>/       <id>: a folder name like agenda or weatherRadar ([a-z][A-Za-z0-9]*), not the id of one of Drift's own widgets
-    widget.json    name, icon, description, zone, popoutWidth, display, defaults
+    widget.json    name, icon, description, zone, popoutWidth, display, needs, defaults
     Widget.qml     the pill (required)
     Settings.qml   its settings page (optional)
 ```
@@ -57,7 +57,7 @@ A drop-in is loaded from its folder, outside the shell's own modules. What follo
 | use the bar's services (weather, load, network, audio, notifications in `kit/services`) | a singleton imported from a `file://` path is built a second time, empty, next to the bar's own ([GOTCHAS.md → Gotchas](GOTCHAS.md#gotchas)) | read the source itself (`Process`, `LiveFile`), or make it a part |
 | keep a program running past a restart of the bar | a `Process` or `execDetached` child ends with the bar (every `drift update`) | `bar.launch(command, name)` for an app it opens; a part for a service of its own |
 | keep state of its own (a cache, a history) | it has no `StateDir`; its settings are the only store it gets | a file in its folder (it is machine-local), or a part |
-| require a program (`needs`) | widget.json has no `needs`, so `drift doctor` and the install don't know of it | check with a `Process` and say what is missing in the pill, or make it a part |
+| have a program installed for it | Drift installs only what its own parts need | name it in `needs`: `drift doctor` says when it is missing |
 
 ## The layout
 
@@ -91,6 +91,7 @@ The rule is `fit()` in `kit/bar/layout.js` (the order `halves()`), the measure `
 | `description` | one line, the tooltip of its chip in Settings → Bar |
 | `zone` | where switching it on puts it: `left`, `center` or `right` (default `right`) |
 | `popoutWidth` | width of its popout in px (default 340) |
+| `needs` | the programs it runs, names only: `["curl", "jq"]`. `drift doctor` warns about a missing one; Drift installs none |
 | `defaults` | every setting and its default: `{"label": "Example", "bold": false}`. Only keys listed here exist; their type comes from the default. |
 
 The values live in `~/.config/drift/settings.json` under `"widget:<id>"`, written by its settings page. `drift doctor` does not count them as leftovers while the folder exists.

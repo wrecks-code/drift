@@ -8,4 +8,4 @@ Its keys in `widget.json` `defaults` and what each one changes.
 
 ## Programs
 
-What it runs, if anything.
+What it runs, if anything; each one is in `widget.json` `needs`, so `drift doctor` says when it is missing.
