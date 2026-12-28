@@ -59,10 +59,30 @@ const PUBLISHED = {
     ],
     // canada.ca "Annual vacations and general holidays for employees working for federally regulated
     // employers" (the ten days) and "Public holidays" of the Revenue Agency (the dates of 2026; there is no
-    // list for 2027 yet, so that year is the same rules)
+    // list for 2027 yet, so that year is the same rules). The provinces, the days their employment law
+    // names: alberta.ca, gov.bc.ca and saskatchewan.ca with the dates of both years; gov.mb.ca,
+    // ontario.ca, princeedwardisland.ca, novascotia.ca (with its Remembrance Day Act) and assembly.nl.ca
+    // (Labour Standards Act, section 14) name the days
     "Canada": [
         ["CA", 2026, "1-1 4-3 5-18 7-1 9-7 9-30 10-12 11-11 12-25 12-26"],
-        ["CA", 2027, "1-1 3-26 5-24 7-1 9-6 9-30 10-11 11-11 12-25 12-26"]
+        ["CA", 2027, "1-1 3-26 5-24 7-1 9-6 9-30 10-11 11-11 12-25 12-26"],
+        ["CA-AB", 2026, "1-1 2-16 4-3 5-18 7-1 9-7 10-12 11-11 12-25"],
+        ["CA-AB", 2027, "1-1 2-15 3-26 5-24 7-1 9-6 10-11 11-11 12-25"],
+        ["CA-AB", 2028, "1-1 2-21 4-14 5-22 7-1 9-4 10-9 11-11 12-25"],
+        ["CA-BC", 2026, "1-1 2-16 4-3 5-18 7-1 8-3 9-7 9-30 10-12 11-11 12-25"],
+        ["CA-BC", 2027, "1-1 2-15 3-26 5-24 7-1 8-2 9-6 9-30 10-11 11-11 12-25"],
+        ["CA-MB", 2026, "1-1 2-16 4-3 5-18 7-1 9-7 9-30 10-12 12-25"],
+        ["CA-MB", 2027, "1-1 2-15 3-26 5-24 7-1 9-6 9-30 10-11 12-25"],
+        ["CA-NL", 2026, "1-1 4-3 7-1 9-7 11-11 12-25"],
+        ["CA-NL", 2027, "1-1 3-26 7-1 9-6 11-11 12-25"],
+        ["CA-NS", 2026, "1-1 2-16 4-3 7-1 9-7 11-11 12-25"],
+        ["CA-NS", 2027, "1-1 2-15 3-26 7-1 9-6 11-11 12-25"],
+        ["CA-ON", 2026, "1-1 2-16 4-3 5-18 7-1 9-7 10-12 12-25 12-26"],
+        ["CA-ON", 2027, "1-1 2-15 3-26 5-24 7-1 9-6 10-11 12-25 12-26"],
+        ["CA-PE", 2026, "1-1 2-16 4-3 7-1 9-7 9-30 11-11 12-25"],
+        ["CA-PE", 2027, "1-1 2-15 3-26 7-1 9-6 9-30 11-11 12-25"],
+        ["CA-SK", 2026, "1-1 2-16 4-3 5-18 7-1 8-3 9-7 10-12 11-11 12-25"],
+        ["CA-SK", 2027, "1-1 2-15 3-26 5-24 7-1 8-2 9-6 10-11 11-11 12-25"]
     ],
     // nationalbanken.dk "Bank holidays" (2026 and 2027, without the two Sundays and the bank's own closing
     // days); retsinformation.dk, BEK 270 of 2023: Great Prayer Day ended with 2023 (5 May)
@@ -295,13 +315,13 @@ test("an unknown country or region has no holidays and no error", () => {
     }
 });
 
-test("a country's parts: each has all the country's days, by name in the list", () => {
+test("a country's parts: by name in the list, every code of a day is one", () => {
     for (const c of Object.keys(Hol.data)) {
         const parts = Hol.regionsOf(c).slice(1);
         assert.deepEqual([...parts.map(p => p.label)], [...parts.map(p => p.label)].sort((a, b) => a.localeCompare(b, "en")), c);
         const codes = parts.map(p => p.value.split("-")[1]);
         for (const [, name, x] of Hol.data[c].days)
-            for (const code of x?.only?.split(" ") ?? [])
+            for (const code of (x?.only ?? x?.without)?.split(" ") ?? [])
                 assert.ok(codes.includes(code), `${c}: ${name}: ${code}`);
     }
 });

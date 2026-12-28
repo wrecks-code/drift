@@ -20,6 +20,14 @@ var choices = [
     { value: "AT", label: "Austria" },
     { value: "BE", label: "Belgium" },
     { value: "CA", label: "Canada" },
+    { value: "CA-AB", label: "Alberta" },
+    { value: "CA-BC", label: "British Columbia" },
+    { value: "CA-MB", label: "Manitoba" },
+    { value: "CA-NL", label: "Newfoundland and Labrador" },
+    { value: "CA-NS", label: "Nova Scotia" },
+    { value: "CA-ON", label: "Ontario" },
+    { value: "CA-PE", label: "Prince Edward Island" },
+    { value: "CA-SK", label: "Saskatchewan" },
     { value: "DK", label: "Denmark" },
     { value: "FI", label: "Finland" },
     { value: "FR", label: "France" },
@@ -107,9 +115,10 @@ var choices = [
 //
 // One day: [when, name, extra]. `when` is "10-3" (3 October), "easter+1" (days from Easter Sunday),
 // "Mon 5-1" (the first Monday on or after 1 May; the last one of May is "Mon 5-25") or a function
-// of the year that gives one of these. `extra`: `only` (these parts of the country), `from` and
-// `until` (first and last year), `years` (only these), `not` (all but these), `on` (a function of the
-// year: whether it is one then), `moves`. `partMore`: what a part's list leaves out, by its code ("*": any other).
+// of the year that gives one of these. `extra`: `only` (these parts of the country), `without` (the
+// country and all its parts but these), `from` and `until` (first and last year), `years` (only these),
+// `not` (all but these), `on` (a function of the year: whether it is one then), `moves`.
+// `partMore`: what a part's list leaves out, by its code ("*": any other).
 var data = {
     AU: {
         more: "States and territories have more",
@@ -194,18 +203,26 @@ var data = {
         ]
     },
     CA: {
-        more: "Federal holidays; provinces and territories have more",
+        more: "Federal holidays; provinces and territories have their own",
         days: [
             ["1-1", "New Year's Day"],
+            ["Mon 2-15", "Family Day", { only: "AB BC ON SK" }],
+            ["Mon 2-15", "Louis Riel Day", { only: "MB" }],
+            ["Mon 2-15", "Heritage Day", { only: "NS" }],
+            ["Mon 2-15", "Islander Day", { only: "PE" }],
             ["easter-2", "Good Friday"],
-            ["Mon 5-18", "Victoria Day"],
-            ["7-1", "Canada Day"],
+            ["Mon 5-18", "Victoria Day", { without: "NL NS PE" }],
+            ["7-1", "Canada Day", { without: "NL" }],
+            ["7-1", "Memorial Day", { only: "NL" }],
+            ["7-2", "Canada Day (observed)", { only: "AB", on: y => weekday(y, 7, 1) === 0 }],
+            ["Mon 8-1", "British Columbia Day", { only: "BC" }],
+            ["Mon 8-1", "Saskatchewan Day", { only: "SK" }],
             ["Mon 9-1", "Labour Day"],
-            ["9-30", "National Day for Truth and Reconciliation", { from: 2021 }],
-            ["Mon 10-8", "Thanksgiving Day"],
-            ["11-11", "Remembrance Day"],
+            ["9-30", "National Day for Truth and Reconciliation", { from: 2021, without: "AB NL NS ON SK" }],
+            ["Mon 10-8", "Thanksgiving Day", { without: "NL NS PE" }],
+            ["11-11", "Remembrance Day", { without: "MB ON" }],
             ["12-25", "Christmas Day"],
-            ["12-26", "Boxing Day"]
+            ["12-26", "Boxing Day", { without: "AB BC MB NL NS PE SK" }]
         ]
     },
     DK: {
@@ -610,7 +627,7 @@ function dateOf(when, year) {
 // a Saturday gives the Friday before too, in the old year.
 function ofYear(year, region) {
     const country = data[countryOf(region)], part = region.split("-")[1];
-    const out = country.days.filter(([, , x]) => !x || ((!x.only || x.only.split(" ").indexOf(part) >= 0) && (!x.from || year >= x.from) && (!x.until || year <= x.until) && (!x.years || x.years.indexOf(year) >= 0) && (!x.not || x.not.indexOf(year) < 0) && (!x.on || x.on(year))))
+    const out = country.days.filter(([, , x]) => !x || ((!x.only || x.only.split(" ").indexOf(part) >= 0) && (!x.without || x.without.split(" ").indexOf(part) < 0) && (!x.from || year >= x.from) && (!x.until || year <= x.until) && (!x.years || x.years.indexOf(year) >= 0) && (!x.not || x.not.indexOf(year) < 0) && (!x.on || x.on(year))))
         .map(([when, name, x]) => ({ date: dateOf(when, year), name: name, moves: !!x && !!x.moves }));
     const taken = d => out.some(h => h.date.getTime() === d.getTime());
     for (const h of out.filter(h => h.moves && h.date.getDay() % 6 === 0)) {
