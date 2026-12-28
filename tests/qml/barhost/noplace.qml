@@ -56,7 +56,7 @@ ShellRoot {
             Weather.urlFor = provider => server + "/" + provider;
             IssOrbit.url = server + "/iss";
             run.steps([
-                [() => DriftSettings.ready && Weather.active, () => {
+                [() => Weather.active, () => {
                     // What the popout's refresh and the minute timer do.
                     Weather.refresh(true);
                     Weather.refreshIfStale();

@@ -4,7 +4,8 @@
 FROM ubuntu:26.04
 ENV DEBIAN_FRONTEND=noninteractive
 # docker-clean deletes every downloaded package; a real install does not have it.
-RUN rm -f /etc/apt/apt.conf.d/docker-clean \
+# force-unsafe-io: a container is thrown away, so dpkg need not wait for the disk after every file.
+RUN rm -f /etc/apt/apt.conf.d/docker-clean && echo force-unsafe-io > /etc/dpkg/dpkg.cfg.d/unsafe-io \
  && apt-get update && apt-get install -y ubuntu-minimal systemd-sysv dbus-user-session libpam-systemd sudo
 RUN { userdel -r ubuntu 2>/dev/null || true; } && useradd -m -G sudo -s /bin/bash guest \
  && echo '%sudo ALL=(ALL:ALL) NOPASSWD: ALL' > /etc/sudoers.d/nopasswd \

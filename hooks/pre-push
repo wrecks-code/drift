@@ -15,13 +15,17 @@ printf '%s\n' "$refs" | "$top/bin/drift" deny --push "$2" || exit 1
 mode=--changed
 [ "${DRIFT_FULL_GATE:-}" = 1 ] && mode=--commit
 status=0
+main=
 # One line per ref: <local ref> <local sha> <remote ref> <remote sha>; a delete pushes all zeros.
-while read -r ref sha _ _; do
+while read -r ref sha to _; do
     case $sha in *[!0]*) ;; *) continue ;; esac
     # A release tag (`drift release`) only names a commit whose full test passed.
     case $ref in refs/tags/*) continue ;; esac
     "$top/bin/drift" test -q "$mode" "$sha" </dev/null || status=1
+    [ "$to" = refs/heads/main ] && main=$sha
 done <<EOF
 $refs
 EOF
+# A push to main: the full run follows in the background, on a machine with the daily run on.
+[ $status = 0 ] && [ -n "$main" ] && "$top/bin/drift" test -q --daily soon "$main" </dev/null
 exit $status

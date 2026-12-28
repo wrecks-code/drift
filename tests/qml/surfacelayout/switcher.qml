@@ -31,13 +31,23 @@ ShellRoot {
         function panel() {
             return StandIns.windows.find(w => w.modelData?.name === "DP-9")?.contentItem ?? null;
         }
+        // Opened again when it let go of the keyboard first: the first look at twenty windows loads
+        // the fonts of all their titles, and that takes longer than the switcher waits (1.5 s).
+        property bool asking: false
+        function opened() {
+            if (!sw.mapped && !sw.grab && !asking) {
+                asking = true;
+                sw.atPointer(name => {
+                    asking = false;
+                    sw.step(name, 1);
+                });
+            }
+            return sw.shown;
+        }
         function sized(size) {
             return [
-                [() => !sw.mapped && !sw.grab, () => {
-                        DriftSettings.set("driftSwitcher", "size", size);
-                        sw.atPointer(name => sw.step(name, 1));
-                    }],
-                [() => sw.shown && sw.windows.length >= 10 && check.settled(t.panel()), () => {
+                [() => !sw.mapped && !sw.grab, () => DriftSettings.set("driftSwitcher", "size", size)],
+                [() => opened() && sw.windows.length >= 10 && check.settled(t.panel()), () => {
                         check.measure(t.panel(), size + " cells");
                         sw.close("Escape");
                     }]

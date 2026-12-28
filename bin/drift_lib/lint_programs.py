@@ -15,6 +15,7 @@ A line that names a program it does not run (a window rule's class, a process it
 says so: `needs-exempt: <why>` on the line or in the comment right above it.
 """
 import re
+from functools import lru_cache
 
 from . import common
 from .common import exempt_mark, load_json, rel, report
@@ -74,8 +75,13 @@ def programs(data):
     return out
 
 
+@lru_cache(maxsize=None)
 def lines(f, kind):
-    """(number, line without its comment, whether it is exempt) for a file."""
+    """[(number, line without its comment, whether it is exempt)] for a file."""
+    return list(numbered(f, kind))
+
+
+def numbered(f, kind):
     raw = f.read_text(errors="ignore").splitlines()
     for i, line in enumerate(raw):
         exempt = bool(exempt_mark(line, "needs") or (i and exempt_mark(raw[i - 1], "needs")

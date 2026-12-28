@@ -17,6 +17,7 @@ Item {
     // How long waitFor waits before it runs `then` anyway, so the check in it fails, not the suite's timeout.
     property int patience: 20000
     property var queue: []
+    property int stepCount: 0
     // Called after the last step instead of the result line, if set; true when it took over (a
     // test that reloads first and reports from its next generation).
     property var finishing: null
@@ -44,7 +45,7 @@ Item {
         Qt.exit(fail > 0 ? 1 : 0);
     }
 
-    // `then()` once `cond()` holds (looked at every 50 ms), or after `ms` (default: patience) without it.
+    // `then(came)` once `cond()` holds (looked at every 50 ms), or after `ms` (default: patience) without it.
     // A throw in cond counts as not yet; one in then is a failed check, and the run goes on.
     function waitFor(cond, then, ms) {
         const w = waiter.createObject(run, {
@@ -57,9 +58,11 @@ Item {
     }
 
     // Steps one after the other: [cond, fn] runs fn once cond() holds (waitFor), [ms, fn] after ms
-    // milliseconds (only for "nothing happened"), fn alone at once. done() after the last.
+    // milliseconds (only for "nothing happened"), fn alone at once. done() after the last. A condition
+    // that never holds is a failed check, whatever fn finds: else every run waits its time out unseen.
     function steps(list) {
         queue = list.slice();
+        stepCount = list.length;
         next();
     }
     function next() {
@@ -67,7 +70,10 @@ Item {
             return done();
         const s = queue.shift();
         const fn = typeof s === "function" ? s : s[1];
-        const go = () => {
+        const nth = stepCount - queue.length;
+        const go = came => {
+            if (typeof s[0] === "function" && !came)
+                check("step " + nth + " of " + stepCount + ": what it waits for comes", false);
             try {
                 fn();
             } catch (e) {
@@ -76,7 +82,7 @@ Item {
             next();
         };
         if (typeof s === "function")
-            go();
+            go(true);
         else if (typeof s[0] === "function")
             waitFor(s[0], go);
         else
@@ -100,7 +106,7 @@ Item {
                     return;
                 stop();
                 try {
-                    then();
+                    then(ok);
                 } catch (e) {
                     run.check("exception", false, String(e));
                 }

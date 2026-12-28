@@ -8,7 +8,10 @@ list)
         sleep 1
         printf '5\tfresh entry\n'
     fi
-    printf '4\tfile:///tmp/a%%20b.png file:///tmp/c.mp4\n3\t[[ binary data 1 KiB png 1x1 ]]\n2\thttps://example.org\n1\tline one line two\n'
+    printf '4\tfile:///tmp/a%%20b.png file:///tmp/c.mp4\n3\t[[ binary data 1 KiB png 1x1 ]]\n'
+    # What was deleted stays away until the test takes $HOME/gone away: then all four are back.
+    [ -e "$HOME/gone" ] || printf '2\thttps://example.org\n'
+    printf '1\tline one line two\n'
     ;;
 decode)
     # Entry 1 decodes late, as under load: its pin's file comes after the pinned entry is listed
@@ -20,6 +23,6 @@ decode)
     *) printf 'x' ;;
     esac
     ;;
-delete) echo "delete $(cat)" >>"$log" ;;
+delete) : >"$HOME/gone"; echo "delete $(cat)" >>"$log" ;;
 wipe) echo wipe >>"$log" ;;
 esac

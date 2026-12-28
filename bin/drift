@@ -81,7 +81,8 @@ The repo is the source; `install` links each part to where Quickshell and system
                              `drift test --fresh` meanwhile) says which runs and ends with 1.
   drift release [--dry-run]
                              tag the commit of origin/main whose full test passed here (the last
-                             daily run or `drift test --fresh`; refused otherwise) as vYYYY.MM.DD,
+                             daily run or `drift test --fresh`) and whose install passed
+                             `tests/install/run.py --full`, refused otherwise, as vYYYY.MM.DD,
                              or vYYYY.MM.DD.N for the Nth of a day, push the tag and write a GitHub
                              release from the merged pull requests' titles since the last one.
                              --dry-run: only say what it would tag.
@@ -135,7 +136,8 @@ The repo is the source; `install` links each part to where Quickshell and system
                              the daily run's timer on this machine (off unless switched on; for
                              the machine that develops Drift): once a day, on mains power, not
                              while a fullscreen window has the focus, only when main moved. A
-                             notification when it fails, and once when it passes again.
+                             notification when it fails, and once when it passes again. With it on, a
+                             push to main starts it at once in the background (the pre-push hook).
   drift test --last [--json]
                              the last daily run: commit, passed or the suites that failed, the log.
                              --json: the recorded run, its line and whether the timer is on.
@@ -301,7 +303,7 @@ from drift_lib.settings import open_settings
 from drift_lib.settings_cli import COMMANDS as SETTINGS_CLI
 from drift_lib.setup import setup
 from drift_lib.greeter import greeter_cmd
-from drift_lib.testing import daily_switch, fresh, last, tests
+from drift_lib.testing import daily_soon, daily_switch, fresh, last, tests
 from drift_lib.theme import theme
 from drift_lib.trying import try_cmd
 from drift_lib.uninstall import uninstall
@@ -414,7 +416,7 @@ def build_parser():
     p.add_argument("--changed", metavar="rev", help="lint + the suites of what this commit changes since origin/main (the pre-push hook)")
     p.add_argument("--commit", metavar="rev", help="everything, on a clean copy of this commit (the full gate)")
     p.add_argument("--fresh", action="store_true", help="everything, on a clean copy of origin/main (the daily run by hand)")
-    p.add_argument("--daily", choices=("on", "off", "run"), help="the daily run's timer; run: what the timer starts")
+    p.add_argument("--daily", choices=("on", "off", "run", "soon"), help="the daily run's timer; run: what the timer starts; soon: what the pre-push hook starts after a push to main")
     p.add_argument("--last", action="store_true", help="the last daily run's result")
     p.add_argument("--json", action="store_true", help="with --last: machine-readable")
     p = cmd("doctor")
@@ -549,6 +551,8 @@ def run(a):
     c = a.cmd
     if c == "test" and (a.fresh or a.daily == "run"):
         fresh(force=a.force, scheduled=a.daily == "run")
+    elif c == "test" and a.daily == "soon":
+        daily_soon(a.suites[0] if a.suites else "")
     elif c == "test" and a.daily:
         daily_switch(a.daily == "on")
     elif c == "test" and a.last:

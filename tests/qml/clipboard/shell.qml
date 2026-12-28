@@ -69,8 +69,7 @@ ShellRoot {
             return log.text();
         }
         FileView {
-            id: slowFile
-            path: t.home + "/slow"
+            id: markFile
             blockAllReads: true
             printErrors: false
         }
@@ -85,10 +84,11 @@ ShellRoot {
             pinFile.reload();
             return pinFile.loaded ? pinFile.text() : "";
         }
-        // A file is there (the step after a detached touch waits for it).
+        // A file is there (the step after a detached touch or rm waits for it).
         function exists(path) {
-            slowFile.reload();
-            return slowFile.loaded;
+            markFile.path = path;
+            markFile.reload();
+            return markFile.loaded;
         }
 
         Component.onCompleted: run.steps([() => {
@@ -143,14 +143,15 @@ ShellRoot {
                         t.check("Delete: gone from the list at once, the selection stays in place", picker.history.entries.every(e => e.id !== "2") && picker.selected === 2 && picker.current.id === "1");
                         const out = panel.list.contentItem.children.find(r => r.key === "2");
                         t.check("Delete: its row plays out instead of vanishing", !!out && out.leaving && out.height > 0, out ? out.leaving + " " + out.height : "no row");
-                    }], [() => !panel.list.contentItem.children.some(r => r.key === "2"), () => {
+                    }], [() => !panel.list.contentItem.children.some(r => r.key === "2" && r.height > 0), () => {
                         const keys = panel.list.contentItem.children.filter(r => r.key !== undefined && r.height > 0).sort((a, b) => a.y - b.y).map(r => r.key).join();
                         t.check("Delete: the rest close the gap, in order", keys === picker.shownEntries.map(e => e.id).join(), keys);
                     }], [() => /delete 2\t/.test(t.calls()), () => {
                         t.check("Delete: cliphist deletes that id", /delete 2\t/.test(t.calls()), t.calls());
                         picker.pick(picker.current, true);
                         picker.finish();
-                    }], [() => / sh \d  0 1\n$/.test(t.calls()), () => {
+                        Quickshell.execDetached(["rm", t.home + "/gone"]);
+                    }], [() => / sh \d  0 1\n$/.test(t.calls()) && !t.exists(t.home + "/gone"), () => {
                         const last = t.calls().trim().split("\n").pop();
                         t.check("Shift+Enter: copies only", / sh \d  0 1$/.test(last), last);
                         picker.open("TEST-1");

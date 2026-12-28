@@ -87,5 +87,7 @@ EXEMPT_MARK = re.compile(r"\b([a-z]+)-exempt(-file)?\b(?::[ \t]*(\S.*))?")
 
 def exempt_mark(line, kind):
     """The `<kind>-exempt:` mark on one line (its match), or None."""
+    if "-exempt" not in line:
+        return None
     return next((m for m in EXEMPT_MARK.finditer(line)
                  if m.group(1) == kind and not m.group(2) and line.startswith(":", m.start() + len(kind) + len("-exempt"))), None)

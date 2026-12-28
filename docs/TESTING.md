@@ -17,7 +17,7 @@ and the entry point for a run on a fresh checkout. Setting up the copy takes und
 - **pre-commit**: `drift test --staged`, lint plus the suites the staged files can break, in
   seconds for a doc or a single part. The table is `PREFIXES` (with the rules for `parts/<id>/` and
   `surfaces/<id>/`) in `bin/drift_lib/testing.py`: docs and the README run lint only; a part's
-  `Settings.qml` runs `unit settingsapp settingslayout`, its other QML `unit`, the bar's suites and `barhost` (and the settings
+  `Settings.qml` runs `unit` and the settings app's suites (`PAGES`), its other QML `unit`, the bar's suites and `barhost` (and the settings
   app's when a page names the type), its other files (part.json, defaults, programs) all of these with `selftest` and `probe`, each
   with its own suite; a surface's QML runs `unit shells`, its other files `selftest` and `probe` too, each with
   its own and its part's `suites`; `kit/`, `bin/drift_lib/testing.py` and any file no rule maps run everything. A part also
@@ -68,6 +68,10 @@ waits, without a timeout: parallel sessions and gates queue instead of slowing e
 failures. A run inside one that holds a slot takes none (`DRIFT_TEST_SLOT_HELD`).
 On a slow machine `DRIFT_TEST_SLOWER=2` doubles every suite's time limit.
 
+**Memory has a limit too:** a run starts its next suite only while 4 GB are free (a quarter of the memory on a
+machine with less than 16 GB; `DRIFT_TEST_FREE_GB` sets another number), else once one of its suites has ended.
+One suite always runs, so a full machine makes a run slow, never stuck.
+
 Neither runs the same code twice: a full run that passes stores the tree it tested in
 `~/.local/state/drift/test-passed` (the last 50, one a line; by hand that is the working copy's,
 tracked and new files, through a throwaway index), and a full run, `--staged`, `--changed` or
@@ -81,8 +85,10 @@ the change touches (`drift test unit`, `drift test settingsapp` …), then commi
 the suites of what changed, the next commit or push of code a full run passed runs nothing. Every run
 ends with the seconds each suite took, longest first. `SUITES` is in that order too: a long suite
 started late sets the length of the run. `drift test unit` runs each Python test file in
-its own process, side by side (63 s one after the other, 13 s so): a test file must not share a
-fixed path, port or name with another one.
+its own process, side by side: a test file must not share a fixed path, port or name with another one.
+The long files run in several pieces (`UNIT_PIECES`: `test_hypr.py` in 8, `test_update.py` in 6), each with
+its share of the tests, so two tests of one file must not share one either. It always runs all of them: they
+take about 20 s, and a table of which file belongs to which change would sooner or later leave one out.
 
 Both [lanes](PROCESS.md#two-lanes) use them: the fast lane's push to `main` and the issue lane's push
 of its branch both run the push gate on what is pushed; the full run on `main` comes before
@@ -110,6 +116,11 @@ first pass after one, a line in `drift doctor`. After green suites it runs the s
 (below, "Checks in that session"). `drift test --fresh [--force]` runs it by
 hand, `drift test --last` shows the last result.
 
+A push to `main` from such a machine starts it at once, in the background (the pre-push hook: `drift test
+--daily soon <sha>`), whatever the 20 hours say: it waits up to two minutes for the push to arrive and then tests
+what `origin/main` is. Not on battery or behind a fullscreen window: then the note
+(`~/.local/state/drift/main-pushed`) stays and the timer's next hour takes it up.
+
 **The window tests use the real Overlay**: the headless three-monitor suites (clipboard,
 power, polkit) get `StandInOverlay.qml` made from `kit/qs/Overlay.qml` at the start
 (`overlay_stand_in` in `bin/drift_lib/testing.py`): only `PanelWindow` becomes a plain window of the
@@ -130,18 +141,19 @@ never, a window that opens or closes, a pinned app; Hyprland events through its 
 
 ## The install proof
 
-`tests/install/run.py` installs Drift in a fresh `archlinux` and a fresh `ubuntu:26.04` container, both at once, and ends with 0 only when `drift doctor` has no FAIL there. It needs Docker 28 or newer and is no part of `drift test` or the hooks: run it by hand after a change to the install, setup, uninstall, `deps.json` or the README's install block.
+`tests/install/run.py` installs Drift in a fresh `archlinux` and a fresh `ubuntu:26.04` container, both at once, and ends with 0 only when `drift doctor` has no FAIL there. It needs Docker 28 or newer and is no part of `drift test` or the hooks: run it by hand after a change to the install, setup, uninstall, `deps.json` or the README's install block, not for every merge. With `--full` it comes before a release: `drift release` refuses until such a run passed on both for the files an install goes through (`PROOF_PATHS` in `bin/drift_lib/release.py`; noted in `~/.local/state/drift/install-proof.json`).
 
 ```sh
 tests/install/run.py                    # both; also: arch, ubuntu
 tests/install/run.py --tree <folder or git url>
 tests/install/run.py --full             # Ubuntu's builds from source too, and the whole drift test on both
-tests/install/run.py --fresh            # today's images and packages instead of the kept ones
+tests/install/run.py --fresh            # today's images and packages, every program built, instead of the kept ones
 ```
 
 - It runs the commands of the README's own install block, line by line, as a user with sudo under the container's own systemd (no `--privileged`), from a clone with one commit and no release tags. By default that is the committed HEAD, never the working copy.
-- The clone comes from a local copy, not from the README's address: that `https://github.com/wrecks-code/drift.git` answers somebody without an account can only be tested once the repository is public. After that `--tree https://github.com/wrecks-code/drift.git` tests it.
+- The clone comes from a local copy, not from the README's address; `--tree https://github.com/wrecks-code/drift.git` tests that one.
 - The packages are downloaded into an image layer once and installed anew in every run.
+- What Ubuntu's long builds installed is kept in `~/.cache/drift-install-proof/built/` and put back in the next `--full` run, until the recipe in `deps.json` or the version of a package it is built with changes (Mission Center, which has no pinned version: for the calendar week). The run says which are kept and from when. So a run that failed late repeats what failed, not the builds before it.
 - Then it builds what `drift deps` names, runs `drift doctor`, loads every surface on a headless sway, lets Hyprland check the config, commits and pushes through the hooks (a new machine has no deny list), uninstalls and compares the home with the one before, and repeats the setup in a home with a `hyprland.conf` or `hyprland.lua` of its own.
 - Without `--full`, Ubuntu leaves out the long builds (Hyprland, hypridle, Quickshell, awww, Mission Center) and starts no surface; the summary says so.
 - What doctor says only because it is in a container is printed under "set aside" with the reason, from a short list in the script; any other FAIL fails the run. A container shows no Hyprland session, no login screen and no GPU.
@@ -174,8 +186,9 @@ Component.onCompleted: run.steps([
 ```
 
 `check(name, ok, info)`, `done()` (the result line and the exit code), `waitFor(cond, then, ms)`
-(looks every 50 ms; after `ms`, 20 s by default, `then` runs anyway so its check fails, not the
-suite's timeout) and `steps([...])`. A plain number of milliseconds is only for checking that
+(looks every 50 ms; after `ms`, 20 s by default, `then` runs anyway, not the suite's timeout; in
+`steps` that is a failed check of its own, "step 3 of 8: what it waits for comes", because a condition
+that never holds costs the whole wait in every run and nobody sees it) and `steps([...])`. A plain number of milliseconds is only for checking that
 something did not happen in that time. `drift lint` fails on a `Timer` in `tests/qml/` that waits
 200 ms to 10 s and calls `check` (a longer one is the run's deadline); a file not moved yet carries
 `// wait-exempt: <why>`.
@@ -198,7 +211,7 @@ draws content uses these, not a tidy copy of its own.
 `drift test settingslayout` lays out every page of drift · Settings on them, with a settings.json
 where every part has a stored value that is not its default (switches the other way, numbers one up:
 `real_settings()` in `bin/drift_lib/testing.py`), at 720 (the window's minimum), 800, 1100 and 1500 px,
-then once more at `QT_SCALE_FACTOR=2`. One generic check for every page, no page of its own:
+`settingslayout2x` the same at `QT_SCALE_FACTOR=2`. One generic check for every page, no page of its own:
 
 - a row's label is at least 100 px wide, and no word of a text is cut across two lines;
 - a row and every text stay inside their card, a text inside its own box (segment, pill, tile) and

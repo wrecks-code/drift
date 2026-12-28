@@ -6,16 +6,46 @@ commit of `origin/main` whose full `drift test` passed on this machine: the last
 tag always names a tested state; `drift update` on the other machines follows the newest one. It
 pushes the tag and writes a short GitHub release (gh) from the merged pull requests' titles since
 the release before, as What's new lists them. `--dry-run` says what it would tag and stops.
+
+A release is also what a stranger installs: it needs a full install proof (`tests/install/run.py
+--full`, docs/TESTING.md) on Arch and Ubuntu of the files an install goes through (PROOF_PATHS).
 """
+import hashlib
+import json
 import os
 import shutil
 import subprocess
 import time
 
-from .paths import REPO
+from .helpers import write_atomic
+from .paths import DRIFT_STATE, REPO
 from . import update as U
 
 NOTES_MAX = 40  # lines of the GitHub release body; the rest as "and N more"
+
+
+PROOF = DRIFT_STATE / "install-proof.json"
+PROOF_DISTROS = ("arch", "ubuntu")
+# What an install, a setup and an uninstall read and run: a proof counts as long as these stay as they were.
+PROOF_PATHS = ("README.md", "deps.json", "bin", "hooks", "hypr", "session", "systemd", "config", "theming", "tests/install")
+
+
+def proof_files(repo, rev):
+    """One hash over the files of PROOF_PATHS in commit `rev`, whatever commit holds them."""
+    return hashlib.sha256(U.out(repo, "ls-tree", "-r", rev, "--", *PROOF_PATHS).encode()).hexdigest()
+
+
+def proofs(path=None):
+    try:
+        found = json.loads((path or PROOF).read_text())
+        return found if isinstance(found, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def note_proof(distro, files, path=None):
+    """A full install proof without a FAIL on `distro`."""
+    write_atomic(path or PROOF, json.dumps({**proofs(path), distro: {"files": files, "day": time.strftime("%Y-%m-%d")}}, indent=1) + "\n")
 
 
 def name_for(tags, day):
@@ -66,6 +96,10 @@ def plan(repo=REPO, day=None, fetch=True):
     if previous and U.git(repo, "merge-base", "--is-ancestor", previous, commit)[0] != 0:
         return {"refused": f"The tested commit {commit[:10]} is older than the newest release {previous}: "
                            "run `drift test --fresh` on the newest main"}
+    files, seen = proof_files(repo, commit), proofs()
+    unproven = [d for d in PROOF_DISTROS if (seen.get(d) or {}).get("files") != files]
+    if unproven:
+        return {"refused": f"No full install proof of this code on {' and '.join(unproven)}: run `tests/install/run.py --full` first"}
     log = U.out(repo, "log", "--first-parent", f"--format={U.LOG_FORMAT}", f"{previous}..{commit}" if previous else commit)
     entries, _ = U.whats_new(log)
     return {"commit": commit, "tag": name_for(tags, day or time.localtime()), "previous": previous,

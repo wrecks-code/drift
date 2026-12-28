@@ -1,9 +1,12 @@
 """The pre-commit hook's choice of suites (`drift test --staged`, `suites_for` in testing.py).
 Run: python3 -m unittest discover -s tests/unit -p 'test_*.py'"""
+import contextlib
+import io
 import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from contextlib import contextmanager
 from pathlib import Path
@@ -16,6 +19,43 @@ from drift_lib.common import git_env  # noqa: E402
 from drift_lib.testing import ALL, PART_BASE, SUITES, suites_for, suites_of  # noqa: E402
 
 REPO = BIN.parent
+
+
+class UnitPieces(unittest.TestCase):
+    def test_the_pieces_are_the_whole_file(self):
+        with tempfile.TemporaryDirectory(prefix="drift-pieces-") as tmp:
+            Path(tmp, "test_x.py").write_text("import unittest\nclass Base:\n    def test_shared(self): pass\n"
+                                              "class A(Base, unittest.TestCase):\n    def test_a(self): pass\n    def test_b(self): self.fail()\n"
+                                              "class B(Base, unittest.TestCase):\n    def test_c(self): pass\n")
+            ran, codes = [], []
+            for k in range(6):
+                r = subprocess.run([sys.executable, "-I", "-c", testing.UNIT_PIECE, tmp, "test_x.py", str(k), "6"], capture_output=True, text=True)
+                ran += [line.split(")")[0] for line in r.stderr.splitlines() if line.startswith("test_") and " ... " in line]
+                codes.append(r.returncode)
+        self.assertEqual(sorted(ran), sorted(set(ran)))
+        self.assertEqual(len(ran), 5)
+        self.assertEqual(codes.count(1), 2, "the failing test, and the piece nothing is left for")
+
+    def test_the_long_files_are_there(self):
+        files = [p.name for p in (REPO / "tests/unit").glob("test_*.py")]
+        self.assertLessEqual(set(testing.UNIT_PIECES), set(files))
+        self.assertEqual(sorted({f for f, _, _ in testing.unit_jobs(files)}), sorted(files))
+
+
+class Memory(unittest.TestCase):
+    def test_a_suite_waits_for_memory_only_beside_another(self):
+        gb = 2 ** 30
+        with mock.patch.object(testing, "memory", lambda: (3 * gb, 32 * gb)):
+            self.assertTrue(testing.memory_short())
+            with mock.patch.dict(os.environ, {"DRIFT_TEST_FREE_GB": "2"}):
+                self.assertFalse(testing.memory_short())
+        with mock.patch.object(testing, "memory", lambda: (3 * gb, 8 * gb)):
+            self.assertFalse(testing.memory_short(), "a small machine: a quarter of it")
+        order = []
+        with mock.patch.dict(testing.SUITES, {n: (lambda n=n: (order.append(n), time.sleep(0.2), order.append(n))) for n in ("one", "two")}), \
+                mock.patch.object(testing, "memory_short", lambda: True), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(testing.run_parallel(["one", "two"]), [])
+        self.assertEqual(order, ["one", "one", "two", "two"])
 
 
 class SuitesOf(unittest.TestCase):

@@ -114,7 +114,8 @@ drift update [--check | --back] [--json] [--no-fetch] [--test | --untested] [--f
                            `drift test --fresh` meanwhile) says which runs and ends with 1.
 drift release [--dry-run]
                            tag the commit of origin/main whose full test passed here (the last
-                           daily run or `drift test --fresh`; refused otherwise) as vYYYY.MM.DD,
+                           daily run or `drift test --fresh`) and whose install passed
+                           `tests/install/run.py --full`, refused otherwise, as vYYYY.MM.DD,
                            or vYYYY.MM.DD.N for the Nth of a day, push the tag and write a GitHub
                            release from the merged pull requests' titles since the last one.
                            --dry-run: only say what it would tag.
@@ -168,7 +169,8 @@ drift test --daily on|off|run
                            the daily run's timer on this machine (off unless switched on; for
                            the machine that develops Drift): once a day, on mains power, not
                            while a fullscreen window has the focus, only when main moved. A
-                           notification when it fails, and once when it passes again.
+                           notification when it fails, and once when it passes again. With it on, a
+                           push to main starts it at once in the background (the pre-push hook).
 drift test --last [--json]
                            the last daily run: commit, passed or the suites that failed, the log.
                            --json: the recorded run, its line and whether the timer is on.

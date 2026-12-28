@@ -668,6 +668,7 @@ ShellRoot {
                         // The drive picked now grows in: once both lines stand at their height.
                         const disks = t.byName(card.content.item, "drives");
                         const rows = disks.lines();
+                        run.layOut(disks);
                         return rows.length === 2 && disks.implicitHeight === rows[0].height + rows[1].height;
                     }, () => {
                         const cc = card.content.item;

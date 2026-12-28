@@ -52,7 +52,7 @@ class Daily(unittest.TestCase):
         state = self.root / "state"
         for name, value in (("TESTS", self.repo / "tests"), ("PASSED", state / "test-passed"),
                             ("DAILY", state / "daily-test.json"), ("DAILY_LOG", state / "daily-test.log"),
-                            ("SHOWCASE_LOG", state / "daily-showcase.log"),
+                            ("SHOWCASE_LOG", state / "daily-showcase.log"), ("PUSHED", state / "main-pushed"),
                             ("notify", lambda title, body: self.notes.append(title)), ("busy", lambda: False)):
             p = mock.patch.object(testing, name, value)
             p.start()
@@ -188,6 +188,35 @@ class Daily(unittest.TestCase):
             self.assertIn("fullscreen", self.fresh(scheduled=True, now=1000 + testing.DAILY_GAP))
         self.fresh(scheduled=True, now=1000 + testing.DAILY_GAP)
         self.assertEqual(testing.daily_state()["time"], 1000 + testing.DAILY_GAP)
+
+    def test_a_push_to_main_does_not_wait_a_day(self):
+        self.fresh(now=1000)
+        (self.repo / "more.txt").write_text("y\n")
+        self.push("moved")
+        sha = testing.git_out("rev-parse", "HEAD")
+        started = []
+        with mock.patch.object(testing, "daily_on", lambda: True), mock.patch.object(testing.subprocess, "run", lambda cmd, **kw: started.append(cmd)):
+            with redirect_stdout(io.StringIO()):
+                testing.daily_soon(sha)
+        self.assertEqual(started, [["systemctl", "--user", "start", "--no-block", "drift-daily-test.service"]])
+        with mock.patch.object(testing, "busy", lambda: True):
+            self.assertIn("fullscreen", self.fresh(scheduled=True, now=1000 + 60))
+        self.assertEqual(testing.pushed(), sha, "kept for the next hour's timer")
+        self.fresh(scheduled=True, now=1000 + 60)
+        self.assertEqual((testing.daily_state()["time"], testing.daily_state()["commit"]), (1000 + 60, sha))
+        self.assertEqual(testing.pushed(), "")
+
+    def test_a_push_that_never_came_does_not_hold_the_run(self):
+        self.fresh(now=1000)
+        testing.PUSHED.write_text("f" * 40 + "\n")
+        with mock.patch.object(testing, "PUSH_WAIT", 0):
+            self.assertIn("skipped", self.fresh(scheduled=True, now=1000 + 60))
+        self.assertEqual(testing.pushed(), "")
+
+    def test_no_run_after_a_push_without_the_daily_run(self):
+        with mock.patch.object(testing, "daily_on", lambda: False):
+            testing.daily_soon("a" * 40)
+        self.assertEqual(testing.pushed(), "")
 
     def test_failed_suites(self):
         self.assertEqual(testing.failed_suites("x\nrun again while fixing: drift test bar osd\n"), ["bar", "osd"])

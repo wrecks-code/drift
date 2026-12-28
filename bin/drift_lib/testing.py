@@ -83,6 +83,27 @@ def skip_warning(what, skips):
     report("WARN", f"{what}: {len(skips)} skipped, untested here ({'; '.join(parts)}); `drift deps` lists the test tools")
 
 
+# The Python test files that take longest, in how many processes each runs: one file is one process
+# otherwise, and test_hypr.py alone took 50 s, longer than all the others together side by side.
+UNIT_PIECES = {"test_hypr.py": 8, "test_update.py": 6, "test_clip_share.py": 4, "test_screenshot.py": 3,
+               "test_games.py": 3, "test_displays.py": 3, "test_doctor_store.py": 2}
+# Every <n>th test of a file, from the <k>th: the pieces together are the whole file, whatever is in it.
+UNIT_PIECE = """import sys, unittest
+folder, name, k, n = *sys.argv[1:3], *map(int, sys.argv[3:])
+def flat(s):
+    for t in s:
+        yield from flat(t) if isinstance(t, unittest.TestSuite) else (t,)
+tests = sorted(flat(unittest.defaultTestLoader.discover(folder, name)), key=lambda t: t.id())[k::n]
+r = unittest.TextTestRunner(verbosity=2).run(unittest.TestSuite(tests))
+sys.exit(0 if r.wasSuccessful() and tests else 1)
+"""
+
+
+def unit_jobs(files):
+    """[(file, piece, pieces)], the pieces of the long files first."""
+    return sorted(((f, k, UNIT_PIECES.get(f, 1)) for f in files for k in range(UNIT_PIECES.get(f, 1))), key=lambda j: -j[2])
+
+
 def run_unit():
     unit = sorted(str(p) for p in (TESTS / "unit").glob("*.test.mjs"))
     # Reporter pinned: without a terminal (CI, hooks) node falls back to TAP.
@@ -94,16 +115,17 @@ def run_unit():
     else:
         why = [l for l in out.splitlines() if "✖" in l or "Error" in l] or out.strip().splitlines()[-15:]
         report("FAIL", "unit tests:\n" + "\n".join("      " + l for l in why)[:2000])
-    # One process per file, side by side: one after the other, 670 tests took 63 s, the
-    # longest part of every gate; the slowest file takes 11 s. Each file keeps its own order.
-    files = sorted(p.name for p in (TESTS / "unit").glob("test_*.py"))
+    # One process per file, the long files in pieces, side by side.
+    jobs = unit_jobs(sorted(p.name for p in (TESTS / "unit").glob("test_*.py")))
 
-    def one(name):
+    def one(job):
         # 180 s: a file alone takes seconds, but every gate on the machine may run beside it.
-        # -v: one line a test, so a skip names itself and its reason.
-        return run([sys.executable, "-I", "-m", "unittest", "discover", "-v", "-s", str(TESTS / "unit"), "-p", name], 180)
-    with ThreadPoolExecutor(max_workers=max(1, min(len(files), os.cpu_count() or 2))) as pool:
-        results = list(zip(files, pool.map(one, files)))
+        # Verbose: one line a test, so a skip names itself and its reason.
+        name, k, n = job
+        what = ["-c", UNIT_PIECE, str(TESTS / "unit"), name, str(k), str(n)] if n > 1 else ["-m", "unittest", "discover", "-v", "-s", str(TESTS / "unit"), "-p", name]
+        return run([sys.executable, "-I", *what], 180)
+    with ThreadPoolExecutor(max_workers=max(1, min(len(jobs), os.cpu_count() or 2))) as pool:
+        results = [(name if n == 1 else f"{name}, piece {k + 1} of {n}", r) for (name, k, n), r in zip(jobs, pool.map(one, jobs))]
     ran = [re.search(r"^Ran (\d+) tests?", out, re.M) for _, (_, out) in results]
     bad = [(name, out) for (name, (code, out)), m in zip(results, ran) if code or not m]
     skips = [(name, why) for name, (_, out) in results for _, why in python_skips(out)]
@@ -1501,15 +1523,14 @@ def update_sandbox(root):
     return root / "here"
 
 
-def run_settings_app(reg):
-    """drift · Settings without its window (tests/qml/settingsapp): every file of
-    surfaces/settings linked in next to the test, every page loaded, writes."""
-    pages = sum(bool(p.get("store")) for p in all_parts(reg))
+@contextmanager
+def settings_app():
+    """(folder, env, home, drift): the settings app's files in a folder of their own, a home with
+    something for every page in it, and the `drift` it calls."""
     with tempfile.TemporaryDirectory(prefix="drift-settings-") as tmp:
         for f in (SURFACES / "settings").iterdir():
             if f.name != "shell.qml":
                 os.symlink(f.resolve(), Path(tmp) / f.name)
-        shutil.copy(TESTS / "qml/settingsapp/shell.qml", Path(tmp) / "shell.qml")
         with temp_home({"driftTime": {"enabled": True}, "driftInput": {"kbLayout": ["de"]}, "driftNotifications": {"rules": [MUTE_RULE]}}) as env:
             # Drift's session.json with a wallpaper in a folder of two pictures and a hidden tray icon.
             home = Path(env[0].split("=", 1)[1])
@@ -1579,19 +1600,33 @@ def run_settings_app(reg):
             drift_bin.chmod(0o755)
             (state / "doctor.json").write_text(json.dumps({"time": int(time.time()), "fails": 1, "warns": 1, "problems": [
                 {"level": "FAIL", "text": "the bar is gone"}, {"level": "WARN", "text": "look at this"}]}))
-            code, out = run(["env", *env, f"DRIFT_PAGES={pages}", f"DRIFT_HOME={home}", f"DRIFT_BIN={drift_bin}", f"DRIFT_PICS={pics}",
-                             f"DRIFT_AUTOSTART={TESTS.parent / 'parts/autostart/drift-autostart'}", f"XDG_CONFIG_DIRS={home / 'xdg'}",
-                             "XDG_CURRENT_DESKTOP=Hyprland",
-                             f"DRIFT_DEFAULT_APPS={TESTS.parent / 'parts/defaultApps/drift-default-apps'}",
-                             f"DRIFT_DISPLAYS={TESTS.parent / 'bin/drift-displays'}", f"DRIFT_DISPLAYS_STATE={home / 'displays'}", "qs", "-p", str(Path(tmp) / "shell.qml")], 90)
-            headless_result("headless settings app (every page, writes)", out, errors=HEADLESS_ERRORS + r"|Cannot assign")
-            # The same home once more, in a window with real key events: Wallpaper, Night
-            # Light and Displays with the keyboard only.
-            shutil.copy(TESTS / "qml/settingsapp/keyboard.qml", Path(tmp) / "keyboard.qml")
-            shutil.copy(TESTS / "qml/TestRun.qml", Path(tmp) / "TestRun.qml")
-            code, out = run(["env", "-u", "WAYLAND_DISPLAY", "-u", "DISPLAY", *env, "QT_QPA_PLATFORM=offscreen", f"DRIFT_HOME={home}", f"DRIFT_BIN={drift_bin}",
-                             f"DRIFT_DISPLAYS={TESTS.parent / 'bin/drift-displays'}", f"DRIFT_DISPLAYS_STATE={home / 'displays'}", "qs", "-p", str(Path(tmp) / "keyboard.qml")], 60)
-            headless_result("settings pages with the keyboard only (wallpaper, night light, displays)", out, errors=HEADLESS_ERRORS + r"|Cannot assign")
+            yield Path(tmp), env, home, drift_bin
+
+
+def run_settings_app(reg):
+    """drift · Settings without its window (tests/qml/settingsapp): every file of
+    surfaces/settings linked in next to the test, every page loaded, writes."""
+    pages = sum(bool(p.get("store")) for p in all_parts(reg))
+    with settings_app() as (tmp, env, home, drift_bin):
+        shutil.copy(TESTS / "qml/settingsapp/shell.qml", tmp / "shell.qml")
+        pics = home / "Pictures"
+        code, out = run(["env", *env, f"DRIFT_PAGES={pages}", f"DRIFT_HOME={home}", f"DRIFT_BIN={drift_bin}", f"DRIFT_PICS={pics}",
+                         f"DRIFT_AUTOSTART={TESTS.parent / 'parts/autostart/drift-autostart'}", f"XDG_CONFIG_DIRS={home / 'xdg'}",
+                         "XDG_CURRENT_DESKTOP=Hyprland",
+                         f"DRIFT_DEFAULT_APPS={TESTS.parent / 'parts/defaultApps/drift-default-apps'}",
+                         f"DRIFT_DISPLAYS={TESTS.parent / 'bin/drift-displays'}", f"DRIFT_DISPLAYS_STATE={home / 'displays'}", "qs", "-p", str(tmp / "shell.qml")], 90)
+        headless_result("headless settings app (every page, writes)", out, errors=HEADLESS_ERRORS + r"|Cannot assign")
+
+
+def run_settings_keys(reg):
+    """The same home in a window with real key events: Wallpaper, Night Light and Displays with the
+    keyboard only; then the welcome page of a home with no settings.json."""
+    with settings_app() as (tmp, env, home, drift_bin):
+        shutil.copy(TESTS / "qml/settingsapp/keyboard.qml", tmp / "keyboard.qml")
+        shutil.copy(TESTS / "qml/TestRun.qml", tmp / "TestRun.qml")
+        code, out = run(["env", "-u", "WAYLAND_DISPLAY", "-u", "DISPLAY", *env, "QT_QPA_PLATFORM=offscreen", f"DRIFT_HOME={home}", f"DRIFT_BIN={drift_bin}",
+                         f"DRIFT_DISPLAYS={TESTS.parent / 'bin/drift-displays'}", f"DRIFT_DISPLAYS_STATE={home / 'displays'}", "qs", "-p", str(tmp / "keyboard.qml")], 60)
+        headless_result("settings pages with the keyboard only (wallpaper, night light, displays)", out, errors=HEADLESS_ERRORS + r"|Cannot assign")
         # The welcome page of a home with no settings.json.
         with temp_home(None) as env:
             home = Path(env[0].split("=", 1)[1])
@@ -1600,9 +1635,9 @@ def run_settings_app(reg):
             (home / "stubs/hyprctl").write_text(f"#!/bin/sh\ncase \"$*\" in\n*binds*) echo '{json.dumps(binds)}' ;;\n*) echo '[]' ;;\nesac\n")
             (home / "stubs/hyprctl").chmod(0o755)
             (home / ".local/bin/drift").write_text(f'#!/bin/sh\nexec "{TESTS.parent / "bin/drift"}" "$@"\n')
-            shutil.copy(TESTS / "qml/settingsapp/welcome.qml", Path(tmp) / "welcome.qml")
-            shutil.copy(TESTS / "qml/TestRun.qml", Path(tmp) / "TestRun.qml")
-            code, out = run(["env", "-u", "WAYLAND_DISPLAY", "-u", "DISPLAY", *env, "QT_QPA_PLATFORM=offscreen", f"DRIFT_HOME={home}", "qs", "-p", str(Path(tmp) / "welcome.qml")], 60)
+            shutil.copy(TESTS / "qml/settingsapp/welcome.qml", tmp / "welcome.qml")
+            shutil.copy(TESTS / "qml/TestRun.qml", tmp / "TestRun.qml")
+            code, out = run(["env", "-u", "WAYLAND_DISPLAY", "-u", "DISPLAY", *env, "QT_QPA_PLATFORM=offscreen", f"DRIFT_HOME={home}", "qs", "-p", str(tmp / "welcome.qml")], 60)
             headless_result("welcome page (keys as bound, no location chosen, keyboard only)", out, errors=HEADLESS_ERRORS + r"|Cannot assign")
             last = home / ".local/state/drift/settings/last-page"
             if last.is_file() and last.read_text() == "welcome":
@@ -1772,9 +1807,9 @@ def real_settings(reg):
     return store
 
 
-def run_settings_layout(reg):
+def run_settings_layout(reg, scale):
     """drift · Settings' every page laid out on real-shaped content (tests/fixtures/real):
-    at 720, 800 and 1100 px, then once more at QT_SCALE_FACTOR=2."""
+    at 720, 800, 1100 and 1500 px, at one QT_SCALE_FACTOR."""
     with tempfile.TemporaryDirectory(prefix="drift-layout-") as tmp:
         for f in (SURFACES / "settings").iterdir():
             if f.name != "shell.qml":
@@ -1798,9 +1833,8 @@ def run_settings_layout(reg):
                 (home / f".icons/Bibata-Original-Classic-Right/cursors/{name}").write_bytes(cursor)
             fixture = f"DRIFT_FIXTURE_MONITORS={TESTS / 'fixtures/real/monitors-3.json'}"
             displays = [f"DRIFT_DISPLAYS={TESTS.parent / 'bin/drift-displays'}", f"DRIFT_DISPLAYS_STATE={home / 'displays'}"]
-            for scale in ("1", "2"):
-                code, out = run(["env", "-u", "WAYLAND_DISPLAY", "-u", "DISPLAY", *env, "QT_QPA_PLATFORM=offscreen", fixture, *displays, f"QT_SCALE_FACTOR={scale}", f"DRIFT_HOME={home}", "qs", "-p", str(Path(tmp) / "shell.qml")], 180)
-                headless_result(f"headless settings layout on real content (every page at 720, 800, 1100, 1500 px, scale {scale})", out)
+            code, out = run(["env", "-u", "WAYLAND_DISPLAY", "-u", "DISPLAY", *env, "QT_QPA_PLATFORM=offscreen", fixture, *displays, f"QT_SCALE_FACTOR={scale}", f"DRIFT_HOME={home}", "qs", "-p", str(Path(tmp) / "shell.qml")], 180)
+            headless_result(f"headless settings layout on real content (every page at 720, 800, 1100, 1500 px, scale {scale})", out)
 
 
 # Settings → Bar → Layout with real pointer and key events (tests/qml/settingsapp/layout.qml, QtTest):
@@ -1870,9 +1904,11 @@ SUITES = {
     "try": run_try,
     "notifications": lambda: run_notifications(registry()),
     "settingsapp": lambda: run_settings_app(registry()),
+    "settingskeys": lambda: run_settings_keys(registry()),
     "barlayout": run_layout_editor,
     "examples": lambda: run_examples(registry()),
-    "settingslayout": lambda: run_settings_layout(registry()),
+    "settingslayout": lambda: run_settings_layout(registry(), "1"),
+    "settingslayout2x": lambda: run_settings_layout(registry(), "2"),
     "settingswindow": lambda: run_settings_window(registry()),
     "osd": lambda: run_osd(registry()),
     "barseparators": lambda: run_bar_separators(registry()),
@@ -2015,7 +2051,7 @@ LINT_ONLY = ()
 BAR = ("bar", "barnarrow", "bardefault", "barseparators", "barbusy", "barkeys", "barbaselinesmall", "barbaselinenormal", "barbaselinelarge", "popoutlayout", "popoutlayout2x")
 # The surfaces on real-shaped content, a run for each scale.
 LAYOUTS = ("surfacelayout", "surfacelayout2x")
-PAGES = ("settingsapp", "settingslayout")
+PAGES = ("settingsapp", "settingskeys", "settingslayout", "settingslayout2x")
 PART_BASE = ("unit", "selftest", "probe", *BAR, "barhost", *PAGES)
 
 
@@ -2098,7 +2134,7 @@ PREFIXES = {
     "kit/": ALL,
     "bin/drift_lib/testing.py": ALL,
     # settingsapp runs bin/drift (update), drift-autostart, drift-default-apps and drift-displays.
-    "bin/": ("unit", "selftest", "settingsapp"),
+    "bin/": ("unit", "selftest", "settingsapp", "settingskeys"),
     "parts/bluetooth/drift-bt-agent": ("unit", "selftest", "bluetooth"),
     "bin/drift_lib/trying.py": ("unit", "selftest", "try"), "bin/drift_lib/wayland.py": ("unit", "try"),
     "session/try/": ("unit", "try"), "tests/try/": ("try",),
@@ -2106,7 +2142,7 @@ PREFIXES = {
     "hypr/": ("unit", "selftest"), "session/": ("unit", "selftest"), "systemd/": ("unit", "selftest"),
     "config/": ("unit", "selftest"), "theming/": ("unit", "selftest"), "deps.json": ("unit", "selftest"), "schemas/": ("unit", "selftest"),
     # The drop-in template is a user's widget in the bar and the settings app.
-    "templates/": ("selftest", *BAR, "settingsapp"),
+    "templates/": ("selftest", *BAR, "settingsapp", "settingskeys"),
     # The example widgets, as a user's too.
     "examples/": ("unit", "selftest", "examples"), "tests/qml/examples/": ("examples",),
     "tests/unit/": ("unit",), "tests/selftest.py": ("selftest",),
@@ -2117,11 +2153,11 @@ PREFIXES = {
     "tests/qml/shell.qml": ("motion",), "tests/qml/motion/": ("motion",),
     "tests/qml/services.qml": ("services",), "tests/qml/services/": ("services",), "tests/qml/weather-auto/": ("services",),
     "tests/qml/settings.qml": ("settings",), "tests/qml/settings/": ("settings",), "tests/qml/outside.qml": ("settings",),
-    "tests/qml/wifi/": ("wifiprompt",), "tests/qml/bluetooth/": ("bluetooth",), "tests/qml/powerprofiles/": ("powerprofiles",), "tests/qml/notify/": ("notifications",), "tests/qml/settingsapp/": ("settingsapp", "barlayout"), "tests/qml/settingslayout/": ("settingslayout",), "tests/fixtures/": ("settingslayout",),
+    "tests/qml/wifi/": ("wifiprompt",), "tests/qml/bluetooth/": ("bluetooth",), "tests/qml/powerprofiles/": ("powerprofiles",), "tests/qml/notify/": ("notifications",), "tests/qml/settingsapp/": ("settingsapp", "settingskeys", "barlayout"), "tests/qml/settingslayout/": ("settingslayout", "settingslayout2x"), "tests/fixtures/": ("settingslayout", "settingslayout2x"),
     "tests/qml/bar/": BAR,
     "tests/qml/surfacelayout/popouts.qml": ("popoutlayout", "popoutlayout2x"),
     **{f"tests/qml/surfacelayout/{n}.qml": LAYOUTS for n in SURFACE_LAYOUTS},
-    "tests/qml/surfacelayout/": ("popoutlayout", "popoutlayout2x", *LAYOUTS, "notifications"), "tests/qml/powerprofiles/fake_power.py": ("powerprofiles", "popoutlayout", "popoutlayout2x"), "tests/fixtures/real/": ("settingslayout", "popoutlayout", "popoutlayout2x", *LAYOUTS, "switcher", "launcher", "notifications"),
+    "tests/qml/surfacelayout/": ("popoutlayout", "popoutlayout2x", *LAYOUTS, "notifications"), "tests/qml/powerprofiles/fake_power.py": ("powerprofiles", "popoutlayout", "popoutlayout2x"), "tests/fixtures/real/": ("settingslayout", "settingslayout2x", "popoutlayout", "popoutlayout2x", *LAYOUTS, "switcher", "launcher", "notifications"),
     **{f"tests/qml/{n}/": (n,) for n in ("barhost", "calm", "clipboard", "osd", "polkit", "greeter", "power", "switcher", "launcher", "hyprevents", "dockmenu", "overview", "dock", "newapp")},
     # The stand-ins of the three-monitor suites.
     "tests/qml/StandInPanel.qml": ("switcher", "launcher", "overview", "dock", *LAYOUTS),
@@ -2205,10 +2241,51 @@ def changed_paths(sha, base=GATE_BASE):
 SECONDS = {}  # suite -> how long its last run took
 
 
+# The limit for memory, beside the one for how many suites run at once: with less than this much of it
+# free no further suite starts until one has ended (a full run holds about 4 GB at its peak, and a
+# game, a build or another run may be beside it). One suite always runs, so a run never stands still.
+MEMORY_FREE = 4 * 2 ** 30
+running = 0  # the suites that run now
+counting, memory_turn = threading.Lock(), threading.Lock()
+
+
+def memory():
+    """(bytes free for programs, bytes there are); a machine that does not say has enough."""
+    try:
+        kb = dict(re.findall(r"^(MemAvailable|MemTotal): +(\d+) kB", Path("/proc/meminfo").read_text(), re.M))
+        return int(kb["MemAvailable"]) * 1024, int(kb["MemTotal"]) * 1024
+    except (OSError, KeyError):
+        return MEMORY_FREE, MEMORY_FREE
+
+
+def memory_short():
+    """Less is free than DRIFT_TEST_FREE_GB (4), or than a quarter of a small machine's memory."""
+    free, total = memory()
+    try:
+        return free < float(os.environ["DRIFT_TEST_FREE_GB"]) * 2 ** 30
+    except (KeyError, ValueError):
+        return free < min(MEMORY_FREE, total // 4)
+
+
 def run_suite(name):
+    global running
     before = getattr(common.local, "fails", 0)
+    # One at a time decides: the next one sees what this one has begun to take.
+    with memory_turn:
+        said = False
+        while running and memory_short():
+            if not said:
+                print(f"little memory free: {name} waits for a suite to end", flush=True)
+                said = True
+            time.sleep(1)
+        with counting:
+            running += 1
     start = time.monotonic()
-    SUITES[name]()
+    try:
+        SUITES[name]()
+    finally:
+        with counting:
+            running -= 1
     SECONDS[name] = time.monotonic() - start
     return getattr(common.local, "fails", 0) > before
 
@@ -2613,6 +2690,41 @@ FRESH_ENV = {"QT_QPA_PLATFORM": "offscreen", "DRIFT_TEST_AGAIN": "1"}
 FRESH_DROP = ("WAYLAND_DISPLAY", "DISPLAY", "HYPRLAND_INSTANCE_SIGNATURE", "DRIFT_REPO", "DRIFT_HOME")
 
 
+# A push to main asks for the daily run now (`drift test --daily soon`, the pre-push hook): the
+# commit main is about to hold. The run takes the note away when it starts; one it could not take
+# (battery, a game in fullscreen) is there for the next hour's timer.
+PUSHED = DRIFT_STATE / "main-pushed"
+PUSH_WAIT = 120  # s for the push to arrive: the hook runs before it
+
+
+def daily_soon(sha):
+    """Nobody waits for the full run of what was pushed to main: the daily run's service does it in the
+    background, on a machine that has the daily run on."""
+    if not daily_on():
+        return
+    write_atomic(PUSHED, sha + "\n")
+    subprocess.run(["systemctl", "--user", "start", "--no-block", DAILY_TIMER.replace(".timer", ".service")], capture_output=True)
+    print("the full run on main follows in the background (`drift test --last` shows it)")
+
+
+def pushed():
+    try:
+        return PUSHED.read_text().strip()
+    except OSError:
+        return ""
+
+
+def fetch_main(want=""):
+    """`git fetch origin main`; with `want`, again until main holds that commit or PUSH_WAIT is over."""
+    end = time.monotonic() + PUSH_WAIT
+    while True:
+        ok = subprocess.run(["git", "fetch", "--quiet", "origin", "main"], cwd=TESTS.parent, env=git_env(),
+                            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=180).returncode == 0
+        if not want or git_out("merge-base", "--is-ancestor", want, "origin/main") is not None or time.monotonic() > end:
+            return ok
+        time.sleep(3)
+
+
 def daily_state(path=None):
     try:
         state = json.loads((path or DAILY).read_text())
@@ -2681,8 +2793,8 @@ def run_logged(cmd, cwd, env, log, on_line=None):
 def fresh(force=False, scheduled=False, now=None):
     """`drift test --fresh` (and, scheduled, the daily timer): `origin/main`, fetched now, tested in a
     clean copy with the full `drift test`. Skipped when main's code is the one the last run tested
-    (pass or fail) unless force; scheduled, also within DAILY_GAP of the last run and while a
-    fullscreen window has the focus. Notifies when a run fails, and once when it passes again.
+    (pass or fail) unless force; scheduled, also within DAILY_GAP of the last run (not after a push to main)
+    and while a fullscreen window has the focus. Notifies when a run fails, and once when it passes again.
     Holds the update lock: not while an update runs, and no update while it tests."""
     from .update import Busy, busy_text, update_lock
     try:
@@ -2699,14 +2811,16 @@ def fresh(force=False, scheduled=False, now=None):
 def fresh_locked(force=False, scheduled=False, now=None):
     now = now or time.time()
     last = daily_state()
-    if scheduled and now - last.get("time", 0) < DAILY_GAP:
+    want = pushed() if scheduled else ""
+    if scheduled and not want and now - last.get("time", 0) < DAILY_GAP:
         print(f"daily run: the last one was {(now - last['time']) / 3600:.0f} h ago: next one later")
         return True
     if scheduled and busy():
         print("daily run: a fullscreen window has the focus: next hour")
         return True
-    fetched = subprocess.run(["git", "fetch", "--quiet", "origin", "main"], cwd=TESTS.parent, env=git_env(),
-                             stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=180).returncode == 0
+    fetched = fetch_main(want)
+    if want and pushed() == want:
+        PUSHED.unlink()
     if not fetched:
         print("daily run: `git fetch origin` failed: testing origin/main as fetched last")
     sha = git_out("rev-parse", "--verify", "-q", "origin/main^{commit}")

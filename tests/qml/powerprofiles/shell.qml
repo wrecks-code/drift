@@ -177,7 +177,7 @@ ShellRoot {
                             t.check("no device: no list, no pill; the laptop's own battery is not one", P.devices.length === 0 && !devicePill.shown && t.byName(quick, "devices")?.visible === false, brief());
                         }]];
             const want = "Wireless Controller controller 80 charging; Office Mouse mouse Normal; Travel Keyboard keyboard 12";
-            return [[() => brief() === want && devicePill.implicitWidth > 0, () => {
+            return [[() => run.layOut(devicePill) || (brief() === want && devicePill.implicitWidth > 0), () => {
                         t.check("the devices UPower lists, a word where the percentage is made up", brief() === want, brief());
                         t.check("the pill: the controller and the one that runs low", devicePill.inBar.map(d => d.kind).join() === "controller,keyboard", devicePill.inBar.map(d => d.kind).join());
                         t.check("Quick Settings lists them all", t.byName(quick, "devices").visible && t.byName(quick, "devices").live === 3, t.byName(quick, "devices").live);

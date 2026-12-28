@@ -331,6 +331,11 @@ class PrePush(unittest.TestCase):
         self.assertEqual(self.push([f"refs/heads/x {a} refs/heads/x {zero}\n"], full="1"), (0, [f"test -q --commit {a}"]))
         self.assertEqual(self.push([f"refs/heads/x {a} refs/heads/x {zero}\n"], full="0"), (0, [f"test -q --changed {a}"]))
 
+    def test_a_push_to_main_starts_the_full_run_after_it(self):
+        a, b = "a" * 40, "b" * 40
+        self.assertEqual(self.push([f"refs/heads/x {a} refs/heads/main {b}\n"]), (0, [f"test -q --changed {a}", f"test -q --daily soon {a}"]))
+        self.assertEqual(self.push([f"refs/heads/x {a} refs/heads/main {b}\n"], fail=a), (1, [f"test -q --changed {a}"]))
+
     def test_one_failing_commit_fails_the_push(self):
         a, b = "a" * 40, "b" * 40
         code, ran = self.push([f"refs/heads/x {a} refs/heads/x {b}\n", f"refs/heads/y {b} refs/heads/y {a}\n"], fail=a)

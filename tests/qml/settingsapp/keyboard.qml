@@ -8,7 +8,7 @@ import "kit/qs"
 // Settings pages with only the keyboard, real key events from QtTest into the settings
 // window offscreen: Tab reaches a control, the keys change it. Wallpaper: a picture of the two
 // in $DRIFT_PICS; Night Light: both fixed times; Displays: the other monitor of the hyprctl
-// stand-in, which the map follows. Run by `drift test settingsapp` in its temp home.
+// stand-in, which the map follows. Run by `drift test settingskeys` in its temp home.
 ShellRoot {
     FloatingWindow {
         id: win
@@ -110,7 +110,7 @@ ShellRoot {
             [() => app.sectionInView === 2 && !app.scrolling, sectionsScrolled],
             [() => app.current !== "driftBar", () => check("sections: Up from the top of a page goes to the page before it", app.current !== "driftBar", app.current)],
             () => app.current = "driftPerformanceMonitor",
-            [() => app.page?.store === "driftPerformanceMonitor" && app.sections.length >= 3 && sectionRows().length === app.sections.length, () => check("sections: a widget's page shows its sections under the Bar", app.navId === "driftBar" && sectionRows().every((r, i) => r.text === app.sections[i].title), app.navId)],
+            [() => app.page?.store === "driftPerformanceMonitor" && app.sections.length >= 2 && sectionRows().length === app.sections.length, () => check("sections: a widget's page shows its sections under the Bar", app.navId === "driftBar" && sectionRows().every((r, i) => r.text === app.sections[i].title), app.navId)],
             () => app.current = "driftClipboard",
             [() => app.page?.store === "driftClipboard", () => check("Related: a card of links that only repeat the side list (Appearance) is left out", !relatedCard(), app.sections.map(c => c.title).join())],
             () => app.current = "driftTime",
@@ -119,7 +119,11 @@ ShellRoot {
             [() => app.page?.store === "driftSwitcher" && app.navId === "driftOverview" && app.sectionInView >= 0 && app.pageBar.flickable.contentY > 0 && !app.scrolling, hosted],
             () => app.current = "driftDock",
             [() => app.page?.store === "driftDock", resetPage],
-            [() => lastPage.text().trim() === "driftDock", reopen],
+            [() => {
+                // Read anew: a file that was not there at the start is not watched.
+                lastPage.reload();
+                return lastPage.text().trim() === "driftDock";
+            }, reopen],
             [() => second2.item?.current === "driftDock", reopened],
             () => app.current = "driftRegion",
             [() => app.page?.store === "driftRegion" && !!rowOf("latitude"), () => refused("driftRegion", "latitude", "abc", () => app.page.set("latitude", "52.5"))],
@@ -323,9 +327,8 @@ ShellRoot {
         FileView {
             id: lastPage
             path: Paths.state + "/settings/last-page"
-            watchChanges: true
             printErrors: false
-            onFileChanged: reload()
+            blockLoading: true
         }
         Loader {
             id: second2

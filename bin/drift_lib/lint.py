@@ -770,6 +770,8 @@ def exempt_marks(lines, kind):
     lines of marks without a reason, for one kind of exemption."""
     covers, whole, bare = {}, None, []
     for i, l in enumerate(lines):
+        if "-exempt" not in l:
+            continue
         for m in EXEMPT_MARK.finditer(l):
             if m.group(1) != kind:
                 continue
@@ -824,12 +826,20 @@ def report_exempt(f, lines, kind, hits):
 
 def qml_blocks(lines):
     """For each line, the stack of the lines that opened the blocks it is in ({ … }), strings and
-    comments left out; and for each line that opens a block, the line that closes it."""
+    comments left out; and for each line that opens a block, the line that closes it. Several rules
+    ask it of the same file: kept, so read it only."""
+    return blocks_of(tuple(lines))
+
+
+@functools.lru_cache(maxsize=None)
+def blocks_of(lines):
     stacks, ends, stack = [], {}, []
     for i, l in enumerate(lines):
+        stacks.append(list(stack))
+        if "{" not in l and "}" not in l:
+            continue
         code = re.sub(r'"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\'', '""', l)
         code = re.sub(r"//.*$", "", code)
-        stacks.append(list(stack))
         for ch in code:
             if ch == "{":
                 stack.append(i)
@@ -1180,7 +1190,8 @@ def lint_notify():
         if not (f.suffix in (".qml", ".js", ".py", ".lua") or (f.parent == REPO / "bin" and not f.suffix)):
             continue
         n += 1
-        for i, l in enumerate(read_text(f, errors="ignore").splitlines()):
+        text = read_text(f, errors="ignore")
+        for i, l in enumerate(text.splitlines() if NOTIFY_SEND.search(text) else []):
             code = l.split("#", 1)[0] if f.suffix in ("", ".py") else l.split("--", 1)[0] if f.suffix == ".lua" else l.split("//", 1)[0]
             if not NOTIFY_SEND.search(code):
                 continue
@@ -1476,8 +1487,11 @@ def lint_runtime_paths():
             continue
         files += 1
         hits = {}
+        drawn = f.suffix in (".qml", ".js")
         for i, l in enumerate(lines):
-            if f.suffix in (".qml", ".js") and RUNTIME_BY_HAND.search(l):
+            if "runtime" not in l and "XDG_" not in l:
+                continue
+            if drawn and RUNTIME_BY_HAND.search(l):
                 hits[i] = "a path under Paths.runtime by hand; take RuntimeDir { name } (kit/qs), or mark it `// path-exempt: <why>`"
             elif TMP_FALLBACK.search(l):
                 hits[i] = "falls back to /tmp without XDG_RUNTIME_DIR; take /run/user/<uid> (drift_lib.paths.RUNTIME, drift.runtime in Lua)"
@@ -2817,15 +2831,19 @@ def lint_old_words():
         if f.is_symlink() or not f.is_file() or name in OLD_WORDS_ALLOWED or f == Path(__file__):
             continue
         try:
-            lines = read_text(f).splitlines()
+            text = read_text(f)
         except (OSError, UnicodeDecodeError):
             continue
+        # Asked of the whole file first: line by line only where one of them is.
+        hit = OLD_WORDS.search(text) or OLD_NAMES.search(text) or DMS_COMMENT.search(text) or "cc" in text
+        lines = text.splitlines() if hit else []
+        qml, md = f.suffix == ".qml", f.suffix == ".md"
         if OLD_NAMES.match(f.name) or f.name.lower() == "cc.qml":
             bad.append(name)
         bad += [f"{name}:{i + 1}" for i, line in enumerate(lines)
                 if OLD_WORDS.search(line) or (OLD_NAMES.search(line) and '"from":' not in line)
-                or (f.suffix == ".qml" and OLD_ID.match(line))
-                or (f.suffix != ".md" and DMS_COMMENT.search(line))]
+                or (qml and OLD_ID.match(line))
+                or (not md and DMS_COMMENT.search(line))]
     if bad:
         report("FAIL", "an old name (control centre, ControlCentre, Cc*, cc* keys, `id: cc`, DMS in a comment, drift · Style, drift · Idle, Settings → Hyprland/Drift/Style; "
                        "STANDARDS → Words; DriftSettings.plugin is store): " + ", ".join(bad[:8]) + (f" and {len(bad) - 8} more" if len(bad) > 8 else ""))

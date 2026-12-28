@@ -1335,6 +1335,7 @@ class Repo(unittest.TestCase):
         state.mkdir(parents=True, exist_ok=True)
         tree = subprocess.run(["git", "rev-parse", "HEAD^{tree}"], cwd=self.here, capture_output=True, text=True, env=self.env).stdout.strip()
         (state / "daily-test.json").write_text(json.dumps({"commit": self.head(), "tree": tree, "passed": True, "failed": [], "time": int(time.time())}))
+        self.proven()
         code, out = self.tool("release", "--dry-run")
         self.assertEqual(code, 0, out)
         self.assertRegex(out, r"would tag  v\d{4}\.\d\d\.\d\d on [0-9a-f]{10}, 1 change\(s\)\n  - first")
@@ -1404,6 +1405,11 @@ class Repo(unittest.TestCase):
                            env={**self.env, "DRIFT_REPO": str(self.here)}, timeout=60)
         return r.returncode, r.stdout
 
+    def proven(self, distros=("arch", "ubuntu")):
+        """tests/install/run.py --full passed on the checkout's code."""
+        for d in distros:
+            release.note_proof(d, release.proof_files(self.here, "HEAD"), self.root / "home/.local/state/drift/install-proof.json")
+
     def tags_on_origin(self):
         return subprocess.run(["git", "tag", "-l"], cwd=self.root / "origin.git", capture_output=True, text=True, env=self.env).stdout.split()
 
@@ -1438,6 +1444,11 @@ class Repo(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("names other code", out)
         (state / "daily-test.json").write_text(json.dumps({"tree": tree, "passed": True, "commit": head, "time": 1}))
+        self.proven(["arch"])
+        code, out = self.release()
+        self.assertEqual((code, self.tags_on_origin()), (1, ["v0.1.0"]), out)
+        self.assertIn("No full install proof of this code on ubuntu: run `tests/install/run.py --full` first", out)
+        self.proven()
         code, out = self.release("--dry-run")
         self.assertEqual((code, self.tags_on_origin()), (0, ["v0.1.0"]), out)
         name = release.name_for([], time.localtime())
@@ -1450,9 +1461,12 @@ class Repo(unittest.TestCase):
         code, out = self.release()
         self.assertEqual(code, 0, out)
         self.assertIn(f"already released as {name[1:]}", out)
+        # What an install does not read (a surface) needs no new proof; deps.json does.
+        proof = release.proof_files(self.here, "HEAD")
         # A second release that day gets .2; the tested commit must not be older than the newest release.
         self.merged_pr(8, "Bar clock", "surfaces/bar/Clock.qml")
         self.git(self.here, "pull", "-q")
+        self.assertEqual(release.proof_files(self.here, "HEAD"), proof)
         (state / "daily-test.json").write_text(json.dumps({"tree": self.rev("HEAD^{tree}"), "passed": True, "commit": self.rev("HEAD"), "time": 1}))
         code, out = self.release()
         self.assertEqual(code, 0, out)

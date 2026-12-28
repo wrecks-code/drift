@@ -9,14 +9,19 @@ The install proof).
            URL the container can clone. Default: the committed HEAD of this checkout.
   --full   the long parts too: on Ubuntu the builds from source (Hyprland, Quickshell, …), on both the
            whole `drift test`
-  --fresh  build the images anew: today's distribution and packages
+  --fresh  build the images anew: today's distribution and packages, and every program from source
   --keep   leave the containers running and say how to get in
 
 The commands come out of the README's own blocks, so a README that is wrong fails here. Each runs in
 a login shell of a user with sudo, under the container's own systemd; questions are answered as
-Enter would. Needs Docker 28 or newer (`writable-cgroups`), no privileged container."""
+Enter would. Needs Docker 28 or newer (`writable-cgroups`), no privileged container.
+
+What a long build of --full installed is kept (KEPT) and put back in the next run, until its recipe in
+deps.json or a package it was built with changes. So a run that failed late starts again where it failed.
+A --full run without a FAIL is noted for `drift release`, which asks for one (drift_lib/release.py)."""
 import argparse
 import codecs
+import hashlib
 import json
 import os
 import pty
@@ -33,7 +38,12 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
+sys.path.insert(0, str(REPO / "bin"))
+from drift_lib import release  # noqa: E402
+from drift_lib.deps import pinned  # noqa: E402
+
 LOGS = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "drift-install-proof"
+KEPT = LOGS / "built"
 DISTROS = ("arch", "ubuntu")
 IMAGE = "drift-install-proof"
 SRC = "/srv/drift.git"
@@ -51,6 +61,10 @@ SLOW = {
     "awww": ("awww-daemon", "a Rust build"),
     "mission-center": ("missioncenter", "a Flatpak with its GNOME runtime"),
 }
+
+# Where those builds install to, and whose recipe one needs besides its own.
+BUILT_INTO = "/usr/local /opt /var/lib/flatpak"
+BUILT_ON = {"hypridle": ["hyprland"]}
 
 # What doctor says in a container because it is one. (its text, why)
 CONTAINER = [
@@ -146,6 +160,18 @@ def leftovers(before, after):
         else:
             bad.append(path + (" (gone)" if path not in after else " (changed)" if path in before else ""))
     return bad, known
+
+
+def apt_steps(source):
+    return [s for s in source["steps"] if s.startswith("sudo apt-get install ")]
+
+
+def built_key(sources, dep, installed, week):
+    """What a kept build is good for: the recipe with its pins, the versions of the packages it was
+    built with (`installed`), and for one without a pin (a Flatpak, always the newest) the week."""
+    recipes = [pinned(sources[d], s) for d in (dep, *BUILT_ON.get(dep, [])) for s in sources[d]["steps"]]
+    unpinned = not (sources[dep].get("version") or sources[dep].get("commit"))
+    return hashlib.sha256("\n".join([*recipes, installed, week if unpinned else ""]).encode()).hexdigest()[:16]
 
 
 def packages(tree, distro, full):
@@ -312,7 +338,53 @@ class Run:
             if dep not in self.skipped:
                 self.skipped.append(dep)
             return
+        if dep in SLOW and self.distro == "ubuntu":
+            return self.build_or_kept(dep)
         self.step(f"drift deps --build {dep}", f"drift deps --build {dep}", answer="y", timeout=5400)
+
+    def build_or_kept(self, dep):
+        """A long build, or what it installed the last time when nothing it is made from changed."""
+        data = json.loads((self.tree / "deps.json").read_text())
+        source = next(d["source"] for d in data["deps"] if d["id"] == dep)
+        apt = apt_steps(data["sources"][source])
+        for s in apt:
+            self.step(f"{dep}: the packages it is built with", s)
+        names = " ".join(w for s in apt for w in s.split()[3:] if not w.startswith("-"))
+        installed = self.sh(f"dpkg-query -W {names}")[1] if names else ""
+        key = built_key(data["sources"], source, installed, time.strftime("%G-%V"))
+        kept = KEPT / f"{dep}-{key}.tar"
+        if kept.exists() and not self.args.fresh:
+            start = time.monotonic()
+            with open(kept, "rb") as f:
+                r = subprocess.run(["docker", "exec", "-i", self.name, "tar", "-x", "--xattrs", "-C", "/"], stdin=f, capture_output=True)
+            if r.returncode == 0:
+                self.docker("exec", self.name, "ldconfig")
+                took = time.monotonic() - start
+                self.times.append((dep, took))
+                self.say(f"ok    {dep}: as built on {time.strftime('%Y-%m-%d', time.localtime(kept.stat().st_mtime))}, nothing it is made from changed ({took:.0f} s)")
+                return
+            self.log.write(r.stderr.decode(errors="replace"))
+        self.docker("exec", self.name, "touch", "/run/build-begins")
+        failed = len(self.fails)
+        self.step(f"drift deps --build {dep}", f"drift deps --build {dep}", answer="y", timeout=5400)
+        if len(self.fails) == failed:
+            self.keep(kept, dep)
+
+    def keep(self, kept, dep):
+        """Everything the build put into BUILT_INTO (by the time it was made there, which no installer
+        sets back), in place of the older ones of `dep`."""
+        KEPT.mkdir(parents=True, exist_ok=True)
+        part = kept.with_suffix(".part")
+        find = f"find {BUILT_INTO} -cnewer /run/build-begins -print0 2>/dev/null | tar -c --xattrs --no-recursion --null -T -"
+        with open(part, "wb") as f:
+            r = subprocess.run(["docker", "exec", self.name, "sh", "-c", find], stdout=f, stderr=subprocess.PIPE)
+        if r.returncode:
+            part.unlink()
+            self.notes.append(f"{dep} was not kept for the next run: {r.stderr.decode(errors='replace')[-200:]}")
+            return
+        for old in KEPT.glob(f"{dep}-*.tar"):
+            old.unlink()
+        part.rename(kept)
 
     def doctor(self):
         code, out = self.sh("drift doctor --json")
@@ -497,11 +569,14 @@ def main():
                 return 2
         else:
             one_commit(folder.resolve(), work)
+        work_files = release.proof_files(work / "tree", "HEAD")
         runs = [Run(d, a, work / "tree", ",".join(map(str, cores[i * each:(i + 1) * each]))) for i, d in enumerate(distros)]
         with ThreadPoolExecutor(len(runs)) as pool:
             done = list(pool.map(lambda r: r.go(url), runs))
     for r in done:
         r.summary()
+        if a.full and not r.fails:
+            release.note_proof(r.distro, work_files)
     return 1 if any(r.fails for r in done) else 0
 
 

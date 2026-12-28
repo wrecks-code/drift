@@ -40,13 +40,18 @@ runs everything on the working copy. Details: [TESTING.md → Hooks](TESTING.md#
    `~/.local/state/drift/flaky.log`; failing again refuses it.
 2. **The full gate on `main`**: `drift test --fresh`, the full suite on a clean copy of `origin/main` as merged. It catches what the
    push gate does not run: a suite no changed file maps to, two merges that only break together. When it is red, that is fixed before
-   anything else is merged. `drift update --test` (Settings → Updates: "Test and update") runs the same and updates to exactly the
+   anything else is merged. On a machine with the daily run on, a push to `main` starts it in the background, and nobody waits for it.
+   `drift update --test` (Settings → Updates: "Test and update") runs the same and updates to exactly the
    commit that passed.
 
 **The full gate on push, for a risky change:** `DRIFT_FULL_GATE=1 git push …` (or `drift test --commit HEAD` before the push). Expected
 when the change touches what breaks the session or the update rather than one surface: `systemd/`, `session/`, `hypr/`, `deps.json`,
 the install, update and migrate code (`bin/drift_lib/install.py`, `update.py`, `migrate.py`), a migration, the hooks. And in the fast
 lane for anything more than one part or surface.
+
+**The install proof** (`tests/install/run.py`, fresh Arch and Ubuntu containers) is no gate for a merge. It runs after a change to the
+install, setup, uninstall, `deps.json` or the README's install block, and with `--full` before a release:
+[TESTING.md → The install proof](TESTING.md#the-install-proof).
 
 ### On GitHub
 
@@ -59,7 +64,7 @@ top of the two gates and replaces neither: it has no graphics card and no sessio
 
 `drift test --daily on` switches on a local timer, for a machine that develops Drift (off everywhere else). Once a day, on mains power, not
 while a fullscreen window has the focus, and only if `origin/main` moved since its last run, it runs the full `drift test` on a clean
-copy of `origin/main`, offscreen and at idle priority. A green run stores the tree it tested (`~/.local/state/drift/test-passed`), so
+copy of `origin/main`, offscreen and at idle priority. A push to `main` from that machine starts it at once. A green run stores the tree it tested (`~/.local/state/drift/test-passed`), so
 after `drift update` doctor knows that code passed.
 
 A red run is a bug in `main`: a notification names the failing suites and the log, `drift doctor` and Settings → Updates show a WARN,
@@ -68,7 +73,7 @@ A red run is a bug in `main`: a notification names the failing suites and the lo
 ### Releases
 
 A release is a calendar tag `vYYYY.MM.DD` (the Nth of a day: `vYYYY.MM.DD.N`) that only `drift release` makes, on the commit of `main`
-whose full run passed, refused on any other. A plain `drift update` follows the newest release, not `main`'s tip, so people get only
+whose full run passed and whose install passed the full install proof on Arch and Ubuntu, refused on any other. A plain `drift update` follows the newest release, not `main`'s tip, so people get only
 tested states ([parts/updates](../parts/updates/README.md)). `drift update --main --test` follows `main` instead, for whoever checks
 the merges.
 

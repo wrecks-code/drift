@@ -853,18 +853,19 @@ def drift(repo, *args, timeout=600):
         return 99, str(e)
 
 
-def end_group(pgid, wait=5):
-    """End process group `pgid` and everything in it: SIGTERM, then SIGKILL what is left after `wait` s.
+def end_group(p, wait=5):
+    """End the process group `p` (a Popen) leads and everything in it: SIGTERM, then SIGKILL what is left after `wait` s.
     A member the user may not signal (a root process under pkexec) is left: sudo passes the signal on."""
     for sig in (signal.SIGTERM, signal.SIGKILL):
         try:
-            os.killpg(pgid, sig)
+            os.killpg(p.pid, sig)
         except (ProcessLookupError, PermissionError):
             return
         end = time.monotonic() + wait
         while time.monotonic() < end:
+            p.poll()  # ended but not collected, it would still count as its group's member
             try:
-                os.killpg(pgid, 0)
+                os.killpg(p.pid, 0)
             except (ProcessLookupError, PermissionError):
                 return
             time.sleep(0.1)
@@ -903,7 +904,7 @@ def run_in_group(argv, timeout, capture):
         text, _ = p.communicate(timeout=timeout)
         return p.returncode, text or ""
     except subprocess.TimeoutExpired:
-        end_group(p.pid)
+        end_group(p)
         try:
             text, _ = p.communicate(timeout=5)
         except subprocess.TimeoutExpired:
