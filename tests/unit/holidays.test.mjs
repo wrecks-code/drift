@@ -23,10 +23,33 @@ const PUBLISHED = {
     // The lists of four states for 2026 and 2027, the days all four have: qld.gov.au "Public
     // holidays", safework.sa.gov.au, wa.gov.au "Public holidays in Western Australia", nsw.gov.au.
     // Left to the states: Easter Saturday and Sunday, King's Birthday, Labour Day, and Anzac Day on a
-    // weekend (Western Australia adds the Monday, Queensland moves a Sunday's, South Australia neither)
+    // weekend (Western Australia adds the Monday, Queensland moves a Sunday's, South Australia neither).
+    // The states and territories, copied from their own lists: those four, act.gov.au,
+    // nt.gov.au/nt-public-holidays, worksafe.tas.gov.au and business.vic.gov.au. Without the evenings
+    // that are a part-day holiday and the days of one region
     "Australia": [
         ["AU", 2026, "1-1 1-26 4-3 4-6 4-25 12-25 12-26 12-28"],
-        ["AU", 2027, "1-1 1-26 3-26 3-29 4-25 12-25 12-26 12-27 12-28"]
+        ["AU", 2027, "1-1 1-26 3-26 3-29 4-25 12-25 12-26 12-27 12-28"],
+        ["AU-ACT", 2026, "1-1 1-26 3-9 4-3 4-4 4-5 4-6 4-25 4-27 6-1 6-8 10-5 12-25 12-26 12-28"],
+        ["AU-ACT", 2027, "1-1 1-26 3-8 3-26 3-27 3-28 3-29 4-25 4-26 5-31 6-14 10-4 12-25 12-26 12-27 12-28"],
+        ["AU-NSW", 2026, "1-1 1-26 4-3 4-4 4-5 4-6 4-25 4-27 6-8 10-5 12-25 12-26 12-28"],
+        ["AU-NSW", 2027, "1-1 1-26 3-26 3-27 3-28 3-29 4-25 4-26 6-14 10-4 12-25 12-26 12-27 12-28"],
+        ["AU-NT", 2026, "1-1 1-26 4-3 4-4 4-5 4-6 4-25 5-4 6-8 8-3 12-25 12-26 12-28"],
+        ["AU-NT", 2027, "1-1 1-26 3-26 3-27 3-28 3-29 4-25 4-26 5-3 6-14 8-2 12-25 12-26 12-27 12-28"],
+        ["AU-QLD", 2026, "1-1 1-26 4-3 4-4 4-5 4-6 4-25 5-4 10-5 12-25 12-26 12-28"],
+        ["AU-QLD", 2027, "1-1 1-26 3-26 3-27 3-28 3-29 4-25 4-26 5-3 10-4 12-25 12-26 12-27 12-28"],
+        ["AU-QLD", 2028, "1-1 1-3 1-26 4-14 4-15 4-16 4-17 4-25 5-1 10-2 12-25 12-26"],
+        ["AU-SA", 2026, "1-1 1-26 3-9 4-3 4-4 4-5 4-6 4-25 6-8 10-5 12-25 12-26 12-28"],
+        ["AU-SA", 2027, "1-1 1-26 3-8 3-26 3-27 3-28 3-29 4-25 6-14 10-4 12-25 12-26 12-27 12-28"],
+        ["AU-TAS", 2026, "1-1 1-26 3-9 4-3 4-6 4-25 6-8 12-25 12-26 12-28"],
+        ["AU-TAS", 2027, "1-1 1-26 3-8 3-26 3-28 3-29 4-25 6-14 12-25 12-26 12-27 12-28"],
+        ["AU-VIC", 2026, "1-1 1-26 3-9 4-3 4-4 4-5 4-6 4-25 6-8 9-25 11-3 12-25 12-26 12-28"],
+        ["AU-VIC", 2027, "1-1 1-26 3-8 3-26 3-27 3-28 3-29 4-25 6-14 11-2 12-25 12-26 12-27 12-28"],
+        ["AU-WA", 2026, "1-1 1-26 3-2 4-3 4-5 4-6 4-25 4-27 6-1 9-28 12-25 12-26 12-28"],
+        ["AU-WA", 2027, "1-1 1-26 3-1 3-26 3-28 3-29 4-25 4-26 6-7 9-27 12-25 12-26 12-27 12-28"],
+        // Without Show Day, new in 2028: its date waits for the proclamation
+        ["AU-WA", 2028, "1-1 1-3 1-26 3-13 4-14 4-15 4-16 4-17 4-25 6-12 11-13 12-25 12-26"],
+        ["AU-WA", 2029, "1-1 1-26 3-19 3-30 3-31 4-1 4-2 4-25 6-11 11-12 12-25 12-26"]
     ],
     // Royal Observatory of Belgium, robinfo.oma.be "Belgian holidays"; its Easter Sunday and Whit
     // Sunday are none of the ten days of the law
