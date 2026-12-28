@@ -86,8 +86,9 @@ PopoutColumn {
                 font.pixelSize: Sizes.textL
             }
             PopoutText {
+                objectName: "weatherNow"
                 role: "quiet"
-                text: "\u2248 " + (popout.f ? popout.now.feelsLikeF : popout.now.feelsLike) + "°  \u00b7  " + (popout.f ? Math.round(popout.now.wind * 0.621371) + " mph" : popout.now.wind + " km/h") + "  \u00b7  " + Units.percent(popout.now.humidity)
+                text: "\u2248 " + (popout.f ? popout.now.feelsLikeF : popout.now.feelsLike) + "°  \u00b7  " + Units.wind(popout.now.wind, ServiceSettings.windUnit, popout.f) + "  \u00b7  " + Units.percent(popout.now.humidity)
             }
         }
     }

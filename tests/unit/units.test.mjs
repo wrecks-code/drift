@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 
 const src = readFileSync(new URL("../../kit/bar/units.js", import.meta.url), "utf8").replace(/^\.pragma library$/m, "");
-const U = new Function(src + "; return { percent, bytes, short, number, rate, pending };")();
+const U = new Function(src + "; return { percent, bytes, short, number, rate, wind, pending };")();
 
 test("percent: a whole number, no space", () => {
     assert.equal(U.percent(78.4), "78%");
@@ -25,6 +25,16 @@ test("rate: Mbit/s or MB/s, one decimal below 10", () => {
     assert.equal(U.rate(2.4, false), "2.4 Mbit/s");
     assert.equal(U.rate(96, true), "12 MB/s");
     assert.equal(U.number(80, true), "10");
+});
+test("wind: from km/h; without a unit picked it follows the temperature", () => {
+    const { defaults } = new Function(readFileSync(new URL("../../parts/region/defaults.js", import.meta.url), "utf8").replace(/^\.pragma library$/m, "") + "; return { defaults };")();
+    assert.equal(U.wind(20, defaults.windUnit, false), "20 km/h");
+    assert.equal(U.wind(20, defaults.windUnit, true), "12 mph");
+    for (const f of [false, true]) {
+        assert.equal(U.wind(20, "kmh", f), "20 km/h");
+        assert.equal(U.wind(20, "mph", f), "12 mph");
+        assert.equal(U.wind(20, "ms", f), "6 m/s");
+    }
 });
 test("pending: the dots without a space", () => {
     assert.equal(U.pending("Pairing …"), "Pairing…");
