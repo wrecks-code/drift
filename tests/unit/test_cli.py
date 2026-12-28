@@ -106,7 +106,7 @@ class Usage(unittest.TestCase):
 
     def test_quiet_goes_anywhere(self):
         self.assertTrue(parsed(["-q", "doctor"]).quiet)
-        self.assertTrue(parsed(["test", "-q", "--staged"]).quiet)
+        self.assertTrue(parsed(["test", "-q", "--changed", "0123abc"]).quiet)
 
 
 class Callers(unittest.TestCase):
@@ -122,7 +122,7 @@ class Callers(unittest.TestCase):
         ["new", "drop-in", "myWidget"],                       # parts/bar/NewWidget.qml
         ["update", "--check", "--json"], ["update", "--check", "--json", "--no-fetch"], ["update", "--json"], ["update", "--json", "--allow=sudo pacman -S x"],
         ["deps", "--install"], ["deps", "--json"], ["doctor", "--json"],   # parts/updates/Settings.qml
-        ["test", "-q", "--staged"], ["test", "-q", "--commit", "0123abc"],  # hooks/
+        ["test", "-q", "--changed", "0123abc"], ["test", "-q", "--commit", "0123abc"],  # hooks/
         ["test", "--static"], ["test"],                       # .github/workflows/test.yml
         ["heal"],                                             # systemd/drift-heal.service
         ["heal", "--failed", "drift-bar.service"],            # systemd/drift-failed@.service

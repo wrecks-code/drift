@@ -1,10 +1,4 @@
 #!/bin/sh
-# No commit with failing lint or failing tests of what it changes (`drift test --staged`: lint + the
-# suites of the staged files; a file no rule maps runs everything), run on a clean copy of what is
-# staged: a file never added or a change left unstaged can't make it pass. A suite that fails runs once
-# more alone; passing then is a WARN in flaky.log, as in the push gate. Before that: who the commit is
-# by (`drift deny`, only on a machine with a list of words that must not leave it).
-# The pre-push hook runs the same on what is pushed. On via `drift install` (core.hooksPath = hooks).
-drift="$(git rev-parse --show-toplevel)/bin/drift"
-"$drift" deny --identity || exit 1
-exec "$drift" test -q --staged
+# Who the commit is by (`drift deny`, only on a machine with a list of words that must not leave it).
+# No tests: they run once, when the commit is pushed (pre-push).
+exec "$(git rev-parse --show-toplevel)/bin/drift" deny --identity

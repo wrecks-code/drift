@@ -1,6 +1,6 @@
-# Checks a pull request, and `main` after a merge, as a fresh checkout: catches files that only exist
-# on the author's machine (never added), broken links and whatever `drift test` finds.
-# `test` runs what needs no Quickshell on Ubuntu; `headless` runs the whole `drift test` on Arch,
+# `test` runs what needs no Quickshell, on every push to `main` and every pull request. The two long
+# jobs run for a pull request from somebody else, for a release tag and by hand: `headless` runs the
+# whole `drift test` on Arch,
 # with the headless Quickshell tests; `headless-ubuntu` does the same on Ubuntu 26.04, with
 # Quickshell built by the recipe in deps.json (sources.quickshell) and cached until that recipe or the
 # container's Qt changes.
@@ -17,16 +17,17 @@ on:
   pull_request:
   push:
     branches: [main]
+    tags: ["v*"]
   workflow_dispatch:
 
 # checkout needs the contents. Everything else: none.
 permissions:
   contents: read
 
-# A new push to a pull request ends the run of the one before; the runs of main wait for each other.
+# A newer push ends the run of the one before.
 concurrency:
   group: test-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true
 
 jobs:
   test:
@@ -46,7 +47,7 @@ jobs:
         run: python3 bin/drift test --static
 
   headless:
-    if: github.event.repository.visibility == 'public'
+    if: github.event.repository.visibility == 'public' && (github.event_name == 'workflow_dispatch' || github.ref_type == 'tag' || (github.event_name == 'pull_request' && github.event.pull_request.user.login != github.repository_owner))
     runs-on: ubuntu-latest
     # --init: something has to collect ended processes, or a stopped one still counts as running.
     container:
@@ -81,7 +82,7 @@ jobs:
           runuser -u tester -- env HOME=/home/tester USER=tester python bin/drift test
 
   headless-ubuntu:
-    if: github.event.repository.visibility == 'public'
+    if: github.event.repository.visibility == 'public' && (github.event_name == 'workflow_dispatch' || github.ref_type == 'tag' || (github.event_name == 'pull_request' && github.event.pull_request.user.login != github.repository_owner))
     runs-on: ubuntu-latest
     container:
       image: ubuntu:26.04

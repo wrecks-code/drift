@@ -1,6 +1,6 @@
 """`drift test` runs no full run twice on the same code: the trees passing full runs tested are
-kept; a full run or --staged on one stops, a changed file or --force runs. --commit, --changed and
---staged test a clean copy of what is committed or staged, never the working copy.
+kept; a full run on one stops, a changed file or --force runs. --commit and --changed test a clean
+copy of what is committed, never the working copy.
 Run: python3 -m unittest discover -s tests/unit -p 'test_*.py'"""
 import io
 import os
@@ -31,7 +31,7 @@ class Stamp(unittest.TestCase):
         for args in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "x"]):
             subprocess.run(["git", *args], cwd=self.repo, env=env, check=True, capture_output=True)
         self.ran = []
-        for name, value in (("TESTS", self.repo / "tests"), ("PASSED", self.root / "state/test-passed"), ("STAGED_PASSED", self.root / "state/staged-passed"),
+        for name, value in (("TESTS", self.repo / "tests"), ("PASSED", self.root / "state/test-passed"),
                             ("lint", lambda: self.ran.append("lint")),
                             ("run_parallel", lambda names: self.ran.append(tuple(names)) or [])):
             p = mock.patch.object(testing, name, value)
@@ -84,8 +84,6 @@ class Stamp(unittest.TestCase):
         with mock.patch.object(testing, "test_in_clean_copy", lambda sha, args, what, retry=False: copies.append(what) or True):
             self.run_tests(commit="HEAD")
             self.assertEqual(len(copies), 1)
-            out = self.run_tests(staged=True)
-            self.assertEqual(len(copies), 2, out)
         self.assertIn("passed on this code before", self.run_tests())
 
     def test_a_clean_stamp_skips_everything(self):
@@ -93,7 +91,6 @@ class Stamp(unittest.TestCase):
             self.run_tests()
         self.assertEqual(testing.PASSED.read_text(), testing.work_tree() + " clean\n")
         with mock.patch.object(testing, "test_in_clean_copy", side_effect=AssertionError):
-            self.assertIn("passed on the staged code before", self.run_tests(staged=True))
             self.assertIn("passed on", self.run_tests(commit="HEAD"))
         self.assertIn("passed on this code before", self.run_tests())
         # A later plain run does not take the mark away.
@@ -154,7 +151,7 @@ sys.exit(0 if needed.is_file() and needed.read_text() == "ok\\n" else 1)
 
 
 class CleanCopy(unittest.TestCase):
-    """--commit and --staged run the commit's own `drift test` in a clean copy."""
+    """--commit runs the commit's own `drift test` in a clean copy."""
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(prefix="drift-clean-test-")
@@ -165,7 +162,7 @@ class CleanCopy(unittest.TestCase):
         (self.repo / "tests/keep").write_text("")
         (self.repo / "bin").mkdir()
         (self.repo / "bin/drift").write_text(FAKE_DRIFT)
-        # Run from the pre-commit hook, git's variables would point every call here at the real repo.
+        # Run from a hook, git's variables would point every call here at the real repo.
         p = mock.patch.dict(os.environ, {**git_env(), "DRIFT_FAKE_LOG": str(self.root / "ran.log")}, clear=True)
         p.start()
         self.addCleanup(p.stop)
@@ -177,7 +174,7 @@ class CleanCopy(unittest.TestCase):
         self.git("init", "-q")
         self.git("add", "-A")
         self.git("commit", "-q", "-m", "x")
-        for name, value in (("TESTS", self.repo / "tests"), ("PASSED", self.root / "state/test-passed"), ("STAGED_PASSED", self.root / "state/staged-passed")):
+        for name, value in (("TESTS", self.repo / "tests"), ("PASSED", self.root / "state/test-passed")):
             p = mock.patch.object(testing, name, value)
             p.start()
             self.addCleanup(p.stop)
@@ -224,67 +221,24 @@ class CleanCopy(unittest.TestCase):
         self.run_tests(commit="HEAD", force=True)
         self.assertEqual(self.ran(), ["test --force"])
 
-    def test_staged_tests_the_index_not_the_working_copy(self):
-        (self.repo / "needed.txt").write_text("bad\n")
-        self.git("add", "needed.txt")
-        (self.repo / "needed.txt").write_text("ok\n")  # the fix, left unstaged
-        fails, out = self.run_tests(staged=True)
-        self.assertEqual(fails, 1, out)
-        self.git("add", "needed.txt")
-        self.assertEqual(self.run_tests(staged=True)[0], 0)
-        # The index and HEAD are as they were: the commit tested is one nothing points to.
-        self.assertEqual(self.git("rev-list", "--count", "HEAD").strip(), "1")
-        self.assertIn("A  needed.txt", self.git("status", "--porcelain"))
-
-    def test_changed_runs_the_suites_of_what_the_commit_changes_since_main(self):
-        """The pre-push hook's --changed: lint plus the suites of the files changed since the
-        commit left origin/main; everything when a file maps to no rule or there is no origin/main."""
+    def test_changed_runs_the_gate_on_what_the_commit_changes_since_main(self):
         (self.repo / "needed.txt").write_text("ok\n")
         self.git("add", "needed.txt")
         self.git("commit", "-q", "-m", "needed")
-        fails, out = self.run_tests(changed="HEAD")
-        self.assertEqual((fails, self.ran()), (0, ["test"]), out)
-        self.assertIn(f"no {testing.GATE_BASE}", out)
+        gate = " ".join(["test lint", *(n for n in testing.SUITES if n in testing.GATE)])
+        self.assertEqual((self.run_tests(changed="HEAD")[0], self.ran()), (0, [gate]), "no origin/main to compare with")
         self.git("update-ref", "refs/remotes/origin/main", "HEAD")
-        base = self.git("rev-parse", "HEAD").strip()
-        self.git("checkout", "-q", "-b", "issue/1-x")
         (self.repo / "docs").mkdir()
         (self.repo / "docs/A.md").write_text("a\n")
         self.git("add", "-A")
         self.git("commit", "-q", "-m", "docs")
         self.run_tests(changed="HEAD")
         self.assertEqual(self.ran()[-1], "test lint")
-        (self.repo / "tests/unit").mkdir()
-        (self.repo / "tests/unit/test_x.py").write_text("")
-        self.git("add", "-A")
-        self.git("commit", "-q", "-m", "unit")
-        fails, out = self.run_tests(changed="HEAD")
-        self.assertEqual((fails, self.ran()[-1]), (0, "test lint unit"), out)
-        self.assertIn("2 file(s) changed since origin/main", out)
-        # main moved meanwhile with a file no rule maps: the branch's own changes decide, also after
-        # it merged main.
-        self.git("checkout", "-q", "--detach", base)
-        (self.repo / "other.txt").write_text("x\n")
-        self.git("add", "-A")
-        self.git("commit", "-q", "-m", "main moved")
-        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
-        self.git("checkout", "-q", "issue/1-x")
-        self.run_tests(changed="HEAD")
-        self.assertEqual(self.ran()[-1], "test lint unit")
-        self.git("merge", "-q", "--no-edit", "origin/main")
-        self.run_tests(changed="HEAD")
-        self.assertEqual(self.ran()[-1], "test lint unit")
         (self.repo / "a.txt").write_text("x\n")
         self.git("add", "-A")
-        self.git("commit", "-q", "-m", "a file no rule maps")
-        fails, out = self.run_tests(changed="HEAD", force=True)
-        self.assertEqual(self.ran()[-1], "test --force")
-        self.assertIn("a.txt is under no narrower rule", out)
-        # A tree the full run passed in a clean copy is not run again.
-        testing.mark_passed(self.git("rev-parse", "HEAD^{tree}").strip(), clean=True)
-        n = len(self.ran())
-        self.assertIn("passed on", self.run_tests(changed="HEAD")[1])
-        self.assertEqual(len(self.ran()), n)
+        self.git("commit", "-q", "-m", "code")
+        self.run_tests(changed="HEAD")
+        self.assertEqual(self.ran()[-1], gate)
         out = io.StringIO()
         with redirect_stdout(out):
             self.assertFalse(testing.tests(changed="no-such-thing"))
@@ -296,7 +250,7 @@ class CleanCopy(unittest.TestCase):
 
 
 class PrePush(unittest.TestCase):
-    """hooks/pre-push tests each ref's tip being pushed (what it changes since main; all of it
+    """hooks/pre-push tests each ref's tip being pushed (the gate; everything
     with DRIFT_FULL_GATE=1), skips a deleted ref, and fails if one fails. First, once, `drift deny` on the refs."""
 
     def push(self, lines, fail="", full=None):
@@ -330,11 +284,6 @@ class PrePush(unittest.TestCase):
         a, zero = "a" * 40, "0" * 40
         self.assertEqual(self.push([f"refs/heads/x {a} refs/heads/x {zero}\n"], full="1"), (0, [f"test -q --commit {a}"]))
         self.assertEqual(self.push([f"refs/heads/x {a} refs/heads/x {zero}\n"], full="0"), (0, [f"test -q --changed {a}"]))
-
-    def test_a_push_to_main_starts_the_full_run_after_it(self):
-        a, b = "a" * 40, "b" * 40
-        self.assertEqual(self.push([f"refs/heads/x {a} refs/heads/main {b}\n"]), (0, [f"test -q --changed {a}", f"test -q --daily soon {a}"]))
-        self.assertEqual(self.push([f"refs/heads/x {a} refs/heads/main {b}\n"], fail=a), (1, [f"test -q --changed {a}"]))
 
     def test_one_failing_commit_fails_the_push(self):
         a, b = "a" * 40, "b" * 40

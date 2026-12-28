@@ -1,4 +1,4 @@
-"""The pre-commit hook's choice of suites (`drift test --staged`, `suites_for` in testing.py).
+"""Which suites the gate runs (`gate_suites` in testing.py), and how a suite's result is read.
 Run: python3 -m unittest discover -s tests/unit -p 'test_*.py'"""
 import contextlib
 import io
@@ -15,8 +15,7 @@ from unittest import mock
 BIN = Path(__file__).parents[2] / "bin"
 sys.path.insert(0, str(BIN))
 from drift_lib import testing  # noqa: E402
-from drift_lib.common import git_env  # noqa: E402
-from drift_lib.testing import ALL, PART_BASE, SUITES, suites_for, suites_of  # noqa: E402
+from drift_lib.testing import GATE, SUITES, gate_suites  # noqa: E402
 
 REPO = BIN.parent
 
@@ -58,110 +57,23 @@ class Memory(unittest.TestCase):
         self.assertEqual(order, ["one", "one", "two", "two"])
 
 
-class SuitesOf(unittest.TestCase):
+class Gate(unittest.TestCase):
     def test_docs_run_lint_only(self):
-        self.assertEqual(suites_for(["docs/PROCESS.md", "docs/MEMORY.md", "README.md"]), ([], None))
+        self.assertEqual(gate_suites(["docs/PROCESS.md", "parts/time/README.md", ".github/workflows/test.yml"]), [])
 
-    def test_a_part_runs_the_bar_settings_and_its_own_suite(self):
-        for path in ("parts/time/part.json", "parts/time/defaults.js"):
-            self.assertEqual(set(suites_of(path)), set(PART_BASE), path)
-        self.assertIn("osd", suites_of("parts/osd/Settings.qml"))
-        self.assertIn("wifiprompt", suites_of("parts/wifi/SecretPrompt.qml"))
-        self.assertIn("bluetooth", suites_of("parts/bluetooth/PairCard.qml"))
-        self.assertIn("bluetooth", suites_of("parts/quickSettings/BluetoothPage.qml"))
-        self.assertIn("bluetooth", suites_of("parts/bluetooth/drift-bt-agent"))
-        self.assertIn("notifications", suites_of("parts/notificationBell/Widget.qml"))
-        # The bar's shell.qml loads these three; only the shells suite loads that.
-        for path in ("parts/wifi/SecretPrompt.qml", "parts/bluetooth/PairPrompt.qml", "parts/sound/BluetoothSwitch.qml", "surfaces/osd/shell.qml"):
-            self.assertIn("shells", suites_of(path), path)
+    def test_code_runs_the_quick_ones(self):
+        for path in ("kit/qs/Appear.qml", "parts/time/Widget.qml", "bin/drift_lib/testing.py", "somewhere/new.txt"):
+            self.assertEqual(set(gate_suites(["docs/a.md", path])), set(GATE), path)
+        self.assertEqual(set(gate_suites(["surfaces/dock/Dock.qml"])), {*GATE, "dock"})
 
-    def test_a_part_runs_the_suites_whose_tests_import_it(self):
-        """tests/qml/power/quicksettings.qml imports parts/quickSettings, tests/qml/notify/shell.qml parts/power."""
-        self.assertIn("power", suites_of("parts/quickSettings/PowerPage.qml"))
-        self.assertIn("notifications", suites_of("parts/power/Settings.qml"))
-        self.assertIn("calm", suites_of("parts/privacyIndicator/Widget.qml"))
+    def test_what_could_cost_the_desktop_runs_its_long_tests(self):
+        for path in ("hypr/drift/init.lua", "session/x", "bin/drift-session", "bin/drift-lock", "bin/drift_lib/update.py", "bin/drift_lib/migrate.py", "deps.json"):
+            self.assertLessEqual({"unit", "selftest", "shells"}, set(gate_suites([path])), path)
 
-    def test_a_parts_drawing_runs_where_it_is_drawn(self):
-        """The bar's or the settings app's suites, not both, and no self-test of the commands."""
-        widget, page = suites_of("parts/time/Widget.qml"), suites_of("parts/time/Settings.qml")
-        self.assertLessEqual({"unit", "barhost", *testing.BAR}, set(widget))
-        self.assertFalse({"selftest", *testing.PAGES} & set(widget))
-        self.assertLessEqual({"unit", *testing.PAGES}, set(page))
-        self.assertFalse({"selftest", "bar", "popoutlayout"} & set(page))
-        with mock.patch.object(testing, "page_types", lambda: {"Face"}):
-            self.assertLess({"bar", "settingsapp"}, set(suites_of("parts/time/Face.qml")), "a type a page draws too")
-        self.assertNotIn("selftest", suites_of("surfaces/osd/Card.qml"))
-        self.assertIn("selftest", suites_of("surfaces/osd/drift-osd.js"))
-
-    def test_a_part_file_linked_into_the_kit_is_kit_code(self):
-        for path in ("parts/style/defaults.js", "parts/region/defaults.js", "parts/region/dates.js", "parts/power/defaults.js"):
-            self.assertIn(path, testing.core_links(), path)
-            self.assertEqual(suites_of(path), ALL, path)
-        self.assertNotEqual(suites_of("parts/style/Settings.qml"), ALL)
-
-    def test_part_json_names_the_suites_its_tests_import(self):
-        """A part's `suites` lists every suite a test under tests/qml imports it in (beyond the
-        part base and its own): the list a reader sees is the one the gate runs."""
-        for pid, names in testing.imported_suites().items():
-            missing = set(names) - set(PART_BASE) - {pid} - set(testing.declared_suites(pid))
-            self.assertEqual(missing, set(), f"parts/{pid}/part.json: suites lacks {sorted(missing)}")
-
-    def test_a_surface_runs_its_own_suite(self):
-        self.assertIn("osd", suites_of("surfaces/osd/Card.qml"))
-        self.assertIn("settingsapp", suites_of("surfaces/settings/Main.qml"))
-        self.assertIn("notifications", suites_of("surfaces/bar/notifications/List.qml"))
-        self.assertNotIn("notifications", suites_of("surfaces/dock/Dock.qml"))
-
-    def test_longest_prefix_wins(self):
-        self.assertEqual(suites_of("bin/drift_lib/testing.py"), ALL)
-        self.assertIn("settingsapp", suites_of("bin/drift_lib/update.py"))
-
-    def test_kit_and_unknown_files_run_everything(self):
-        self.assertEqual(suites_for(["docs/a.md", "kit/qs/Appear.qml"]), (ALL, "kit/qs/Appear.qml"))
-        self.assertEqual(suites_for(["somewhere/new.txt"]), (ALL, "somewhere/new.txt"))
-        self.assertEqual(suites_of("parts/README.md"), ALL)
-        self.assertEqual(suites_of("parts/idle/README.md"), (), "a part's reference runs lint only")
-
-    def test_order_follows_suites(self):
-        names, _ = suites_for(["tests/unit/x.py", "tests/qml/notify/shell.qml"])
-        self.assertEqual(names, [n for n in SUITES if n in ("unit", "notifications")])
-
-    def test_every_named_suite_exists(self):
-        named = set(PART_BASE) | set(testing.SURFACE_BASE)
-        named.update(n for f in (REPO / "parts").glob("*/part.json") for n in testing.part_suites(f.parent.name))
-        named.update(n for v in testing.PREFIXES.values() if v is not ALL for n in v)
-        self.assertEqual(named - set(SUITES), set())
-
-    def test_every_tracked_file_has_an_answer(self):
-        files = subprocess.run(["git", "ls-files"], cwd=REPO, env=git_env(), capture_output=True, text=True).stdout.split()
-        for f in files:
-            got = suites_of(f)
-            self.assertTrue(got is ALL or all(n in SUITES for n in got), f)
-
-
-class Staged(unittest.TestCase):
-    def test_the_index_being_committed(self):
-        """A commit's own index (GIT_INDEX_FILE, as `git commit -a` sets it) wins over the repo's."""
-        with tempfile.TemporaryDirectory() as tmp:
-            env = git_env(GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
-
-            def git(*args, **kw):
-                subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", *args],
-                               cwd=tmp, env={**env, **kw}, check=True, capture_output=True)
-            Path(tmp, "docs").mkdir()
-            Path(tmp, "docs/a.md").write_text("a\n")
-            git("init", "-q")
-            git("add", "-A")
-            git("commit", "-q", "-m", "a")
-            Path(tmp, "docs/a.md").write_text("b\n")
-            other = str(Path(tmp, "other-index"))
-            git("read-tree", "HEAD", GIT_INDEX_FILE=other)
-            git("add", "docs/a.md", GIT_INDEX_FILE=other)
-            # Run from a hook (`drift test` in pre-commit), git's own variables point at Drift's repo.
-            with mock.patch.object(testing, "TESTS", Path(tmp, "tests")), mock.patch.dict(os.environ, git_env(), clear=True):
-                self.assertEqual(testing.staged_paths(), [])
-                os.environ["GIT_INDEX_FILE"] = other
-                self.assertEqual(testing.staged_paths(), ["docs/a.md"])
+    def test_every_name_is_there(self):
+        self.assertLessEqual({*GATE, *testing.GATE_OWN}, set(SUITES))
+        for path in (*testing.CAREFUL, *testing.LINT_ONLY):
+            self.assertTrue((REPO / path).exists(), path)
 
 
 class Reports:

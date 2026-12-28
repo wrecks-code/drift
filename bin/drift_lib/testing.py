@@ -104,7 +104,8 @@ def unit_jobs(files):
     return sorted(((f, k, UNIT_PIECES.get(f, 1)) for f in files for k in range(UNIT_PIECES.get(f, 1))), key=lambda j: -j[2])
 
 
-def run_unit():
+def run_unit(quick=False):
+    """`quick` (the gate): without the long files of UNIT_PIECES."""
     unit = sorted(str(p) for p in (TESTS / "unit").glob("*.test.mjs"))
     # Reporter pinned: without a terminal (CI, hooks) node falls back to TAP.
     code, out = run(["node", "--test", "--test-reporter=spec"] + unit, 180)
@@ -116,7 +117,7 @@ def run_unit():
         why = [l for l in out.splitlines() if "✖" in l or "Error" in l] or out.strip().splitlines()[-15:]
         report("FAIL", "unit tests:\n" + "\n".join("      " + l for l in why)[:2000])
     # One process per file, the long files in pieces, side by side.
-    jobs = unit_jobs(sorted(p.name for p in (TESTS / "unit").glob("test_*.py")))
+    jobs = unit_jobs(sorted(p.name for p in (TESTS / "unit").glob("test_*.py") if not (quick and p.name in UNIT_PIECES)))
 
     def one(job):
         # 180 s: a file alone takes seconds, but every gate on the machine may run beside it.
@@ -1901,6 +1902,7 @@ SUITES = {
     "surfacelayout": lambda: run_surface_layouts("1"),
     "surfacelayout2x": lambda: run_surface_layouts("2"),
     "unit": run_unit,
+    "unitquick": lambda: run_unit(quick=True),
     "try": run_try,
     "notifications": lambda: run_notifications(registry()),
     "settingsapp": lambda: run_settings_app(registry()),
@@ -2041,191 +2043,32 @@ def own_suites():
 SUITES.update(own_suites())
 
 
-# The hooks: lint plus the suites the files can break (`suites_for`), pre-commit for the staged files,
-# pre-push for what the branch changes since origin/main (the push gate, docs/PROCESS.md → Two
-# lanes); `drift test` by hand, `--commit` (DRIFT_FULL_GATE=1) and the daily run run everything. ALL: every suite. Longest prefix wins; a file under
-# none of them runs everything, so a new folder is never left untested.
-ALL = None
-LINT_ONLY = ()
-# The bar's runs, split so they go side by side.
-BAR = ("bar", "barnarrow", "bardefault", "barseparators", "barbusy", "barkeys", "barbaselinesmall", "barbaselinenormal", "barbaselinelarge", "popoutlayout", "popoutlayout2x")
-# The surfaces on real-shaped content, a run for each scale.
-LAYOUTS = ("surfacelayout", "surfacelayout2x")
-PAGES = ("settingsapp", "settingskeys", "settingslayout", "settingslayout2x")
-PART_BASE = ("unit", "selftest", "probe", *BAR, "barhost", *PAGES)
+# The gate, once per push (hooks/pre-push): GATE_SECONDS at most, whatever changed. Lint, the unit
+# tests without the long files, and whether every surface loads; a bar widget and a surface of its own
+# are worked too. Everything else is the daily run's (docs/PROCESS.md). Only what could leave a person
+# without a desktop (CAREFUL) runs all of the unit tests and the self-test before it is pushed.
+GATE_SECONDS = 30
+GATE = ("unitquick", "shells", "probe", "barhost")
+GATE_OWN = ("clipboard", "dock", "launcher", "overview", "polkit", "switcher")
+CAREFUL = ("hypr/", "session/", "systemd/", "deps.json", "surfaces/greeter/", "parts/greeter/", "parts/idle/",
+           "bin/drift-session", "bin/drift-lock", "bin/drift-rescue",
+           *(f"bin/drift_lib/{n}.py" for n in ("install", "setup", "uninstall", "update", "migrate", "deps", "greeter", "hypr", "ownhypr", "heal")))
+LINT_ONLY = ("docs/", "skills/", ".github/", "tests/install/", "tests/showcase/", "tests/qml/")
 
 
-def declared_suites(pid):
-    """The suites a part's part.json `suites` names."""
-    try:
-        return tuple(json.loads((PARTS / pid / "part.json").read_text()).get("suites", []))
-    except (OSError, ValueError):
-        return ()
-
-
-IMPORT_PART = re.compile(r'^\s*import\s+"(?:\.\./)*parts/(\w+)', re.M)
-
-
-@lru_cache(maxsize=1)
-def imported_suites():
-    """{part id: suites} from the test files under tests/qml that import a part's folder or file
-    (`import "parts/<id>"`), each test file mapped to its suites by PREFIXES: the push gate
-    runs the power suite for Quick Settings, whose power page tests/qml/power/quicksettings.qml loads."""
-    out = {}
-    for f in sorted((TESTS / "qml").rglob("*")):
-        if f.suffix not in (".qml", ".js") or not f.is_file() or f.is_symlink() or any(p.is_symlink() for p in f.parents):
-            continue
-        rel = f.relative_to(TESTS.parent).as_posix()
-        hits = [p for p in PREFIXES if rel == p or (p.endswith("/") and rel.startswith(p))]
-        names = PREFIXES[max(hits, key=len)] if hits else ALL
-        if names is ALL:
-            continue  # a test no rule maps: a change to it runs everything anyway
-        for pid in IMPORT_PART.findall(f.read_text(errors="replace")):
-            out.setdefault(pid, {}).update(dict.fromkeys(names))
-    return {pid: tuple(names) for pid, names in out.items()}
-
-
-def part_suites(pid):
-    """The suites a part's code also runs in, not named after it: the test files that import it
-    and its part.json `suites` (what no import shows: a surface that loads it)."""
-    return tuple(dict.fromkeys(imported_suites().get(pid, ()) + declared_suites(pid)))
-
-
-@lru_cache(maxsize=1)
-def core_links():
-    """{a part's file or folder: the repo path linked to it} from the parts' part.json `links`:
-    parts/style/defaults.js is kit/qs/ui-defaults.js, so a change to it is a kit change."""
-    out = {}
-    for f in sorted(PARTS.glob("*/part.json")):
-        try:
-            links = json.loads(f.read_text()).get("links", {})
-        except (OSError, ValueError):
-            continue
-        for link, target in links.items():
-            dst = os.path.normpath(os.path.join(os.path.dirname(link), target))
-            if dst.startswith("parts/"):
-                out.setdefault(dst, link)
-    return out
-
-
-# shells: every surface's real shell.qml.
-SURFACE_BASE = ("unit", "selftest", "probe", "shells")
-# Its drawing alone: no command reads it.
-SURFACE_QML = ("unit", "shells")
-# The surfaces surfacelayout lays out (SURFACE_LAYOUTS): an edit of one runs it too.
-LAYOUT_SURFACES = tuple(n for n in SURFACE_LAYOUTS if n != "prompts")
-
-
-@lru_cache(maxsize=1)
-def surface_parts():
-    """{surfaces/ folder: the part whose `qs` it is}."""
-    out = {}
-    for f in sorted(PARTS.glob("*/part.json")):
-        try:
-            qs = json.loads(f.read_text()).get("qs")
-        except (OSError, ValueError):
-            continue
-        if qs:
-            out.setdefault(qs, f.parent.name)
-    return out
-PREFIXES = {
-    "docs/": LINT_ONLY, "README.md": LINT_ONLY, "CLAUDE.md": LINT_ONLY, "AGENTS.md": LINT_ONLY, "skills/": LINT_ONLY,
-    ".github/": LINT_ONLY, ".gitignore": LINT_ONLY,
-    "kit/": ALL,
-    "bin/drift_lib/testing.py": ALL,
-    # settingsapp runs bin/drift (update), drift-autostart, drift-default-apps and drift-displays.
-    "bin/": ("unit", "selftest", "settingsapp", "settingskeys"),
-    "parts/bluetooth/drift-bt-agent": ("unit", "selftest", "bluetooth"),
-    "bin/drift_lib/trying.py": ("unit", "selftest", "try"), "bin/drift_lib/wayland.py": ("unit", "try"),
-    "session/try/": ("unit", "try"), "tests/try/": ("try",),
-    "hooks/": ("unit",),
-    "hypr/": ("unit", "selftest"), "session/": ("unit", "selftest"), "systemd/": ("unit", "selftest"),
-    "config/": ("unit", "selftest"), "theming/": ("unit", "selftest"), "deps.json": ("unit", "selftest"), "schemas/": ("unit", "selftest"),
-    # The drop-in template is a user's widget in the bar and the settings app.
-    "templates/": ("selftest", *BAR, "settingsapp", "settingskeys"),
-    # The example widgets, as a user's too.
-    "examples/": ("unit", "selftest", "examples"), "tests/qml/examples/": ("examples",),
-    "tests/unit/": ("unit",), "tests/selftest.py": ("selftest",),
-    # The checks in a nested Hyprland (showcase_checks): no suite runs them.
-    "tests/showcase/": LINT_ONLY,
-    # The install proof in containers: by hand; a unit test reads its rules and the README it follows.
-    "tests/install/": ("unit",),
-    "tests/qml/shell.qml": ("motion",), "tests/qml/motion/": ("motion",),
-    "tests/qml/services.qml": ("services",), "tests/qml/services/": ("services",), "tests/qml/weather-auto/": ("services",),
-    "tests/qml/settings.qml": ("settings",), "tests/qml/settings/": ("settings",), "tests/qml/outside.qml": ("settings",),
-    "tests/qml/wifi/": ("wifiprompt",), "tests/qml/bluetooth/": ("bluetooth",), "tests/qml/powerprofiles/": ("powerprofiles",), "tests/qml/notify/": ("notifications",), "tests/qml/settingsapp/": ("settingsapp", "settingskeys", "barlayout"), "tests/qml/settingslayout/": ("settingslayout", "settingslayout2x"), "tests/fixtures/": ("settingslayout", "settingslayout2x"),
-    "tests/qml/bar/": BAR,
-    "tests/qml/surfacelayout/popouts.qml": ("popoutlayout", "popoutlayout2x"),
-    **{f"tests/qml/surfacelayout/{n}.qml": LAYOUTS for n in SURFACE_LAYOUTS},
-    "tests/qml/surfacelayout/": ("popoutlayout", "popoutlayout2x", *LAYOUTS, "notifications"), "tests/qml/powerprofiles/fake_power.py": ("powerprofiles", "popoutlayout", "popoutlayout2x"), "tests/fixtures/real/": ("settingslayout", "settingslayout2x", "popoutlayout", "popoutlayout2x", *LAYOUTS, "switcher", "launcher", "notifications"),
-    **{f"tests/qml/{n}/": (n,) for n in ("barhost", "calm", "clipboard", "osd", "polkit", "greeter", "power", "switcher", "launcher", "hyprevents", "dockmenu", "overview", "dock", "newapp")},
-    # The stand-ins of the three-monitor suites.
-    "tests/qml/StandInPanel.qml": ("switcher", "launcher", "overview", "dock", *LAYOUTS),
-    "tests/qml/standins.js": ("switcher", "launcher", "overview", "dock", *LAYOUTS),
-    "tests/qml/fake_hypr.py": ("switcher", "launcher", "hyprevents", "overview", "dock", *LAYOUTS),
-}
-
-
-@lru_cache(maxsize=1)
-def page_types():
-    """The types the settings pages draw: which of a part's own files are among them."""
-    pages = [*PARTS.glob("*/Settings.qml"), *(SURFACES / "settings").rglob("*.qml")]
-    return frozenset(re.findall(r"\b([A-Z]\w*)\s*\{", " ".join(p.read_text() for p in pages)))
-
-
-def part_base(pid, name):
-    """The suites a file of a part can break, whatever the part. Its drawing (*.qml) runs where it is
-    drawn: a settings page in the settings app, the rest in the bar, and in the settings app too
-    when a page names it. Everything else (part.json, defaults, programs) is also read by the
-    commands: selftest and probe. The full run on main covers what a change does beyond that."""
-    if not name.endswith(".qml"):
-        return PART_BASE
-    if name == "Settings.qml":
-        return ("unit", *PAGES)
-    return ("unit", *BAR, "barhost", *(PAGES if name[:-4] in page_types() else ()))
-
-
-def suites_of(path):
-    """The suites one repo-relative path can break: a tuple (empty: lint only) or ALL."""
-    bits = path.split("/")
-    linked = [d for d in core_links() if path == d or path.startswith(d + "/")]
-    if linked:
-        return suites_of(core_links()[linked[0]] + path[len(linked[0]):])
-    if bits[0] in ("parts", "surfaces") and len(bits) > 2 and path.endswith(".md"):
-        return LINT_ONLY  # a part's README.md: nothing runs it
-    if bits[0] in ("parts", "surfaces") and len(bits) > 2:
-        base = part_base(bits[1], bits[-1]) if bits[0] == "parts" else SURFACE_QML if path.endswith(".qml") else SURFACE_BASE
-        extra = part_suites(bits[1]) if bits[0] == "parts" else declared_suites(surface_parts().get(bits[1], ""))
-        own = (bits[1],) if bits[1] in SUITES else ()
-        laid = LAYOUTS if bits[0] == "surfaces" and bits[1] in LAYOUT_SURFACES else ()
-        return tuple(dict.fromkeys(base + own + extra + laid))
-    hits = [p for p in PREFIXES if path == p or (p.endswith("/") and path.startswith(p))]
-    if not hits and bits[:2] == ["tests", "qml"] and len(bits) > 3 and own_test(bits[2]).is_file() and bits[2] in SUITES:
-        return (bits[2],)  # a surface's own test: its suite
-    return PREFIXES[max(hits, key=len)] if hits else ALL
-
-
-def suites_for(paths):
-    """(suites in SUITES order, None) for changed paths, or (ALL, the first path that needs them)."""
-    want = set()
-    for path in paths:
-        got = suites_of(path)
-        if got is ALL:
-            return ALL, path
-        want.update(got)
-    return [n for n in SUITES if n in want], None
-
-
-def staged_paths():
-    """The files the commit being made changes. The hook's git environment stays: it names the
-    index being committed (`git commit -a` and partial commits use a temporary one)."""
-    out = subprocess.run(["git", "diff", "--cached", "--name-only", "--no-renames", "-z"],
-                         capture_output=True, text=True, cwd=TESTS.parent).stdout
-    return [p for p in out.split("\0") if p]
+def gate_suites(paths):
+    """The suites the gate runs beside lint for changed paths, in SUITES' order."""
+    code = [p for p in paths if not p.endswith(".md") and not p.startswith(LINT_ONLY)]
+    if not code:
+        return []
+    want = {*GATE, *(p.split("/")[1] for p in code if p.startswith("surfaces/") and p.split("/")[1] in GATE_OWN)}
+    if any(p.startswith(CAREFUL) for p in code):
+        want = want - {"unitquick"} | {"unit", "selftest"}
+    return [n for n in SUITES if n in want]
 
 
 # What the pre-push hook compares a pushed commit with: the files it changes since it left
-# main are the ones whose suites run. As fetched last: an older main only adds files, never hides one.
+# main. As fetched last: an older main only adds files, never hides one.
 GATE_BASE = "origin/main"
 
 
@@ -2291,7 +2134,7 @@ def run_suite(name):
 
 
 # Machine-wide test slots: every run of lint and suites (a plain `drift test`, and the one
-# inside a clean copy that --staged, --commit, --changed, --fresh and the hooks start) takes one
+# inside a clean copy that --commit and --fresh start; the gate takes none) takes one
 # before it starts a compositor or qs, so parallel runs (several sessions, a gate, the daily run)
 # queue instead of starving each other into timing failures. N = cores // 8, at least 1;
 # DRIFT_TEST_SLOTS overrides it. A run started inside one that holds a slot takes none
@@ -2305,6 +2148,17 @@ def slot_count():
 
 def slot_dir():
     return Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
+
+
+@contextmanager
+def env_set(**values):
+    before = {k: os.environ.get(k) for k in values}
+    os.environ.update(values)
+    try:
+        yield
+    finally:
+        for k, v in before.items():
+            os.environ.pop(k, None) if v is None else os.environ.update({k: v})
 
 
 @contextmanager
@@ -2419,42 +2273,6 @@ def mark_passed(tree, clean=None):
     write_atomic(PASSED, "".join(f"{t} clean\n" if c else f"{t}\n" for t, c in kept))
 
 
-# The commit gate's passes: `<tree> <suite,...>` or `<tree> ALL`, newest last. The push gate
-# runs the same suites on the same code again unless it reads here that they passed on that tree.
-STAGED_PASSED = DRIFT_STATE / "staged-passed"
-
-
-def staged_passes():
-    """{tree: set of suites (lint included), or ALL}, oldest first."""
-    try:
-        lines = STAGED_PASSED.read_text().splitlines()
-    except OSError:
-        return {}
-    out = {}
-    for line in lines:
-        parts = line.split()
-        if len(parts) == 2:
-            out.pop(parts[0], None)
-            out[parts[0]] = ALL if parts[1] == "ALL" else set(parts[1].split(","))
-    return out
-
-
-def mark_staged_passed(tree, names):
-    """The commit gate passed lint plus names (ALL: every suite) on tree."""
-    s = staged_passes()
-    s.pop(tree, None)
-    kept = list(s.items())[-(PASSED_KEEP - 1):] + [(tree, ALL if names is ALL else {"lint", *names})]
-    write_atomic(STAGED_PASSED, "".join(f"{t} {'ALL' if n is ALL else ','.join(sorted(n))}\n" for t, n in kept))
-
-
-def staged_covers(tree, names):
-    """Did the commit gate already pass lint plus names (ALL: every suite) on tree?"""
-    s = staged_passes()
-    if tree not in s:
-        return False
-    return s[tree] is ALL or (names is not ALL and {"lint", *names} <= s[tree])
-
-
 def unmark_passed(tree):
     """Take a tree's stamp away: its full run failed after all (a showcase check)."""
     s = stamps()
@@ -2466,18 +2284,6 @@ def git_out(*args, env=None):
     """git's stdout in the repo, stripped; None when it fails."""
     r = subprocess.run(["git", *args], cwd=TESTS.parent, env=env or git_env(), capture_output=True, text=True)
     return r.stdout.strip() if r.returncode == 0 else None
-
-
-def staged_commit():
-    """(commit, tree) of the index being committed: a commit object nothing points to (git drops it
-    later), so a clean copy of it can be checked out. The hook's git environment names the index."""
-    tree = git_out("write-tree", env=os.environ)
-    if not tree:
-        return None, None
-    parent = ["-p", "HEAD"] if git_out("rev-parse", "-q", "--verify", "HEAD") else []
-    commit = git_out("-c", "user.name=drift test", "-c", "user.email=drift-test@localhost",
-                     "commit-tree", tree, *parent, "-m", "drift test --staged", env=os.environ)
-    return commit, tree
 
 
 @contextmanager
@@ -2536,8 +2342,7 @@ def rel_flaky(path):
 
 def test_in_clean_copy(commit, args, what, retry=False):
     """`drift test <args>` of the commit's own code, in a clean copy of it; False when it failed.
-    The entry point for testing a commit as pushed: the pre-push hook (`drift test --commit`) and
-    the pre-commit hook (`--staged`, on a commit of the index). retry (both gates): suites
+    The entry point for testing a commit as pushed. retry: suites
     that failed run once more, alone, in the same copy; passing then is a WARN (flaky.log), not a
     FAIL. Lint is run again with them: a lint failure stays a failure."""
     print(f"{what}: testing {commit[:10]} in a clean copy", flush=True)
@@ -2572,11 +2377,10 @@ def test_tools():
             report("WARN", f"test tool {e['id']} missing: {e['without'][0].lower() + e['without'][1:]} (`drift deps` installs it)")
 
 
-def tests(static=False, only=(), staged=False, force=False, commit=None, changed=None):
-    """Everything, or the named suites, or (staged) lint plus the suites of the staged files, or
-    (commit) everything on that commit, or (changed) lint plus the suites of the files that commit
-    changes since main. False for a name that is none. A full run on a tree that passed before is
-    skipped unless force. --staged, --commit and --changed test a clean copy, not the working copy."""
+def tests(static=False, only=(), force=False, commit=None, changed=None):
+    """Everything, or the named suites, or (commit) everything on that commit, or (changed) the gate for
+    what that commit changes since main. False for a name that is none. A full run on a tree that passed
+    before is skipped unless force. --commit and --changed test a clean copy, not the working copy."""
     if changed:
         sha = git_out("rev-parse", "--verify", "-q", f"{changed}^{{commit}}")
         if not sha:
@@ -2587,18 +2391,15 @@ def tests(static=False, only=(), staged=False, force=False, commit=None, changed
             print(f"the full run passed on {sha[:10]}'s code before ({tree[:10]}): skipped")
             return True
         paths = changed_paths(sha)
-        names, why = (ALL, None) if paths is None else suites_for(paths)
-        if names is ALL:
-            print(f"push: every suite ({f'no {GATE_BASE} to compare with' if paths is None else why + ' is under no narrower rule'})")
-            args = ["--force"] if force else []
-        else:
-            print(f"push: lint{''.join(' ' + n for n in names)} ({len(paths)} file(s) changed since {GATE_BASE}; "
-                  "the full run is `drift test --fresh` before `drift update`)")
-            args = ["lint", *names]
-        if not force and staged_covers(tree, names):
-            print(f"the commit gate passed the same on {sha[:10]}'s code ({tree[:10]}): skipped")
-            return True
-        test_in_clean_copy(sha, args, f"commit {sha[:10]}", retry=True)
+        names = gate_suites(["?"] if paths is None else paths)
+        print(f"push: lint{''.join(' ' + n for n in names)} (the rest is the daily run's)")
+        start = time.monotonic()
+        # No test slot: a full run beside it must not make a push wait.
+        with env_set(DRIFT_TEST_SLOT_HELD="1"):
+            test_in_clean_copy(sha, ["lint", *names], f"commit {sha[:10]}", retry=True)
+        took = time.monotonic() - start
+        if took > GATE_SECONDS and not any(p.startswith(CAREFUL) for p in paths or ()):
+            report("WARN", f"the gate took {took:.0f} s, more than the {GATE_SECONDS} it may: move a suite out of GATE")
         return True
     if commit:
         sha = git_out("rev-parse", "--verify", "-q", f"{commit}^{{commit}}")
@@ -2611,25 +2412,6 @@ def tests(static=False, only=(), staged=False, force=False, commit=None, changed
             return True
         test_in_clean_copy(sha, ["--force"] if force else [], f"commit {sha[:10]}", retry=True)
         return True
-    if staged:
-        sha, tree = staged_commit()
-        if not sha:
-            report("FAIL", "staged: git could not write the index as a tree")
-            return True
-        if not force and passed_before(tree, clean=True):
-            print(f"the full run passed on the staged code before ({tree[:10]}): skipped (`drift test --force` runs it)")
-            return True
-        names, why = suites_for(staged_paths())
-        if names is ALL:
-            print(f"staged: every suite ({why} is under no narrower rule)")
-            args = ["--force"] if force else []
-        else:
-            print("staged: lint" + "".join(" " + n for n in names) + " (the pre-push hook runs the same on what is pushed)")
-            args = ["lint", *names]
-        # The same second chance as the push gate: a load flake does not refuse the commit.
-        if test_in_clean_copy(sha, args, "staged", retry=True):
-            mark_staged_passed(tree, names)
-        return True
     # A plain `drift test`: nothing to run when the full run passed on this code.
     full = not only and not static
     tree = work_tree() if full else None
@@ -2640,7 +2422,7 @@ def tests(static=False, only=(), staged=False, force=False, commit=None, changed
     if unknown:
         print(f"no suite {', '.join(unknown)}; there are: lint {' '.join(sorted(SUITES))}")
         return False
-    names = [n for n in SUITES if (n in only if only else n in STATIC or not static)]
+    names = [n for n in SUITES if (n in only if only else n != "unitquick" and (n in STATIC or not static))]
     test_tools()
     # Taken out: a suite that starts `drift test` itself decides for itself.
     again_here = os.environ.pop("DRIFT_TEST_AGAIN", None)
@@ -2690,39 +2472,9 @@ FRESH_ENV = {"QT_QPA_PLATFORM": "offscreen", "DRIFT_TEST_AGAIN": "1"}
 FRESH_DROP = ("WAYLAND_DISPLAY", "DISPLAY", "HYPRLAND_INSTANCE_SIGNATURE", "DRIFT_REPO", "DRIFT_HOME")
 
 
-# A push to main asks for the daily run now (`drift test --daily soon`, the pre-push hook): the
-# commit main is about to hold. The run takes the note away when it starts; one it could not take
-# (battery, a game in fullscreen) is there for the next hour's timer.
-PUSHED = DRIFT_STATE / "main-pushed"
-PUSH_WAIT = 120  # s for the push to arrive: the hook runs before it
-
-
-def daily_soon(sha):
-    """Nobody waits for the full run of what was pushed to main: the daily run's service does it in the
-    background, on a machine that has the daily run on."""
-    if not daily_on():
-        return
-    write_atomic(PUSHED, sha + "\n")
-    subprocess.run(["systemctl", "--user", "start", "--no-block", DAILY_TIMER.replace(".timer", ".service")], capture_output=True)
-    print("the full run on main follows in the background (`drift test --last` shows it)")
-
-
-def pushed():
-    try:
-        return PUSHED.read_text().strip()
-    except OSError:
-        return ""
-
-
-def fetch_main(want=""):
-    """`git fetch origin main`; with `want`, again until main holds that commit or PUSH_WAIT is over."""
-    end = time.monotonic() + PUSH_WAIT
-    while True:
-        ok = subprocess.run(["git", "fetch", "--quiet", "origin", "main"], cwd=TESTS.parent, env=git_env(),
-                            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=180).returncode == 0
-        if not want or git_out("merge-base", "--is-ancestor", want, "origin/main") is not None or time.monotonic() > end:
-            return ok
-        time.sleep(3)
+def fetch_main():
+    return subprocess.run(["git", "fetch", "--quiet", "origin", "main"], cwd=TESTS.parent, env=git_env(),
+                          stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=180).returncode == 0
 
 
 def daily_state(path=None):
@@ -2811,16 +2563,13 @@ def fresh(force=False, scheduled=False, now=None):
 def fresh_locked(force=False, scheduled=False, now=None):
     now = now or time.time()
     last = daily_state()
-    want = pushed() if scheduled else ""
-    if scheduled and not want and now - last.get("time", 0) < DAILY_GAP:
+    if scheduled and now - last.get("time", 0) < DAILY_GAP:
         print(f"daily run: the last one was {(now - last['time']) / 3600:.0f} h ago: next one later")
         return True
     if scheduled and busy():
         print("daily run: a fullscreen window has the focus: next hour")
         return True
-    fetched = fetch_main(want)
-    if want and pushed() == want:
-        PUSHED.unlink()
+    fetched = fetch_main()
     if not fetched:
         print("daily run: `git fetch origin` failed: testing origin/main as fetched last")
     sha = git_out("rev-parse", "--verify", "-q", "origin/main^{commit}")

@@ -1045,7 +1045,7 @@ def check_code():
     elif (REPO / path).resolve() != (REPO / "hooks").resolve():
         report("WARN", f"git hooks point at {path}, not the repo's hooks/: commits and pushes here skip Drift's tests (`drift install`)", fix=repair("drift", "install"))
     else:
-        report("ok", "git hooks on: commits run `drift test --staged`, pushes the full run on the commit")
+        report("ok", "git hooks on: a push runs lint and the quick tests on the commit")
     words = deny.load()
     if words:
         for p in deny.identity_problems(words):

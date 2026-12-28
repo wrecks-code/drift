@@ -138,15 +138,13 @@ drift theme [--dry-run] write the fixed colours (theming/) for Drift, GTK, Qt, G
                            --dry-run: only list the files and settings keys it would write.
 drift lint              static checks on the repo (no live system needed; every hook runs it).
 drift test <suite…>     only these suites (an unknown name lists them).
-drift test --staged     lint + the suites of the files staged for commit, on a clean copy of
-                           the index (the pre-commit hook; a file no rule maps runs everything).
 drift test --changed <rev>
-                           lint + the suites of the files that commit changes since origin/main,
-                           on a clean copy of it (the pre-push hook; a file no rule maps runs
-                           everything; DRIFT_FULL_GATE=1 on the push runs --commit instead).
+                           the gate: lint and the quick tests on a clean copy of that commit (the
+                           pre-push hook; 30 seconds at most), with the long ones for what could
+                           leave you without a desktop. DRIFT_FULL_GATE=1 runs --commit instead.
 drift test --commit <rev>
                            everything, on a clean copy of that commit: only what it holds, not
-                           the working copy (the full gate by hand, for a risky change).
+                           the working copy.
 drift test --fresh [--force]
                            the daily run by hand: fetch, then everything on a clean copy of
                            origin/main (offscreen, nothing on the desktop); skipped when main's
@@ -156,14 +154,13 @@ drift test --daily on|off|run
                            the daily run's timer on this machine (off unless switched on; for
                            the machine that develops Drift): once a day, on mains power, not
                            while a fullscreen window has the focus, only when main moved. A
-                           notification when it fails, and once when it passes again. With it on, a
-                           push to main starts it at once in the background (the pre-push hook).
+                           notification when it fails, and once when it passes again.
 drift test --last [--json]
                            the last daily run: commit, passed or the suites that failed, the log.
                            --json: the recorded run, its line and whether the timer is on.
 drift test [--static]   lint + unit tests + self-test (sandboxed install) + headless
                            Quickshell tests (not with --static: the GitHub workflow), then the seconds
-                           each suite took. A full run (and --staged) is skipped when the
+                           each suite took. A full run is skipped when the
                            working copy is the code the last passing full run tested
                            (~/.local/state/drift/test-passed); --force runs it anyway.
 drift doctor [-q] [--json | --fix]
