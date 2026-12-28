@@ -4,7 +4,7 @@ Read `docs/STANDARDS.md` and `docs/DEVELOPING.md` (an index: open the page for y
 
 Never edit the checkout the desktop runs from (`drift version` names it): work in a worktree or a clone of its own.
 
-Working for somebody without write access to the repository: one branch, one pull request, [CONTRIBUTING.md](CONTRIBUTING.md). Working for a maintainer who says what to change ("fix X", "this looks wrong"): choose the lane yourself and say which in one line. Small (one part or one surface, a few lines): the fast lane, now: no issue, no pull request, straight to `main` through the push gate; several of them in one session share one worktree and one push. Anything else: file the issue, give its link and stop, unless they say to do it now. What is not for the fast lane: [docs/PROCESS.md → Fast lane](docs/PROCESS.md#fast-lane-a-small-fix).
+Working for a maintainer: say it, see it, done, whatever the size. Change it in a worktree, `bin/drift show` puts it on the desktop (`--back` takes it away), commit, `git push origin HEAD:main`, `bin/drift show` again. No issue, no pull request, no full `drift test`. Only session start, lock screen, install, update, migrations and `hypr/` run their tests first (the push does it): [docs/PROCESS.md → Two lanes](docs/PROCESS.md#two-lanes). Without write access: one branch, one pull request, [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Adding a widget
 
@@ -12,8 +12,8 @@ A widget that only one machine needs is a drop-in folder, not a part of this rep
 
 1. `drift new widget <Name> "<what it shows>"`: a part folder `parts/<id>/` (part.json, defaults.js, Settings.qml, Widget.qml).
 2. The pill goes into `Widget.qml` with the widget contract ([docs/WIDGETS.md](docs/WIDGETS.md#widgetqml)), data and drawing into the part's own files (no `qs.*` imports there); the settings page into `Settings.qml` with the kit rows.
-3. `drift test`, then commit on a branch and push; it is merged and checked on the desktop.
+3. `bin/drift show`, look at it, commit, push.
 
-Pushing runs a fast gate: lint and the suites of what the branch changes since `origin/main`. The full suite runs on `main` after the merge (`drift test --fresh`, before `drift update`). For a risky change (`kit/`, `systemd/`, `session/`, `hypr/`, install, update or migrate code) push with `DRIFT_FULL_GATE=1` in front: [docs/PROCESS.md → Two lanes](docs/PROCESS.md#two-lanes).
+The push runs lint and the quick tests, 30 seconds at most. Everything else runs once a day on `main` in the background; a red run is fixed by the next session and holds up nobody.
 
 Everything here is public. Nothing private and nothing of an employer's goes into this repo or its issues: no calendar data, addresses, account names, host names, serials, tokens or internal URLs. Such values are settings on the machine; tests use made-up ones. For code, a picture or a sound from another project, check the licence before copying it and give it a line in [NOTICE.md](NOTICE.md).
