@@ -31,12 +31,6 @@
     "exceptions": {
         "rightButton": "the volume icon's right click opens Sound, where its quick switch is set; the rest of the pill opens this page"
     },
-    "suites": [
-        "power",
-        "powerprofiles",
-        "bluetooth",
-        "wifiprompt"
-    ],
     "needs": ["brightnessctl", "ddcutil", "nmcli", "power-profiles-daemon", "upower", "hyprlock"],
     "settings": {
         "bluetoothBattery": {"label": "Headset battery", "options": [{"value": "fill", "label": "Icon fills"}, {"value": "bar", "label": "Bar"}, {"value": "segments", "label": "Four steps"}, {"value": "off", "label": "Off"}]},

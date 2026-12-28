@@ -7,7 +7,7 @@ import "standins.js" as StandIns
 // The dock laid out on real-shaped content: DP-9's dock with many apps, one of them with
 // enough windows for a two-digit count, at the Size slider's smallest, default and largest icon
 // (48, 128, 160 px), always up. bin/drift_lib/testing.py gives the stand-in Hyprland the windows
-// (DOCK_LAYOUT_HYPR); `drift test surfacelayout` (surfacelayout2x) runs it at QT_SCALE_FACTOR 1 (2) on three
+// (DOCK_LAYOUT_HYPR); `drift test surfacelayout` runs it on three
 // monitors; the checks are layout.js's (LayoutCheck.qml).
 ShellRoot {
     // As surfaces/dock/shell.qml: lastIpcObject only updates on refresh.

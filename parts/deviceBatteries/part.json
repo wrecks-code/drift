@@ -5,7 +5,6 @@
     "icon": "battery_horiz_075",
     "store": "driftDeviceBatteries",
     "helpers": ["drift-controller-battery"],
-    "suites": ["powerprofiles"],
     "needs": ["upower", "libnotify"],
     "settings": {
         "others": {"label": "Mouse, keyboard and others", "options": [{"value": "low", "label": "When nearly empty"}, {"value": "always", "label": "Always"}, {"value": "never", "label": "Never"}]},

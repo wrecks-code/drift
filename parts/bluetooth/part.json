@@ -9,6 +9,5 @@
     "host": "settings",
     "group": "Devices",
     "helpers": ["drift-bt-agent"],
-    "needs": ["bluez", "python-gobject"],
-    "suites": ["shells", "surfacelayout", "surfacelayout2x", "notifications"]
+    "needs": ["bluez", "python-gobject"]
 }

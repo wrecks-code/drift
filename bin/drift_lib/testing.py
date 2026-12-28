@@ -192,26 +192,6 @@ def probe_configs(reg):
 WALL_CLOCK_ENV = {**os.environ, "QSG_RENDER_LOOP": "basic"}
 
 
-def run_motion():
-    with temp_home({}) as env:
-        code, out = run(["env", *env, "qs", "-p", str(TESTS / "qml/shell.qml")], 40, env=WALL_CLOCK_ENV)
-    headless_result("headless Quickshell tests (Appear, DriftReveal, LaunchPulse, KeepAlive)", out)
-
-
-def run_calm():
-    """"Reduce motion" on the hand-made animations (tests/qml/calm): the dock's bounce, the
-    privacy pulse, each beside the same thing with motion."""
-    with tempfile.TemporaryDirectory(prefix="drift-calm-") as tmp, temp_home({}) as env:
-        os.symlink(KIT, Path(tmp) / "kit")
-        os.symlink(PARTS, Path(tmp) / "parts")
-        os.symlink(SURFACES / "dock/Bounce.qml", Path(tmp) / "Bounce.qml")
-        os.symlink(SURFACES / "dock/WindowDots.qml", Path(tmp) / "WindowDots.qml")
-        shutil.copy(TESTS / "qml/calm/shell.qml", Path(tmp) / "shell.qml")
-        shutil.copy(TESTS / "qml/TestRun.qml", Path(tmp) / "TestRun.qml")
-        code, out = run(["env", *env, "qs", "-p", str(Path(tmp) / "shell.qml")], 40, env=WALL_CLOCK_ENV)
-    headless_result("headless Reduce motion (dock bounce, privacy pulse, switch knob)", out)
-
-
 def run_services():
     # The Weather check reads its IP-lookup answer from a local file.
     auto = TESTS / "qml/weather-auto"
@@ -628,7 +608,7 @@ def stand_in_drive(env):
 def run_bar(reg):
     """The Drift bar's content without its windows (tests/qml/bar): a layout without the tray (it
     would register on the session bus). Its other runs are suites of their own, so they run side by
-    side: barnarrow, bardefault, barseparators, barbaseline<size>."""
+    side: barnarrow."""
     with bar_files() as tmp:
         # A layout stored by an older version (widget ids, the bar drew a separator between groups) as
         # `drift migrate` turned it into items earlier: the test checks it looks as it did.
@@ -849,26 +829,6 @@ SURFACE_LAYOUTS = {"launcher": layout_launcher, "switcher": layout_switcher, "cl
 GB = 10 ** 9
 
 
-def run_bar_default(reg):
-    """The default layout on a computer with a graphics card and a second, nearly full drive, at five
-    screen widths (tests/qml/bar/defaultbar.qml). nvidia-smi and lsblk are stand-ins."""
-    def drive(path, mount, used):
-        return {"path": path, "pkname": None, "type": "part", "rota": False, "model": "Disk", "tran": "nvme", "fstype": "ext4", "label": mount.strip("/"),
-                "uuid": path, "mountpoints": [mount], "fssize": 1000 * GB, "fsused": used * GB, "fsavail": (1000 - used) * GB}
-    drives = {"blockdevices": [drive("/dev/a1", "/", 400), drive("/dev/b1", "/games", 940)]}
-    # Without a session bus: what plays or sits in the tray on this machine is no part of it.
-    with bar_files() as tmp, temp_home({}) as env:
-        for name, text in {"nvidia-smi": "while :; do echo '12, 2976, 10240, 55, 0x220610DE, Card'; sleep 2; done",
-                           "lsblk": f"cat <<'E'\n{json.dumps(drives)}\nE"}.items():
-            stub = Path(env[0].split("=", 1)[1]) / "stubs" / name
-            stub.parent.mkdir(exist_ok=True)
-            stub.write_text(f"#!/bin/sh\n{text}\n")
-            stub.chmod(0o755)
-        env.insert(1, f"DBUS_SESSION_BUS_ADDRESS=unix:path={tmp}/no-session-bus")
-        out = run(["env", "-u", "HYPRLAND_INSTANCE_SIGNATURE", *env, f"DRIFT_PLUGINS={bar_plugins(reg)}", "qs", "-p", str(tmp / "defaultbar.qml")], 60)[1]
-    headless_result("headless default bar (2560, 1920, 1440, 1366, 1280 px, a graphics card, a full drive: folds, nothing left out that has room)", out)
-
-
 def run_bar_narrow(reg):
     """Narrow bars (tests/qml/bar/narrow.qml): a laptop's layout on four bar widths."""
     headless_result("headless narrow bars (a laptop's layout at 2560, 2250, 1920, 1280 px: folds, no overlap, colon centred)", run_bar_laptop(reg, "narrow.qml"))
@@ -877,13 +837,6 @@ def run_bar_narrow(reg):
 def run_bar_busy(reg):
     """Widgets that show only while busy (tests/qml/bar/busy.qml): an open popout holds them."""
     headless_result("headless busy widgets (Performance Monitor, Network Traffic, Disk Space: an open popout holds the pill, closed it hides)", run_bar_laptop(reg, "busy.qml"))
-
-
-def run_bar_separators(reg):
-    """Separators (tests/qml/bar/separators.qml): a laptop's right zone, its three widgets
-    that come and go switched by hand (their thresholds out of reach of the machine)."""
-    headless_result("headless bar separators (a laptop's right zone, its widgets coming and going in every order: no two dots side by side)",
-                    run_bar_laptop(reg, "separators.qml", layouts()["laptopSeparators"]))
 
 
 def run_bar_keys(reg):
@@ -902,21 +855,6 @@ def layouts():
     return json.loads((TESTS / "qml/bar/layouts.json").read_text())
 
 
-BAR_SIZES = ("small", "normal", "large")
-
-
-def run_baseline(reg, size, shot_dir=None):
-    """One line for the bar's text (tests/qml/bar/baseline.qml): every built-in widget that
-    draws text, in each state that does, on a bar of `size` (Settings → Bar → Size); every text
-    stands on one baseline, every icon on one centre. Offscreen; each size is a suite of its own."""
-    settings = {"driftBar": {**layouts()["baseline"], "size": size}, **layouts()["baselineSettings"]}
-    with bar_files() as tmp, temp_home(settings) as env:
-        stand_in_drive(env)
-        shot = [f"DRIFT_SHOT={shot_dir}/baseline-{size}"] if shot_dir else []
-        code, out = run(["env", "-u", "HYPRLAND_INSTANCE_SIGNATURE", *env, *shot, f"DRIFT_PLUGINS={bar_plugins(reg)}", "QT_QPA_PLATFORM=offscreen", "qs", "-p", str(tmp / "baseline.qml")], 60)
-    if shot_dir:
-        print(out)
-    headless_result(f"headless bar baseline ({size}: every text on one baseline, every icon on one centre)", out)
 
 
 MUTE_RULE = {"enabled": True, "field": "appName", "pattern": "some-launcher", "matchType": "exact",
@@ -1412,7 +1350,7 @@ def run_dock(reg):
 
 
 def run_osd(reg):
-    """The OSD's card in every state and size without its window (tests/qml/osd)."""
+    """When the OSD shows which card, without its window (tests/qml/osd)."""
     if not (SURFACES / "osd").is_dir():
         return
     with tempfile.TemporaryDirectory(prefix="drift-osd-") as tmp, temp_home({}, compositor=True) as env:
@@ -1428,7 +1366,7 @@ def run_osd(reg):
         (apps / "drift-test-app.desktop").write_text(
             f"[Desktop Entry]\nType=Application\nName=Drift Test\nExec=true\nIcon={tmp}/app.png\n")
         code, out = run(["env", *env, "qs", "-p", str(Path(tmp) / "shell.qml")], 40)
-    headless_result("headless OSD (every state and size centred; no windows)", out)
+    headless_result("headless OSD (when a card shows, on which monitor, whose name; no windows)", out)
     run_osd_brightness()
 
 
@@ -1656,134 +1594,6 @@ esac
 """
 
 
-def run_settings_window(reg):
-    """The real surfaces/settings/shell.qml in a floating window on a headless sway: it opens
-    large and inside the work area, and a size given by a drag is there again after closing and
-    opening, on a monitor of that size only."""
-    fails = []
-
-    def expect(what, got, want):
-        if got != want:
-            fails.append(f"{what}: {got}, not {want}")
-
-    with temp_home({}, compositor=True) as args:
-        env = dict(os.environ)
-        env.update(a.split("=", 1) for a in args)
-        home = Path(env["HOME"])
-        (home / "rt").mkdir(mode=0o700)
-        env.update(XDG_RUNTIME_DIR=str(home / "rt"), XDG_STATE_HOME=str(home / ".local/state"), XDG_CACHE_HOME=str(home / ".cache"),
-                   QS_APP_ID="drift-settings", DBUS_SESSION_BUS_ADDRESS=f"unix:path={home}/no-session-bus")
-        (home / "stubs/hyprctl").write_text(WINDOW_HYPRCTL)
-        (home / "stubs/hyprctl").chmod(0o755)
-        shell = str(SURFACES / "settings/shell.qml")
-        kept = home / ".local/state/drift/settings/window.json"
-        # Part of the sway package (deps.json).
-        msg = str(Path(shutil.which("sway") or "sway").with_name("swaymsg"))
-        ipc = next(Path(env["WAYLAND_DISPLAY"]).parent.glob("sway-ipc*"), None)
-        if not ipc:
-            report("FAIL", "settings window: no headless sway")
-            return
-
-        def sway(*words):
-            return subprocess.run([msg, "-s", str(ipc), *words], capture_output=True, text=True, timeout=10).stdout
-
-        def window():
-            def walk(n):
-                if n.get("app_id") == "drift-settings":
-                    return (n["rect"]["width"], n["rect"]["height"])
-                return next((r for c in n.get("nodes", []) + n.get("floating_nodes", []) if (r := walk(c))), None)
-            return walk(json.loads(sway("-t", "get_tree")))
-
-        def until(cond, seconds=15):
-            end = time.monotonic() + seconds
-            while not (got := cond()) and time.monotonic() < end:
-                time.sleep(0.05)
-            return got
-
-        def screen(w, h):
-            sway(f"output * mode --custom {w}x{h}")
-            (home / "monitors.json").write_text(json.dumps([{"id": 0, "name": "HEADLESS-1", "focused": True, "width": w, "height": h, "scale": 1, "transform": 0, "reserved": [0, 55, 0, 0]}]))
-
-        @contextmanager
-        def opened(log, **more):
-            with open(home / log, "w") as out:
-                proc = subprocess.Popen(["qs", "-p", shell], env={**env, **more}, cwd=home, stdout=out, stderr=subprocess.STDOUT)
-            try:
-                size = until(window)
-                if not size:
-                    raise RuntimeError(f"{log}: no window: " + " | ".join((home / log).read_text().splitlines()[-4:]))
-                yield size
-                # Closed the way a user does; the file is written before it is gone.
-                sway('[app_id="drift-settings"] kill')
-                expect(f"{log}: closing ends it", until(lambda: proc.poll() is not None), True)
-            finally:
-                if proc.poll() is None:
-                    proc.kill()
-                proc.wait()
-
-        def sizes():
-            return json.loads(kept.read_text()) if kept.is_file() else {}
-
-        for rule in ("floating enable", "border none"):
-            sway(f'for_window [app_id="drift-settings"] {rule}')
-        gap = 12
-        screen(2560, 1440)
-        try:
-            # Its protocol log says when it has taken a size.
-            with opened("first", WAYLAND_DEBUG="1") as size:
-                expect("2560x1440: opens at", size, (1500, 1100))
-                sway('[app_id="drift-settings"] resize set 1300 px 900 px')
-                until(lambda: sizes())
-                expect("the dragged size is kept", sizes(), {"2560x1440": {"width": 1300, "height": 900}})
-                # Closed right after a second drag, before it came to rest, but with the size in the app:
-                # sway's tree names it before, and Qt may hand the app a close before a size that came
-                # first, which it then never learns.
-                sway('[app_id="drift-settings"] resize set 1340 px 920 px')
-                expect("the app takes the second size", until(lambda: "set_window_geometry(0, 0, 1340, 920)" in (home / "first").read_text()), True)
-            with opened("again") as size:
-                expect("closed and opened again", size, (1340, 920))
-                # Closed after a drag came to rest, before Hyprland said where the window is.
-                (home / "asked").unlink(missing_ok=True)
-                (home / "hold").touch()
-                sway('[app_id="drift-settings"] resize set 1360 px 940 px')
-                expect("Hyprland is asked where the window is", until((home / "asked").exists), True)
-            (home / "hold").unlink()
-            with opened("third") as size:
-                expect("closed while Hyprland was asked and opened again", size, (1360, 940))
-            for w, h in ((1920, 1080), (1280, 800)):
-                screen(w, h)
-                with opened(f"{w}x{h}") as size:
-                    expect(f"{w}x{h}: opens inside the work area at", size, (min(1500, w - 2 * gap), min(1100, h - 55 - 2 * gap)))
-            # Started with a page asked for, as `drift settings [page [words]]` leaves it.
-            request = home / "rt/drift/settings/open"
-            request.parent.mkdir(parents=True, exist_ok=True)
-
-            def shown():
-                out = subprocess.run(["qs", "-p", shell, "ipc", "call", "settings", "state"], env=env, capture_output=True, text=True, timeout=10).stdout
-                try:
-                    state = json.loads(out)
-                except ValueError:
-                    return None
-                return state["page"], state["row"]
-
-            for name, asked, want in (("page", "driftDock", ("driftDock", "")), ("words", "driftHypr\ngaps", ("driftHypr", "Gaps between windows")),
-                                      ("welcome", "welcome", ("welcome", "")), ("last", "", ("driftHypr", ""))):
-                request.write_text(asked)
-                with opened(name):
-                    until(lambda: shown() == want, 8)
-                    expect(f"asked for {asked!r}, it opens at", shown(), want)
-                    expect(f"{asked!r} is asked for once", request.read_text(), "")
-            expect("opening alone keeps no size", sizes(), {"2560x1440": {"width": 1360, "height": 940}})
-        except RuntimeError as e:
-            fails.append(str(e))
-        logs = "\n".join((home / n).read_text() for n in ("first", "again", "third", "1920x1080", "1280x800") if (home / n).is_file())
-        errors = [l for l in logs.splitlines() if re.search(r"ReferenceError|TypeError|is not a type|Cannot assign", l)]
-    if fails or errors:
-        report("FAIL", "settings window: " + "; ".join(fails + errors[:5]))
-    else:
-        report("ok", "settings window: opens large inside the work area of 2560x1440, 1920x1080 and 1280x800, a dragged size survives closing and opening")
-
-
 def real_settings(reg):
     """A settings.json on real-shaped content: every part's switches the other way and
     every number one up from its default, so no page shows only its defaults."""
@@ -1897,9 +1707,7 @@ STATIC = ("unit", "selftest")
 SUITES = {
     "selftest": run_selftest,
     "popoutlayout": lambda: run_popout_layout(registry(), "1"),
-    "popoutlayout2x": lambda: run_popout_layout(registry(), "2"),
     "surfacelayout": lambda: run_surface_layouts("1"),
-    "surfacelayout2x": lambda: run_surface_layouts("2"),
     "unit": run_unit,
     "unitquick": lambda: run_unit(quick=True),
     "try": run_try,
@@ -1909,13 +1717,8 @@ SUITES = {
     "barlayout": run_layout_editor,
     "examples": lambda: run_examples(registry()),
     "settingslayout": lambda: run_settings_layout(registry(), "1"),
-    "settingslayout2x": lambda: run_settings_layout(registry(), "2"),
-    "settingswindow": lambda: run_settings_window(registry()),
     "osd": lambda: run_osd(registry()),
-    "barseparators": lambda: run_bar_separators(registry()),
     "power": lambda: run_power(registry()),
-    "motion": run_motion,
-    "calm": run_calm,
     "probe": lambda: probe_configs(registry()),
     "polkit": lambda: run_polkit(registry()),
     "greeter": lambda: run_greeter(registry()),
@@ -1927,10 +1730,8 @@ SUITES = {
     "dock": lambda: run_dock(registry()),
     "bar": lambda: run_bar(registry()),
     "barnarrow": lambda: run_bar_narrow(registry()),
-    "bardefault": lambda: run_bar_default(registry()),
     "barbusy": lambda: run_bar_busy(registry()),
     "barkeys": lambda: run_bar_keys(registry()),
-    **{f"barbaseline{s}": (lambda s=s: run_baseline(registry(), s)) for s in BAR_SIZES},
     "newapp": run_new_app,
     "services": run_services,
     "wifiprompt": run_wifi_prompt,

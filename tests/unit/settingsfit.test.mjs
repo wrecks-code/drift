@@ -1,6 +1,6 @@
 // Unit tests for surfaces/settings/fit.js: Drift Settings opens large, fits the work area of
 // the monitor it opens on, so Hyprland's centring never puts its top under the bar, and keeps
-// the size the user gave it per monitor size. The real window: `drift test settingswindow`.
+// the size the user gave it per monitor size.
 // Run: node --test
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -49,8 +49,6 @@ Item {
     height: 0
 
     property var _anim: null
-    // Tests only: lets them stop the frames to prove the watchdog lands the end state.
-    property alias _frames: frames
     property bool _ready: false
 
     Component.onCompleted: {

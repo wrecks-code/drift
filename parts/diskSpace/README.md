@@ -18,4 +18,4 @@ The bar widget for drives that are filling up. No service, helper or file of its
 
 ## Tests
 
-**Tests:** `tests/unit/disk.test.mjs` (`kit/bar/drives.js`: naming, showing, keeping an unplugged drive); `tests/qml/bar/shell.qml`, `barhost/shell.qml` and `baseline.qml` draw it in the bar and check the popout.
+**Tests:** `tests/unit/disk.test.mjs` (`kit/bar/drives.js`: naming, showing, keeping an unplugged drive); `tests/qml/bar/shell.qml` and `barhost/shell.qml` draw it in the bar and check the popout.

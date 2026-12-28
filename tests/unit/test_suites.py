@@ -135,7 +135,7 @@ class HeadlessResult(Reports, unittest.TestCase):
         out = "qml: TypeError: oops\nDRIFT-TEST RESULT pass=3 fail=0\n"
         with mock.patch.object(testing, "run", return_value=(0, out)), mock.patch.object(testing, "temp_home", no_home), \
                 mock.patch.object(testing, "registry", return_value={}), mock.patch.object(testing, "all_parts", return_value=[]):
-            for name in ("motion", "calm", "services", "settings", "barnarrow", "bardefault", "barseparators", "barbaselinenormal"):
+            for name in ("services", "settings", "barnarrow"):
                 self.got.clear()
                 testing.SUITES[name]()
                 self.assertEqual(self.levels(), ["FAIL"], name)

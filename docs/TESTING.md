@@ -115,7 +115,7 @@ Tidy demo content hides layout bugs that a machine in use shows at once. `tests/
 machines have: long monitor names, window titles with 300 characters, RTL, CJK and emoji, apps without icons, none to 40
 notifications ([README](../tests/fixtures/real/README.md)). A suite that draws content uses these.
 
-`settingslayout`, `popoutlayout` and `surfacelayout` (each with a `…2x` at scale 2) lay out every settings page, bar popout and surface
+`settingslayout`, `popoutlayout` and `surfacelayout` lay out every settings page, bar popout and surface
 on them and check the same for all: no text cut, no text outside its box, no rows on top of each other, one height per group
 (`tests/qml/surfacelayout/layout.js`). A page that needs an exception fixes its layout instead.
 

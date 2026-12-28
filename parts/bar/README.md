@@ -40,7 +40,7 @@ Each monitor also gets a transparent popout window (`PopoutLayer`, namespace `dr
 
 ## Tests
 
-**Tests** (`part.json` `suites`): `bar`, `barlayout` (Settings → Bar → Layout by pointer and keyboard, `tests/qml/settingsapp/layout.qml`), `barnarrow`, `barseparators`, `barbusy`, `barkeys`, `barbaselinesmall`, `barbaselinenormal`, `barbaselinelarge`, `barhost` and `notifications`, in `tests/qml/bar/`, `tests/qml/barhost/` and `tests/qml/notify/`. Unit tests: `tests/unit/oled.test.mjs`, `barlayout.test.mjs`, `barchips.test.mjs`, `bargeometry.test.mjs`, `test_bar_outside.py`.
+**Tests**: `bar`, `barlayout` (Settings → Bar → Layout by pointer and keyboard, `tests/qml/settingsapp/layout.qml`), `barnarrow`, `barbusy`, `barkeys`, `barhost` and `notifications`, in `tests/qml/bar/`, `tests/qml/barhost/` and `tests/qml/notify/`. Unit tests: `tests/unit/oled.test.mjs`, `barlayout.test.mjs`, `barchips.test.mjs`, `bargeometry.test.mjs`, `test_bar_outside.py`.
 
 ## Decisions
 

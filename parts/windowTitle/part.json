@@ -5,7 +5,6 @@
     "icon": "title",
     "store": "driftWindowTitle",
     "display": true,
-    "suites": ["hyprevents"],
     "migrations": [
         {"from": "greyInactive", "to": "dimInactive"},
         {"from": "dimPercent", "removed": true},

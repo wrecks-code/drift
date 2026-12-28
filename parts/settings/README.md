@@ -56,7 +56,7 @@ A running app gets `qs -c settings ipc call settings open <page>`, which also fo
 
 Checked in a nested Hyprland on 1920×1080, 1280×800 and 3000×1876 at scale 2: `tests/showcase/make.sh --check settings_below_bar`.
 
-**Tests** (`part.json` `suites`): `settingsapp`: `tests/qml/settingsapp/shell.qml` loads every page with the kit's rows in a temp home and checks what a row writes, `settingswindow` opens, resizes, closes and reopens the real window on a headless sway, `barlayout` (`layout.qml`) drives Settings → Bar → Layout with real pointer and keys. `settingskeys` works three pages (`keyboard.qml`) and the welcome page (`welcome.qml`) with the keyboard; `tests/unit/test_welcome_mark.py` and `test_session.py` hold that it comes once. `tests/unit/settingsnav.test.mjs` covers `nav.js`.
+**Tests**: `settingsapp`: `tests/qml/settingsapp/shell.qml` loads every page with the kit's rows in a temp home and checks what a row writes, `barlayout` (`layout.qml`) drives Settings → Bar → Layout with real pointer and keys. `settingskeys` works three pages (`keyboard.qml`) and the welcome page (`welcome.qml`) with the keyboard; `tests/unit/test_welcome_mark.py` and `test_session.py` hold that it comes once. `tests/unit/settingsnav.test.mjs` covers `nav.js`.
 
 ## Decisions
 

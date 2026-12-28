@@ -9,7 +9,7 @@ import "parts/bluetooth"
 // Bluetooth pairing card, each in every kind of ask, named like real windows
 // (tests/fixtures/real/window-titles.json: 300 characters, right-to-left, CJK, emoji, markup). The
 // real SecretAsk and PairAsk read an ask from a plain service object (the queue the services fill).
-// The cards have no Size; `drift test surfacelayout` (surfacelayout2x) runs it at QT_SCALE_FACTOR 1 (2); the checks
+// The cards have no Size; `drift test surfacelayout` runs it; the checks
 // are layout.js's (LayoutCheck.qml).
 ShellRoot {
     FloatingWindow {

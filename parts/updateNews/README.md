@@ -47,7 +47,7 @@ Drift does not write `~/.local/state/auto-updates/news.json`; it is for whatever
 
 ## Tests
 
-**Tests:** `tests/unit/news.test.mjs` (`news.js`); `tests/qml/bar/shell.qml`, `barhost/shell.qml` and `baseline.qml` draw it in the bar; `tests/selftest.py` uses its `Popout.qml` as a lint case.
+**Tests:** `tests/unit/news.test.mjs` (`news.js`); `tests/qml/bar/shell.qml` and `barhost/shell.qml` draw it in the bar; `tests/selftest.py` uses its `Popout.qml` as a lint case.
 
 ## Decisions
 

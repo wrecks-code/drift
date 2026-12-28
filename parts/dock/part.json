@@ -43,7 +43,6 @@
         }
     ],
     "needs": ["quickshell", "gtk-launch"],
-    "suites": ["calm", "dockmenu"],
     "settings": {
         "hideMode": {"label": "Hide the dock", "options": [{"value": "smart", "label": "Smart"}, {"value": "always", "label": "Always"}, {"value": "never", "label": "Never"}]},
         "showAfterMs": {"label": "Show after", "options": [{"value": 0, "label": "Instantly"}, {"value": 250, "label": "0.25 s"}, {"value": 500, "label": "0.5 s"}]},

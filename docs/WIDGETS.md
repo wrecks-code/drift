@@ -80,7 +80,7 @@ One layout serves every monitor: a bar too narrow for it (the laptop's own scree
 - **Still too wide.** With every widget of a half short, the widgets with a short form drop out in the same order (a widget set to Compact too); the ones without one stay. If even that is not enough, the side zone is cut off at its inner end: it never runs into the centre zone, and the clock never moves.
 - **Back.** A widget unfolds only when its full form fits again: the width it had when it folded, plus 12 px to spare, and only once nothing in the bar moved for half a second, folds in a pill included. So a bar at the edge does not fold and unfold in turn, and no width is taken mid-motion. Folding, on the other hand, follows at once: a widget that comes in folds its neighbours while it grows. Folding and unfolding move through `BarDetail` like every other fold; a widget that drops out goes at once.
 
-The rule is `fit()` in `kit/bar/layout.js` (the order `halves()`), the measure `fit` and `refit()` in `BarStrip.qml`; a slot learns its widget's full and short width as the pill rests. `tests/qml/bar/narrow.qml` shows a laptop's layout, `defaultbar.qml` the default.
+The rule is `fit()` in `kit/bar/layout.js` (the order `halves()`), the measure `fit` and `refit()` in `BarStrip.qml`; a slot learns its widget's full and short width as the pill rests. `tests/qml/bar/narrow.qml` shows a laptop's layout.
 
 ## widget.json
 
@@ -189,7 +189,6 @@ A built-in widget is its folder `parts/<id>/` and nothing else, the same as a dr
 | A program from the distro it runs | its id in its part.json `needs` (`"needs": ["nethogs"]`); the entry in `deps.json` says what it is and how each distro installs it, never who needs it |
 | What the bar does with it beyond the contract | a property of its `Widget.qml` root (`barCentre`, `notificationList`, [Widget.qml](#widgetqml)) |
 | Where it differs from the contract | its part.json `exceptions` ([The contract](#the-contract)) |
-| Test suites beyond the ones every part runs | its part.json `suites` ([TESTING.md → Hooks](TESTING.md#hooks)) |
 
 What several parts share is in the core: `kit/` (`kit/bar/duration.js` for Next Meeting and Work Time, `kit/services/outputs.js` for Quick Settings, Sound and the OSD), `surfaces/`, `bin/`. `drift lint` fails on a file outside `parts/` and `tests/` that names a widget's id in quotes or in a `parts/<id>` path; docs may. Its short allowlist (`WIDGET_IDS_ALLOWED` in `bin/drift_lib/lint.py`) gives each entry a reason: the one-time migrations of `migrate.py` name the ids old settings hold; an entry starting `until #<issue>` is a trace still to remove. An entry that excuses nothing any more fails lint.
 
@@ -203,7 +202,7 @@ The bar has one text style. Every text in a pill is a `BarText`, every icon a `F
 | `quiet` | `look.surfaceVariantText` (on-surface-variant), regular weight | a part that only qualifies the value beside it: a unit, the label before a number (CPU, a drive's name), a temperature beside the load, the title beside a countdown; a number held after it dropped below its line; a setting the user picked to be quiet (Date's "muted") |
 | `attention` | `look.primary` (the accent), DemiBold, a 2 px line under the text or icon (`BarText`, `BarIcon`: `Tone.marked`) | something needs the user now: a meeting now or near (Next Meeting), overtime (Work Time), low battery (Quick Settings), news that asks for a step (Update News). Never for a state that lasts all day |
 
-**One line.** In a pill every `BarText`, `BarIcon` and `BarDot` is as tall as the pill and centres itself in it (`kit/bar/line.js`), so every text in the bar stands on one baseline and every icon on one centre, however a widget nests them in rows and `BarDetail`s. A widget never places them vertically itself: no `y`, height, vertical padding or alignment, line height, or anchors to the top, bottom, baseline (lint fails on them); it arranges rows around them. `tests/qml/bar/baseline.qml` checks every built-in widget, folded and full, in every tone, on each bar size.
+**One line.** In a pill every `BarText`, `BarIcon` and `BarDot` is as tall as the pill and centres itself in it (`kit/bar/line.js`), so every text in the bar stands on one baseline and every icon on one centre, however a widget nests them in rows and `BarDetail`s. A widget never places them vertically itself: no `y`, height, vertical padding or alignment, line height, or anchors to the top, bottom, baseline (lint fails on them); it arranges rows around them.
 
 The time is the one exception: drift · Time is bold (`BarText { clock: true }`, Time only: its part.json `exceptions.clock`). A drawn icon (Canvas) takes the same colours with `litColor: Tone.color(look, tone)` (`kit/bar/tone.js`). Colour is never the only sign: attention also changes the weight, draws a 2 px line under the text or icon, and the widget's icon or text says what it is.
 

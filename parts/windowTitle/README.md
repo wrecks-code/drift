@@ -27,7 +27,7 @@ There is no `.js` of its own.
 
 ## Tests
 
-The suite `hyprevents` (part.json `suites`) runs the widget on three monitors against a fake Hyprland in `tests/qml/hyprevents/shell.qml`; the cases for a lost workspace and Hyprland-only windows are in `tests/qml/barhost/shell.qml`.
+The suite `hyprevents` runs the widget on three monitors against a fake Hyprland in `tests/qml/hyprevents/shell.qml`; the cases for a lost workspace and Hyprland-only windows are in `tests/qml/barhost/shell.qml`.
 
 ## Decisions
 

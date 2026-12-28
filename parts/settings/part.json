@@ -14,6 +14,5 @@
     "keys": [
         {"key": "SUPER + comma", "run": "$HOME/.local/bin/drift settings", "description": "Drift settings"},
         {"key": "SUPER + F1", "run": "$HOME/.local/bin/drift settings keys", "description": "every key (Settings → Keys)"}
-    ],
-    "suites": ["settingsapp", "settingskeys", "barlayout", "settingslayout", "settingslayout2x", "settingswindow"]
+    ]
 }

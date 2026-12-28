@@ -33,7 +33,6 @@
     "helpers": {"$ref": "#/$defs/names"},
     "uses": {"$ref": "#/$defs/names"},
     "needs": {"$ref": "#/$defs/names"},
-    "suites": {"$ref": "#/$defs/names"},
     "keys": {"type": "array", "items": {"$ref": "#/$defs/key"}},
     "layers": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"}},
     "machineKeys": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^([a-z][A-Za-z0-9]*|\\*)$"}},

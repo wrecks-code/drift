@@ -14,7 +14,6 @@
     "migrations": [
         {"from": "driftQuickSettings.audioSwitch", "to": "outputSwitch"}
     ],
-    "suites": ["shells"],
     "settings": {
         "outputSwitch": {"label": "Quick switch outputs", "count": "output"},
         "inputSwitch": {"label": "Quick switch inputs", "count": "input"}

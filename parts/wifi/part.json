@@ -13,12 +13,5 @@
         {"from": "promptDim", "removed": true}
     ],
     "helpers": ["drift-nm-agent"],
-    "suites": [
-        "wifiprompt",
-        "shells",
-        "surfacelayout",
-        "surfacelayout2x",
-        "notifications"
-    ],
     "needs": ["nm-connection-editor", "nmcli", "python-gobject", "qrencode", "libnotify"]
 }

@@ -55,7 +55,6 @@
         {"key": "ALT + SHIFT + Print", "run": "$HOME/.local/bin/drift-record window", "description": "screen recording: window (again: stop)", "section": "Screenshots"}
     ],
     "layers": ["selection", "hyprpicker"],
-    "suites": ["bar", "barlayout", "barnarrow", "bardefault", "barseparators", "barbusy", "barkeys", "barbaselinesmall", "barbaselinenormal", "barbaselinelarge", "barhost", "notifications"],
     "settings": {
         "size": {"label": "Size", "options": [{"value": "small", "label": "Small"}, {"value": "normal", "label": "Normal"}, {"value": "large", "label": "Large"}]},
         "scrollWorkspaces": {"label": "Scroll on the bar to change workspace"},

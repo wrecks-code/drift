@@ -42,7 +42,7 @@ Apps start through `Launch.app`, so each gets its own scope and survives a dock 
 
 ## Tests
 
-**Tests** (`part.json` `suites`): `calm` (the launch bounce under "Reduce motion") and `dockmenu` (the menu with a stand-in dock). `tests/unit/dock.test.mjs` covers `outputs.js` (Show on).
+**Tests**: `dockmenu` (the menu with a stand-in dock). `tests/unit/dock.test.mjs` covers `outputs.js` (Show on).
 
 ## Decisions
 

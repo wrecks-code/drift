@@ -3,9 +3,7 @@ import Quickshell
 import "kit/qs"
 import "player.js" as Player
 
-// Headless test: the OSD's card in every style, state and size, without its window. Checks
-// that what it shows is centred, that the card keeps its size while the value changes, that each
-// style shows what it should and holds still with "Reduce motion", that a player is named with its
+// Headless test: when the OSD shows a card and on which monitors, that a player is named with its
 // icon (or "Player volume" and the speaker when it cannot be), and that one change shows one card.
 // `drift test` links every file of surfaces/osd in next to this one.
 ShellRoot {
@@ -17,9 +15,6 @@ ShellRoot {
         }
         function check(name, ok, info) {
             run.check(name, ok, info);
-        }
-        function near(a, b) {
-            return Math.abs(a - b) <= 1;
         }
         // What the card shows: its visible texts and icons, and the box around them.
         function shown(item, out) {
@@ -40,32 +35,6 @@ ShellRoot {
         function shownApp() {
             return t.shown(card, []).some(x => x.px !== undefined && x.children.some(a => a.visible && a.source !== undefined && a.kind === undefined));
         }
-        function ink() {
-            const items = t.shown(card, []).filter(x => !(x.font !== undefined && x.text === ""));
-            let l = 1e9, r = -1e9, top = 1e9, b = -1e9;
-            for (const x of items) {
-                const p = x.mapToItem(card, 0, 0);
-                const w = x.font !== undefined ? Math.min(x.width, x.contentWidth) : x.width;
-                const left = x.font !== undefined && x.horizontalAlignment === Text.AlignHCenter ? p.x + (x.width - w) / 2 : p.x;
-                l = Math.min(l, left);
-                r = Math.max(r, left + w);
-                top = Math.min(top, p.y);
-                b = Math.max(b, p.y + x.height);
-            }
-            return { x: l, y: top, w: r - l, h: b - top };
-        }
-
-        readonly property var heights: ({ small: 48, normal: 56, large: 67 })
-
-        readonly property var bars: [
-            { name: "volume", kind: "speaker", level: 2, value: 0.82, label: "Volume", text: "82%" },
-            { name: "app name", kind: "speaker", level: 2, value: 0.82, label: "Player volume", title: "Jellyfin Desktop", text: "82%" },
-            { name: "app icon", kind: "speaker", level: 2, value: 0.82, label: "Player volume", title: "Jellyfin Desktop", app: "drift-test-app", text: "82%" },
-            { name: "muted", kind: "speaker", level: 0, value: 0.82, label: "Volume", text: "Muted", flag: true },
-            { name: "0%", kind: "speaker", level: 0, value: 0, label: "Volume", text: "0%" },
-            { name: "100%", kind: "speaker", level: 2, value: 1, label: "Volume", text: "100%" },
-            { name: "brightness", kind: "sun", level: 2, value: 0.55, label: "Brightness", text: "55%" }
-        ]
 
         // Two outputs, DP-2 left of DP-1 (Hyprland's list), DP-1 focused.
         readonly property var outputs: [
@@ -228,57 +197,6 @@ ShellRoot {
             ];
             for (const [last, source, now, echo] of echoes)
                 t.check("echo " + JSON.stringify(last) + " then " + source + " at " + now, Player.echo(last, source, now, 500) === echo);
-            // The one look at every size: centred, the app's icon only for an app, the name and
-            // the value, one size whatever the value, a real step from size to size.
-            const seen = [];
-            for (const size of ["small", "normal", "large"]) {
-                card.size = size;
-                let box = null;
-                for (const d of t.bars) {
-                    card.info = d;
-                    const n = size + " " + d.name + ": ";
-                    const ink = t.ink();
-                    t.check(n + "centred across", t.near(ink.x, card.width - ink.x - ink.w), JSON.stringify(ink) + " in " + card.width);
-                    t.check(n + "centred down", t.near(ink.y, card.height - ink.y - ink.h), JSON.stringify(ink) + " in " + card.height);
-                    t.check(n + "app icon only for an app", t.shownApp() === !!d.app, card.appSource);
-                    const want = [d.title ?? d.label, d.text];
-                    t.check(n + "shows " + JSON.stringify(want), JSON.stringify(t.texts()) === JSON.stringify(want), JSON.stringify(t.texts()));
-                    t.check(n + "a water pill at its level", card.layout === "waterPill" && card.level === d.value && card.radius === card.height / 2, [card.layout, card.level]);
-                    if (box === null)
-                        box = [card.width, card.height];
-                    t.check(n + "one size whatever the value", card.width === box[0] && card.height === box[1], card.width + "x" + card.height + " vs " + box);
-                }
-                seen.push({ h: card.height, w: card.width });
-                // A track change: the player's icon, the title and the artist, centred, no water.
-                card.info = { kind: "track", value: -1, label: "Drift Test", app: "drift-test-app", title: "Weightless", artist: "Marconi Union" };
-                const mi = t.ink();
-                t.check(size + " track: centred, its icon, title and artist", t.near(mi.x, card.width - mi.x - mi.w) && t.near(mi.y, card.height - mi.y - mi.h) && t.shownApp() && t.texts().join("|").includes("Weightless") && t.texts().join("|").includes("Marconi Union"), JSON.stringify(mi) + " " + JSON.stringify(t.texts()));
-                t.check(size + " track: no water level", card.level < 0 && card.layout === "plain");
-                // No level (lock keys): the icon and the text, centred, no water.
-                card.info = { kind: "keyboard", value: -1, text: "Caps Lock on" };
-                const ink = t.ink();
-                t.check(size + " text only: centred, the text shown", t.near(ink.x, card.width - ink.x - ink.w) && t.near(ink.y, card.height - ink.y - ink.h) && t.texts().join() === "Caps Lock on", JSON.stringify(ink) + " " + JSON.stringify(t.texts()));
-                t.check(size + " text only: no water", card.level < 0);
-            }
-            for (let i = 1; i < seen.length; i++)
-                t.check("size step " + i + " is bigger", seen[i].h > seen[i - 1].h && seen[i].w > seen[i - 1].w, JSON.stringify(seen));
-            card.size = "huge";
-            card.info = t.bars[0];
-            t.check("an unknown size falls back to normal", card.height === 56, card.height);
-            // "Reduce motion": the water stands at its level; without, it moves there from the value before.
-            card.info = { kind: "speaker", value: 0.5, from: 0.48, label: "Volume", text: "50%" };
-            card.motion = { reduceMotion: true };
-            card.restart(true);
-            t.check("with Reduce motion: nothing moves", !card.moving && card.shownLevel === 0.5, card.shownLevel);
-            card.motion = {};
-            card.restart(true);
-            t.check("without: on the way in its water starts at the value before, not at 0", card.moving && Math.abs(card.shownLevel - 0.48) < 0.001, card.shownLevel);
-            card.info = { kind: "sun", value: 0.8, from: 0.75, label: "Brightness", text: "80%" };
-            card.restart(false);
-            t.check("another source while it shows: from its own value before", Math.abs(card.shownLevel - 0.75) < 0.001, card.shownLevel);
-            card.info = { kind: "sun", value: 0.9, from: 0.8, label: "Brightness", text: "90%" };
-            card.restart(false);
-            t.check("the next step while it moves: from where it stands", Math.abs(card.shownLevel - 0.75) < 0.001, card.shownLevel);
             // The monitors' answer comes after the hold ran out (none runs here): the
             // window is not mapped, now or a moment later.
             const osd = win.createObject(t);

@@ -17,7 +17,6 @@
     "pageAfter": "driftInput",
     "group": "Devices",
     "needs": ["hypridle", "hyprlock", "brightnessctl"],
-    "suites": ["powerprofiles"],
     "migrations": [
         {"from": "lidClosed", "to": "lidUndocked", "keep": true, "values": {"screenOff": "lock"}},
         {"from": "lockMinutes", "pin": 0}

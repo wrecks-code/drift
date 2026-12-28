@@ -9,9 +9,6 @@
     "migrations": [
         {"from": "middleClickDnd", "removed": true}
     ],
-    "suites": [
-        "notifications"
-    ],
     "settings": {
         "showCount": {"label": "Number instead of the dot"},
         "hideWhenEmpty": {"label": "Hide when there is nothing"},

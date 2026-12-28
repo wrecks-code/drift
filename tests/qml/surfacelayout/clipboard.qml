@@ -6,7 +6,7 @@ import "kit/qs"
 // Small, Normal and Large, the entries copied text like real window titles (a stand-in cliphist,
 // tests/qml/surfacelayout/cliphist, answers with tests/fixtures/real/window-titles.json). The
 // windows are the surface's own (surfaces/clipboard/Clipboard.qml: the same box), kit's Overlay as
-// StandInOverlay. `drift test surfacelayout` (surfacelayout2x) runs it at QT_SCALE_FACTOR 1 (2); the checks are
+// StandInOverlay. `drift test surfacelayout` runs it; the checks are
 // layout.js's (LayoutCheck.qml).
 ShellRoot {
     id: shell

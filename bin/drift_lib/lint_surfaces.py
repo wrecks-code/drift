@@ -1,5 +1,5 @@
 """A surface is its folder and its part.json: its keys, its other layers, its page's place and
-its suites are declared there (`keys`, `layers`, `pageAfter`, `suites`), never registered by hand in
+its suites are declared there (`keys`, `layers`, `pageAfter`), never registered by hand in
 hypr/drift/. `drift lint` fails on:
 - a line of hypr/drift/binds.lua or rules.lua that binds for a surface (`drift.on("<qs>")`,
   `drift.installed("<qs>")`) or a layer rule for a namespace other than drift-*, unless it says why

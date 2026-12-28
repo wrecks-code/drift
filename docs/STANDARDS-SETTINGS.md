@@ -48,7 +48,7 @@ Part of [STANDARDS.md](STANDARDS.md): the rules for a part's settings page and i
 
 ### The window
 
-It opens 1500 × 1100, or as large as the monitor's work area allows, and keeps the size the user gives it per monitor size in its state folder (`surfaces/settings/fit.js`; held by `drift test settingswindow`). A page must work from 720 px on (held at 720, 800, 1100 and 1500).
+It opens 1500 × 1100, or as large as the monitor's work area allows, and keeps the size the user gives it per monitor size in its state folder (`surfaces/settings/fit.js`). A page must work from 720 px on (held at 720, 800, 1100 and 1500).
 
 ### Keys and values
 

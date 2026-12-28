@@ -7,7 +7,7 @@ import "kit/qs"
 // "… anyway?" question and the windows a log out left open, each named like a real window
 // (tests/fixtures/real/window-titles.json). The windows are the surface's own
 // (surfaces/power/Power.qml: the same box), kit's Overlay as StandInOverlay. The menu has no Size;
-// `drift test surfacelayout` (surfacelayout2x) runs it at QT_SCALE_FACTOR 1 (2). The checks are layout.js's
+// `drift test surfacelayout` runs it. The checks are layout.js's
 // (LayoutCheck.qml).
 ShellRoot {
     id: shell
