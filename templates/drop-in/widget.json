@@ -4,6 +4,7 @@
   "description": "Shows a word from its settings",
   "zone": "right",
   "popoutWidth": 340,
+  "needs": [],
   "defaults": {
     "label": "Example",
     "showIcon": true

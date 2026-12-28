@@ -40,6 +40,7 @@ def check_drop_ins(folder=None):
     # Their widget.json has the shape of schemas/widget.schema.json; the bar takes what it
     # can read and passes over the rest without a word.
     shape = schema.load("widget")
+    missing = 0
     for d in folders:
         data, err = load_json(d / "widget.json")
         if data is None and (d / "widget.json").exists():
@@ -48,9 +49,15 @@ def check_drop_ins(folder=None):
         elif data is not None and (wrong := schema.problems(data, shape)):
             # no-fix: the drop-in's own file
             report("FAIL", f"{rel(d / 'widget.json')} (schemas/widget.schema.json in the Drift repo): " + "; ".join(wrong))
+        elif data is not None:
+            for program in data.get("needs", []):
+                if shutil.which(program) is None:
+                    missing += 1
+                    # no-fix: which package has it is not known here, and Drift installs nothing for a drop-in
+                    report("WARN", f"drop-in {data.get('name', d.name)} ({rel(d)}) needs {program}, which is not installed")
     n = check_pill_folders(folders)
-    if n and common.fails == before:
-        report("ok", f"drop-ins: {n} pill files, text through BarText and a tone")
+    if n and common.fails == before and not missing:
+        report("ok", f"drop-ins: {n} pill files, text through BarText and a tone, no program missing")
 
 
 def check_install(reg):
