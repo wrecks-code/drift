@@ -76,8 +76,10 @@ function atEnd(percent, max, muted, dir) {
 
 // The apps that play (input false) or record (input true), one entry per app, from Pipewire's
 // stream nodes: { key, name, icon, input, nodes }. Streams of one app (a browser's tabs) are one
-// entry; a stream that ends leaves the node list and takes its entry with it. Peak meters and other
+// entry; a stream that ends leaves the node list and takes its entry with it. Programs that only run
+// other apps (RUNNERS: Electron, Wine) are told apart by the app's name. Peak meters and other
 // monitor streams (stream.monitor) are no app. Sorted by name.
+var RUNNERS = /^(electron\d*|wine(64)?(-preloader)?|java|python[\d.]*)$/i;
 function apps(nodes, input) {
     const want = input ? "Stream/Input/Audio" : "Stream/Output/Audio";
     const byKey = {};
@@ -88,7 +90,7 @@ function apps(nodes, input) {
             return;
         const binary = p["application.process.binary"] || "";
         const name = p["application.name"] || binary || n.description || n.name || "App";
-        const key = (binary || name).toLowerCase();
+        const key = (RUNNERS.test(binary) ? name : binary || name).toLowerCase();
         if (!byKey[key]) {
             byKey[key] = { key: key, name: name, icon: p["application.icon-name"] || binary.toLowerCase() || "", input: !!input, nodes: [] };
             out.push(byKey[key]);

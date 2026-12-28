@@ -103,7 +103,7 @@ Every bar widget behaves the same, so the bar feels like one thing. The slot (`s
 | Input | What it does |
 | --- | --- |
 | Left click | Opens the widget's popout. Every widget has one. A small icon *inside* the pill may have its own left click if it does what the pill is about (Quick Settings: the volume icon switches the output, the microphone icon the input while inputs are picked on Sound). |
-| Right click | Opens the widget's settings page. Always, on every pixel of the pill: no `secondary()`, no mouse area of the widget that takes the right button. One exception: Quick Settings' volume icon opens Settings › Sound, where the outputs its left click switches between are picked; the rest of that pill opens its own page. |
+| Right click | Opens the widget's settings page. Always, on every pixel of the pill: no `secondary()`, no mouse area of the widget that takes the right button. One exception: Quick Settings' volume icon opens a popout with the volume of every app that plays, and Settings › Sound (the outputs its left click switches between) from that popout's heading; the rest of that pill opens its own page. |
 | Middle click | The widget's one quick action, if it has one (`quickAction()`): the system monitor, do not disturb, mute. Always on, no setting. |
 | Scroll | Only where it changes a value the pill shows (Quick Settings: volume, mic, brightness). |
 | Hover | In "Expand on hover" mode the pill shows its full form, except while its popout is open. No tooltips. |

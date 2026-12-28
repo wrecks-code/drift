@@ -16,5 +16,7 @@ Settings 1.0 Settings.qml
 Status 1.0 Status.qml
 Tile 1.0 Tile.qml
 UserLine 1.0 UserLine.qml
+VolumePopout 1.0 VolumePopout.qml
+VolumeRow 1.0 VolumeRow.qml
 Widget 1.0 Widget.qml
 WifiPage 1.0 WifiPage.qml

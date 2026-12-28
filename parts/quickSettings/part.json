@@ -29,7 +29,7 @@
         {"from": "drives", "list": true}
     ],
     "exceptions": {
-        "rightButton": "the volume icon's right click opens Sound, where its quick switch is set; the rest of the pill opens this page"
+        "rightButton": "the volume icon's right click opens the volume per app, with Sound's page behind its settings button; the rest of the pill opens this page"
     },
     "needs": ["brightnessctl", "ddcutil", "nmcli", "power-profiles-daemon", "upower", "hyprlock"],
     "settings": {

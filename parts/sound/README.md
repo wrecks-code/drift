@@ -14,7 +14,7 @@ The page changes the system's audio through the kit's `Audio` service (PipeWire)
 
 **Quick switch.** `quickSwitch.js` decides where a click on the volume icon in Quick Settings goes (the picked outputs that are connected, else the two used last) and which microphone comes along, and the cycle of the microphone icon. `parts/quickSettings/Status.qml` applies the result; the page builds its list rows from the same file: one list, each output with its switch and, while it is on, the microphone that comes along inside its row.
 
-Other users: `kit/services/Audio.qml` (comment on devices that appear later), the OSD page and Quick Settings link here; the volume icon's right click opens this page.
+Other users: `kit/services/Audio.qml` (comment on devices that appear later), the OSD page and Quick Settings link here; the settings button in the volume icon's popout (its right click) opens this page.
 
 ## Tests
 

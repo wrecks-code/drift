@@ -16,6 +16,10 @@ The tiles can also be edited in the popout itself: "Edit tiles" (the pencil in t
 
 Quick Settings' battery icon is on by default and shows only where UPower has a laptop battery.
 
+### Volume per app
+
+A right click on the volume icon opens a popout of its own (`VolumePopout.qml`): the output in use and every app that plays, one `VolumeRow` each with a slider and a picture that mutes it. Its settings button opens drift · Sound. The output and input pages list the same rows (`AppVolumes.qml`).
+
 ### Tiles
 
 - Tiles that need something hide without it: VPN without a profile, Power saver without power-profiles-daemon, Lock without hyprlock.

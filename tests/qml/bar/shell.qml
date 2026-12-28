@@ -589,7 +589,7 @@ ShellRoot {
                         t.check("quick settings: a click opens its popout", strip.popout?.key === "quickSettings" && quick.popoutOpen);
                         strip.closePopout();
                         const volIcon = t.byName(quick.pill, "icon:audio");
-                        t.check("quick settings: the volume icon takes the left and the right button (Sound), the middle one reaches the slot", !!volIcon && volIcon.acceptedButtons === (Qt.LeftButton | Qt.RightButton), volIcon?.acceptedButtons);
+                        t.check("quick settings: the volume icon takes the left and the right button (volume per app), the middle one reaches the slot", !!volIcon && volIcon.acceptedButtons === (Qt.LeftButton | Qt.RightButton), volIcon?.acceptedButtons);
                         const micIcon = t.byName(quick.pill, "icon:microphone");
                         t.check("quick settings: with no inputs picked on Sound, the microphone icon leaves the left button to the pill", !micIcon || micIcon.acceptedButtons === Qt.NoButton, micIcon?.acceptedButtons);
                         const qsLaunched = [];
@@ -599,8 +599,10 @@ ShellRoot {
                         quick.click(Qt.RightButton);
                         t.check("quick settings: a right click elsewhere on the pill opens its settings page", qsLaunched.length === 1 && qsLaunched[0][2] === "driftQuickSettings" && strip.popout === null, JSON.stringify(qsLaunched));
                         quick.openPopout();
-                        quick.pill.soundSettingsRequested();
-                        t.check("quick settings: the volume icon's right click opens Sound and closes the popout", qsLaunched.length === 2 && qsLaunched[1][0].endsWith("/.local/bin/drift") && qsLaunched[1].slice(1).join(" ") === "settings driftSound" && strip.popout === null, JSON.stringify(qsLaunched));
+                        quick.pill.volumesRequested();
+                        t.check("quick settings: the volume icon's right click opens the volume per app", strip.popout?.key === "quickSettings:volumes", strip.popout?.key);
+                        strip.popout.actions[0].run();
+                        t.check("quick settings: its settings button opens Sound and closes the popout", qsLaunched.length === 2 && qsLaunched[1][0].endsWith("/.local/bin/drift") && qsLaunched[1].slice(1).join(" ") === "settings driftSound" && strip.popout === null, JSON.stringify(qsLaunched));
                         strip.start = qsLaunch;
                         const muted = [];
                         const realMute = quick.pill.mute;

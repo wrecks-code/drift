@@ -1,30 +1,30 @@
 import QtQuick
-import Quickshell
-import Quickshell.Widgets
 import "../../kit/qs"
 import "../../kit/services" as K
 
-// Quick Settings' "Apps" under the devices of the output or input page: one line per app
-// that plays (or records, `input`) with its icon and name, and a slider whose button mutes it.
-// Streams of one app are one line; with none, nothing shows.
+// The apps that play (or record, `input`), one VolumeRow each: in the volume icon's popout
+// (VolumePopout) and under the devices of the output or input page. Streams of one app are one
+// row; with none, nothing shows.
 Column {
     id: list
 
     property bool input: false
+    property bool heading: true
     readonly property var apps: input ? K.Audio.recordingApps : K.Audio.playingApps
 
-    // Until the last line has shrunk away.
+    // Until the last row has shrunk away.
     visible: apps.length > 0 || rows.height > 0
-    spacing: Sizes.spaceXS
+    spacing: Sizes.spaceS
 
     PopoutText {
         role: "title"
+        visible: list.heading
         topPadding: Sizes.spaceS
         leftPadding: Sizes.spaceM
         text: "Apps"
     }
 
-    // A stream that starts or ends grows or shrinks its line.
+    // A stream that starts or ends grows or shrinks its row.
     KeyedColumn {
         id: rows
         width: list.width
@@ -33,39 +33,21 @@ Column {
         gap: list.spacing
 
         delegate: Component {
-            Column {
-                id: app
+            VolumeRow {
+                id: row
                 required property var modelData
+                // The app as the launcher names it; PipeWire often only has the program's name.
+                readonly property var entry: AppLookup.resolveEntry(modelData.key, modelData.name, 0)
+                objectName: "app-" + modelData.key
                 width: list.width
-                spacing: Sizes.spaceXXS
-
-                Row {
-                    x: Sizes.spaceM
-                    spacing: Sizes.spaceS
-                    AppIcon {
-                        size: Sizes.appIconS
-                        anchors.verticalCenter: parent.verticalCenter
-                        source: IconFiles.path(app.modelData.icon)
-                        name: app.modelData.name ?? ""
-                    }
-                    PopoutText {
-                        role: "body"
-                        width: list.width - 2 * Sizes.spaceM - Sizes.appIconS - Sizes.spaceS
-                        anchors.verticalCenter: parent.verticalCenter
-                        elide: Text.ElideRight
-                        text: app.modelData.name
-                    }
-                }
-                QuickSlider {
-                    objectName: "app-" + app.modelData.key
-                    width: parent.width
-                    iconName: list.input ? (muted ? "mic_off" : "mic") : (muted ? "volume_off" : "volume_up")
-                    value: K.Audio.appVolume(app.modelData)
-                    muted: K.Audio.appMuted(app.modelData)
-                    onMoved: v => K.Audio.setAppVolume(app.modelData, v * 100)
-                    buttonName: (muted ? "Unmute " : "Mute ") + app.modelData.name
-                    onIconTapped: K.Audio.toggleAppMute(app.modelData)
-                }
+                app: true
+                appIcon: IconFiles.path(entry?.icon ?? "") || IconFiles.path(modelData.icon)
+                name: entry?.name || modelData.name
+                mutedIcon: list.input ? "mic_off" : "volume_off"
+                value: K.Audio.appVolume(modelData)
+                muted: K.Audio.appMuted(modelData)
+                onMoved: v => K.Audio.setAppVolume(modelData, v * 100)
+                onMuteTapped: K.Audio.toggleAppMute(modelData)
             }
         }
     }

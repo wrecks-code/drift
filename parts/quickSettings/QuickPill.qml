@@ -9,7 +9,7 @@ import "../../kit/services"
 // drift · Quick Settings, drawn: one icon per group in the chosen order, a number where asked,
 // the new output's name after a quick switch. Host-free: settings as `conf`, the data as
 // `status` (Status.qml), the host's look as `look`; each icon is a FamilyIcon: drawn, or its Material symbol (look.iconFamily). Right click is the host's (the settings page) on every icon but the volume
-// icon, which opens drift · Sound (its quick switch is set there); a middle click mutes (`quickAction()`): the microphone on its icon, the sound everywhere else.
+// icon, which opens the volume per app (the host's VolumePopout); a middle click mutes (`quickAction()`): the microphone on its icon, the sound everywhere else.
 Item {
     id: root
 
@@ -17,10 +17,10 @@ Item {
     property var look: ({})
     property Status status: null
 
-    // Volume: left = next output (or the host's controls with no output at all), right = drift ·
-    // Sound (the host opens it).
+    // Volume: left = next output (or the host's controls with no output at all), right = the
+    // volume per app (the host opens it).
     signal controlsRequested
-    signal soundSettingsRequested
+    signal volumesRequested
 
     // The group under the pointer ("" when none), and what a middle click mutes there.
     property string pointed: ""
@@ -142,7 +142,7 @@ Item {
                 }
 
                 // The volume icon takes the left button (the next output) and the right one
-                // (Settings › Sound, where its quick switch is set: part.json exceptions); the
+                // (the volume per app: part.json exceptions); the
                 // microphone icon the left one while inputs are picked to cycle. Every other click
                 // goes through to the host. The rest only scroll.
                 MouseArea {
@@ -160,7 +160,7 @@ Item {
                     }
                     onClicked: mouse => {
                         if (mouse.button === Qt.RightButton)
-                            root.soundSettingsRequested();
+                            root.volumesRequested();
                         else if (group.modelData === "microphone")
                             root.status.switchNextInput();
                         else if (!root.status.switchNext())

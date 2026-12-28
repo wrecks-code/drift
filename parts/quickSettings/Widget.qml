@@ -5,8 +5,8 @@ import "../../kit/qs"
 
 // drift · Quick Settings in the Drift bar. A left click opens Quick Settings (Popout);
 // on the volume icon a left click switches to the next output of drift · Sound's quick switch
-// (Quick Settings when there is no output at all) and a right click opens drift · Sound. A
-// middle click mutes, a right click elsewhere opens the settings page (the slot's). Do not
+// (Quick Settings when there is no output at all) and a right click opens the volume per app
+// (VolumePopout). A middle click mutes, a right click elsewhere opens the settings page (the slot's). Do not
 // disturb comes from the
 // notifications (NotifLink), keep awake from KeepAwake
 // (parts/quickSettings/KeepAwake.qml).
@@ -34,9 +34,15 @@ QuickPill {
     }
     status: statusData
     onControlsRequested: bar.openPopout()
-    onSoundSettingsRequested: {
-        bar.closePopout();
-        bar.strip.launch([Paths.tool("drift"), "settings", "driftSound"]);
+    onVolumesRequested: bar.togglePopout({
+        key: "quickSettings:volumes",
+        title: "Volume",
+        width: Sizes.popoutNarrow,
+        content: volumes,
+        actions: [{ icon: "settings", text: "Sound settings", run: () => bar.launch([Paths.tool("drift"), "settings", "driftSound"]) }]
+    })
+    readonly property Component volumes: Component {
+        VolumePopout {}
     }
 
     readonly property real popoutWidth: Sizes.popoutWide
