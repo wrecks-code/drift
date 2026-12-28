@@ -20,7 +20,7 @@ Item {
     // Volume: left = next output (or the host's controls with no output at all), right = the
     // volume per app (the host opens it).
     signal controlsRequested
-    signal volumesRequested
+    signal volumesRequested(Item icon)
 
     // The group under the pointer ("" when none), and what a middle click mutes there.
     property string pointed: ""
@@ -160,7 +160,7 @@ Item {
                     }
                     onClicked: mouse => {
                         if (mouse.button === Qt.RightButton)
-                            root.volumesRequested();
+                            root.volumesRequested(group);
                         else if (group.modelData === "microphone")
                             root.status.switchNextInput();
                         else if (!root.status.switchNext())

@@ -17,6 +17,8 @@ QuickPill {
 
     // Keep awake's one hold, for the tests.
     readonly property QtObject keepAwake: KeepAwake
+    // Listens from the start to what plays (the volume popout's list).
+    readonly property QtObject appMemory: AppMemory
 
     // Runs Lock and Suspend from the power page. It lives here, not in the page: the popout (and
     // the page with it) is gone before logind has answered, and a refusal still gets its notification.
@@ -34,15 +36,18 @@ QuickPill {
     }
     status: statusData
     onControlsRequested: bar.openPopout()
-    onVolumesRequested: bar.togglePopout({
+    onVolumesRequested: icon => bar.togglePopout({
         key: "quickSettings:volumes",
-        title: "Volume",
-        width: Sizes.popoutNarrow,
+        anchor: icon,
+        width: Sizes.popoutNormal,
         content: volumes,
-        actions: [{ icon: "settings", text: "Sound settings", run: () => bar.launch([Paths.tool("drift"), "settings", "driftSound"]) }]
+        bare: true
     })
     readonly property Component volumes: Component {
-        VolumePopout {}
+        // popout-root: pills with no card around them (`bare`), placed by their drops.
+        VolumePopout {
+            onSettingsRequested: root.bar.launch([Paths.tool("drift"), "settings", "driftSound"])
+        }
     }
 
     readonly property real popoutWidth: Sizes.popoutWide

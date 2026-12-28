@@ -2,7 +2,7 @@ import QtQuick
 import "../../kit/qs"
 import "../../kit/bar/units.js" as Units
 
-// One volume in a list: a round button with the app's or device's picture that mutes it, the name
+// One volume in a list of the output or input page: a round button with the app's or device's picture that mutes it, the name
 // and the value in words over a slider. Muted reads as a crossed-out speaker on the picture, the
 // word and a faint bar, not as a colour. The picture is an app icon (`appIcon`) or, without
 // `app`, the symbol `iconName`.

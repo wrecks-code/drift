@@ -2,14 +2,12 @@ import QtQuick
 import "../../kit/qs"
 import "../../kit/services" as K
 
-// The apps that play (or record, `input`), one VolumeRow each: in the volume icon's popout
-// (VolumePopout) and under the devices of the output or input page. Streams of one app are one
-// row; with none, nothing shows.
+// The apps that play (or record, `input`), one VolumeRow each, under the devices of the output or
+// input page. Streams of one app are one row; with none, nothing shows.
 Column {
     id: list
 
     property bool input: false
-    property bool heading: true
     readonly property var apps: input ? K.Audio.recordingApps : K.Audio.playingApps
 
     // Until the last row has shrunk away.
@@ -18,7 +16,6 @@ Column {
 
     PopoutText {
         role: "title"
-        visible: list.heading
         topPadding: Sizes.spaceS
         leftPadding: Sizes.spaceM
         text: "Apps"

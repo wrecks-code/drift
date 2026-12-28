@@ -103,7 +103,7 @@ Every bar widget behaves the same, so the bar feels like one thing. The slot (`s
 | Input | What it does |
 | --- | --- |
 | Left click | Opens the widget's popout. Every widget has one. A small icon *inside* the pill may have its own left click if it does what the pill is about (Quick Settings: the volume icon switches the output, the microphone icon the input while inputs are picked on Sound). |
-| Right click | Opens the widget's settings page. Always, on every pixel of the pill: no `secondary()`, no mouse area of the widget that takes the right button. One exception: Quick Settings' volume icon opens a popout with the volume of every app that plays, and Settings › Sound (the outputs its left click switches between) from that popout's heading; the rest of that pill opens its own page. |
+| Right click | Opens the widget's settings page. Always, on every pixel of the pill: no `secondary()`, no mouse area of the widget that takes the right button. One exception: Quick Settings' volume icon opens a popout with the volume of every app that plays, and Settings › Sound (the outputs its left click switches between) from that popout's settings button; the rest of that pill opens its own page. |
 | Middle click | The widget's one quick action, if it has one (`quickAction()`): the system monitor, do not disturb, mute. Always on, no setting. |
 | Scroll | Only where it changes a value the pill shows (Quick Settings: volume, mic, brightness). |
 | Hover | In "Expand on hover" mode the pill shows its full form, except while its popout is open. No tooltips. |
@@ -165,7 +165,7 @@ One contract for every widget in the Drift bar: a drop-in's `Widget.qml` and a b
 | `function quickAction()` | middle click runs this |
 | `property bool expanded` | whether the full form shows (`display` mode and pointer; never while the popout is open in `hover` mode, nor while a narrow bar folds it); hand it to `BarDetail`. Declaring it makes the widget one a narrow bar can fold |
 | `function activate()` | left click runs this instead of the popout: a drop-in, or a built-in part with `exceptions.activate` |
-| `property var bar` | the slot it sits in: `bar.screen`, `bar.openPopout()`, `bar.closePopout()`, `bar.togglePopout({ key, width, content })` for a second popout under the same pill; `bar.launch(command, name)` starts an app from the popout (it closes first, the app starts once the popout let go of the keyboard), `bar.afterClose(fn)` for anything else that must wait for that |
+| `property var bar` | the slot it sits in: `bar.screen`, `bar.openPopout()`, `bar.closePopout()`, `bar.togglePopout({ key, width, content })` for a second popout under the same pill (`bare: true`: no card and no heading around it, the content is its own shape and brings itself in and out by `parent.shown`, from `parent.originX`: Quick Settings' volume per app); `bar.launch(command, name)` starts an app from the popout (it closes first, the app starts once the popout let go of the keyboard), `bar.afterClose(fn)` for anything else that must wait for that |
 | `property bool popoutOpen` | true while its popout is open (e.g. to fetch more only then) |
 | `property real popoutWidth` | overrides widget.json's `popoutWidth` (a popout sized by what it lists); a built-in widget takes one of three steps, `Sizes.popoutNarrow`, `popoutNormal` or `popoutWide` |
 | `property bool moving` | something in the pill animates: the bar keeps frames coming meanwhile |

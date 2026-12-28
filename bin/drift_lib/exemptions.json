@@ -1,5 +1,5 @@
 {
-  "api": 3,
+  "api": 4,
   "colour": 12,
   "live": 2,
   "model": 28,
@@ -8,7 +8,7 @@
   "needs": 5,
   "old-words-allowed": 3,
   "one-way": 3,
-  "popout-root": 1,
+  "popout-root": 2,
   "registry": 12,
   "size": 53,
   "slider": 1,

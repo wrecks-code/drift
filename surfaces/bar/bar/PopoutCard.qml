@@ -9,6 +9,8 @@ import "../kit/qs"
 // popout ({ title, width, content, actions, … }); the content reads it as `parent.spec`.
 // The card is at most `maxHeight` tall (the screen below the bar, PopoutLayer); a taller content
 // scrolls under the heading, with the shared scrollbar. A popout has no height limit of its own.
+// A `bare` popout has no panel, heading or inset: its content is its own shape and brings itself in
+// and out (`parent.shown`, from `parent.originX`, the centre of the pill that opened it).
 Item {
     id: card
 
@@ -17,7 +19,12 @@ Item {
     // What the card holds (heading and content), faded while the layer swaps one popout for another
     //; the panel under it stays.
     property real contentOpacity: 1
-    readonly property int pad: Sizes.popoutPad
+    readonly property bool bare: spec?.bare === true
+    property bool shown: true
+    property real originX: width / 2
+    // Bare: room around the content for its movement (PopoutLayer places the card without it).
+    readonly property int bleed: bare ? Sizes.spaceXL : 0
+    readonly property int pad: bare ? bleed : Sizes.popoutPad
     readonly property var actions: spec?.actions ?? []
     readonly property bool heading: title.text !== "" || actions.length > 0
     readonly property alias actionRow: actionRow
@@ -25,10 +32,11 @@ Item {
     readonly property alias content: body
     readonly property alias scroller: scroll
 
-    width: spec?.width ?? Sizes.popoutNarrow
+    width: (spec?.width ?? Sizes.popoutNarrow) + 2 * bleed
     implicitHeight: scroll.y + scroll.height + pad
 
     Rectangle {
+        visible: !card.bare
         anchors.fill: parent
         radius: Sizes.radiusL
         color: DriftSettings.panel
@@ -37,6 +45,7 @@ Item {
     // Clicks inside stay inside (the window behind closes the popout on a click).
     MouseArea {
         anchors.fill: parent
+        enabled: !card.bare
     }
 
     PopoutText {
@@ -105,6 +114,8 @@ Item {
             Loader {
                 id: body
                 readonly property var spec: card.spec
+                readonly property bool shown: card.shown
+                readonly property real originX: card.originX - card.pad
                 width: flick.width
                 sourceComponent: card.spec?.content ?? null
             }

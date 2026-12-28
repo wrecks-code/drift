@@ -226,19 +226,21 @@ PanelWindow {
         PopoutCard {
             id: card
             spec: win.current
+            shown: win.shown
+            originX: win.cx - x
             height: implicitHeight
             contentOpacity: win.contentO
             // Cut while it takes the new popout's height: the new content is in before the card is.
             clip: win.resizing
             // The screen below the bar, a gap short of its lower edge: a taller popout scrolls.
-            maxHeight: win.height - BarLook.popoutTop - BarLook.gap
-            x: Math.round(Math.max(BarLook.outerGap, Math.min(win.width - width - BarLook.outerGap, win.cx - width / 2)))
-            y: BarLook.popoutTop
+            maxHeight: win.height - BarLook.popoutTop - BarLook.gap + 2 * bleed
+            x: Math.round(Math.max(BarLook.outerGap - bleed, Math.min(win.width - width - BarLook.outerGap + bleed, win.cx - width / 2)))
+            y: BarLook.popoutTop - bleed
             opacity: ap.o
-            scale: ap.s
+            scale: bare ? 1 : ap.s
             transformOrigin: Item.Top
             transform: Translate {
-                y: -ap.lift
+                y: card.bare ? 0 : -ap.lift
             }
 
             Behavior on height {

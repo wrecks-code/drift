@@ -599,9 +599,11 @@ ShellRoot {
                         quick.click(Qt.RightButton);
                         t.check("quick settings: a right click elsewhere on the pill opens its settings page", qsLaunched.length === 1 && qsLaunched[0][2] === "driftQuickSettings" && strip.popout === null, JSON.stringify(qsLaunched));
                         quick.openPopout();
-                        quick.pill.volumesRequested();
+                        quick.pill.volumesRequested(volIcon.parent);
                         t.check("quick settings: the volume icon's right click opens the volume per app", strip.popout?.key === "quickSettings:volumes", strip.popout?.key);
-                        strip.popout.actions[0].run();
+                        const volumes = strip.popout.content.createObject(quick, { width: strip.popout.width });
+                        volumes.settingsRequested();
+                        volumes.destroy();
                         t.check("quick settings: its settings button opens Sound and closes the popout", qsLaunched.length === 2 && qsLaunched[1][0].endsWith("/.local/bin/drift") && qsLaunched[1].slice(1).join(" ") === "settings driftSound" && strip.popout === null, JSON.stringify(qsLaunched));
                         strip.start = qsLaunch;
                         const muted = [];

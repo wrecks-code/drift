@@ -13,6 +13,7 @@ singleton DriftNav 1.0 DriftNav.qml
 singleton DriftSession 1.0 DriftSession.qml
 singleton DriftSettings 1.0 DriftSettings.qml
 DriftShadow 1.0 DriftShadow.qml
+Drops 1.0 Drops.qml
 EmptyState 1.0 EmptyState.qml
 FocusRing 1.0 FocusRing.qml
 singleton FullscreenMonitors 1.0 FullscreenMonitors.qml
