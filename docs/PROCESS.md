@@ -20,113 +20,70 @@ change, [CONTRIBUTING.md](../CONTRIBUTING.md) is the short version of this page.
 
 ## Two lanes
 
-People run Drift from a checkout of this repository, so `main` must always work. Never work on `main` itself, never in the checkout the
-desktop runs from (`~/Projects/drift` in these pages; use a worktree), never `--no-verify`.
+People run Drift from a checkout of this repository, so `main` must always work. Never edit the checkout the desktop runs from
+(`drift version` names it; work in a worktree), never `--no-verify`.
 
-- **[The issue lane](#issue-lane-everything-else)**: an issue, a branch, a pull request. Every change from a fork, and everything that is not small.
-- **[The fast lane](#fast-lane-a-small-fix)**: a small fix straight to `main`, for maintainers.
+<a id="fast-lane-a-small-fix"></a>
 
-The hooks (`hooks/`, on via `drift install`, which sets `core.hooksPath`; in every worktree too) hold both lanes:
-**pre-commit** runs `drift test --staged`, lint and the suites of the staged files (a file no rule maps runs everything);
-**pre-push** runs `drift test --changed`, lint and the suites of the files the pushed branch changes since `origin/main`, once on its
-tip. Both run on a clean copy of what is committed, not the working copy, so a file never added fails the push. `drift test` by hand
-runs everything on the working copy. Details: [TESTING.md → Hooks](TESTING.md#hooks).
+### The maintainer's lane: say it, see it, done
 
-**Two gates**, in both lanes:
+Any size, a settings key, `kit/` and several parts included. No issue, no pull request.
 
-1. **The push gate** (pre-push): the suites of what changed, from a few seconds for a docs change to about a minute for a change in
-   `kit/`. Code that passed is not tested twice: the push skips a tree the commit gate passed. A suite that fails there runs once
-   more, alone, with lint: passing then lets the push through with `WARN flaky: <suite>: <check>` and a line in
-   `~/.local/state/drift/flaky.log`; failing again refuses it.
-2. **The full gate on `main`**: `drift test --fresh`, the full suite on a clean copy of `origin/main` as merged. It catches what the
-   push gate does not run: a suite no changed file maps to, two merges that only break together. When it is red, that is fixed before
-   anything else is merged. On a machine with the daily run on, a push to `main` starts it in the background, and nobody waits for it.
-   `drift update --test` (Settings → Updates: "Test and update") runs the same and updates to exactly the
-   commit that passed.
+1. Change it in a worktree off `origin/main`.
+2. `bin/drift show`: it is on the desktop in seconds, uncommitted edits too. Look, change, `bin/drift show` again. Not wanted:
+   `bin/drift show --back`.
+3. Commit. The subject is what "What's new" shows ([below](#whats-new)): `<part>: <what changed>` in plain words.
+4. `git push origin HEAD:main`, then `bin/drift show` once more: the desktop's own `main` is there too. A rejected push means `main`
+   moved: fetch, rebase, push again, never force.
 
-**The full gate on push, for a risky change:** `DRIFT_FULL_GATE=1 git push …` (or `drift test --commit HEAD` before the push). Expected
-when the change touches what breaks the session or the update rather than one surface: `systemd/`, `session/`, `hypr/`, `deps.json`,
-the install, update and migrate code (`bin/drift_lib/install.py`, `update.py`, `migrate.py`), a migration, the hooks. And in the fast
-lane for anything more than one part or surface.
+**The careful way**, only where a mistake leaves somebody without a desktop: session start, login and lock screen, install, setup,
+uninstall, update, migrations, `deps.json`, `hypr/` (`CAREFUL` in `bin/drift_lib/testing.py`). `drift show` refuses these before they are
+on `main`, and the push runs their long tests first, about a minute. A migration is always one of them, also as `migrations` in a part.json.
 
-**The install proof** (`tests/install/run.py`, fresh Arch and Ubuntu containers) is no gate for a merge. It runs after a change to the
-install, setup, uninstall, `deps.json` or the README's install block, and with `--full` before a release:
-[TESTING.md → The install proof](TESTING.md#the-install-proof).
+### Everybody else's lane
 
-### On GitHub
+1. An issue first, unless it is a small fix. Say in a comment that you work on it.
+2. A branch, small commits, a pull request whose body says `Fixes #<n>`. Its title is what "What's new" shows. GitHub runs all tests
+   on it; a maintainer merges it.
+3. Found new work on the way? A new issue instead of a bigger pull request.
 
-`.github/workflows/test.yml` runs lint and the suites on a clean Ubuntu and a clean Arch for every pull request and after every push to
-`main`: it sees what a machine with everything installed hides. A pull request's code runs there with a token that can only read, and
-without secrets; the first run of a new contributor waits for a maintainer's yes. A red run is looked at before the merge. It comes on
-top of the two gates and replaces neither: it has no graphics card and no session.
+## What is tested when
+
+| When | What | How long |
+|---|---|---|
+| A push (`hooks/pre-push`) | lint, the quick unit tests, every surface loads | 30 seconds at most |
+| The same push, something of the careful way | all unit tests and the self-test too | about a minute |
+| Once a day, in the background | everything, on `main` | nobody waits |
+| `drift release` | refused without a passed full run and install proof | |
+| On GitHub | a push to `main`: lint, unit tests, self-test. Pull requests of others and releases: everything on Arch and Ubuntu | |
+
+A gate that takes longer than its 30 seconds says so: take a suite out of `GATE`, don't get used to it. Details:
+[TESTING.md](TESTING.md).
 
 ### The daily run
 
-`drift test --daily on` switches on a local timer, for a machine that develops Drift (off everywhere else). Once a day, on mains power, not
-while a fullscreen window has the focus, and only if `origin/main` moved since its last run, it runs the full `drift test` on a clean
-copy of `origin/main`, offscreen and at idle priority. A push to `main` from that machine starts it at once. A green run stores the tree it tested (`~/.local/state/drift/test-passed`), so
-after `drift update` doctor knows that code passed.
-
-A red run is a bug in `main`: a notification names the failing suites and the log, `drift doctor` and Settings → Updates show a WARN,
-`drift test --last` prints it.
+`drift test --daily on` switches on a timer on a machine that develops Drift: once a day, on mains power, not behind a fullscreen
+window, only when `main` moved. A red run is a notification, a line in `drift doctor` and `drift test --last`; the next session fixes it.
+It holds up no push and no `drift show`.
 
 ### Releases
 
 A release is a calendar tag `vYYYY.MM.DD` (the Nth of a day: `vYYYY.MM.DD.N`) that only `drift release` makes, on the commit of `main`
-whose full run passed and whose install passed the full install proof on Arch and Ubuntu, refused on any other. A plain `drift update` follows the newest release, not `main`'s tip, so people get only
-tested states ([parts/updates](../parts/updates/README.md)). `drift update --main --test` follows `main` instead, for whoever checks
-the merges.
-
-### Fast lane: a small fix
-
-For maintainers, who can push to `main`: one part or one surface, a few lines, nothing to do after it but `drift reload <part>`. No
-issue, no pull request.
-
-1. A branch `fix/<slug>` in its own worktree off `origin/main`.
-2. The fix, committed. Its subject is what "What's new" shows ([below](#whats-new)): `<part>: <what changed>` in plain words. Several
-   small fixes may share one push, each its own commit.
-3. `drift lint` and the suites the change touches pass in the worktree.
-4. `git fetch origin`, `git rebase origin/main` if `main` moved, then `git push origin HEAD:main`. A rejected push means `main`
-   moved: rebase and push again, never force.
-
-**Not for the fast lane**, whatever the size:
-
-- a settings key added, renamed or removed (a `defaults.js` key, a store id);
-- a migration (`bin/drift_lib/migrate.py`, anything `drift migrate` must do);
-- the update path (`bin/drift_lib/update.py`, `drift update`, Settings → Updates);
-- the session start (`session/`, `bin/drift-session`, `systemd/`, `drift-session.target`);
-- anything in `hypr/`;
-- more than one part or surface, or `kit/` (every surface loads it), `deps.json`, the hooks, the tests' runner or CI;
-- anything that needs a step after the merge other than `drift reload <part>`;
-- anything you are unsure about.
-
-### Issue lane: everything else
-
-1. Look at the issue's **Touches** line (the files it will change) and **Depends on** line. If an issue labelled `in progress` shares
-   files with it, take another one.
-2. Say that you work on it, in a comment. Who can set labels adds `in progress`.
-3. Work on a branch `issue/<n>-<slug>`, small commits.
-4. When its **Done when** list holds: update the docs it names, merge `origin/main` into the branch if it moved, push, and open a pull
-   request whose body says `Fixes #<n>`. Its title is what "What's new" shows ([below](#whats-new)). GitHub runs lint and the tests that
-   need no desktop on it; a maintainer merges it.
-5. Found new work on the way? Open a new issue instead of growing this one.
-
-After the merge, whoever checks `main` on a desktop runs `drift update --main --test`. Never `git pull` in the checkout the desktop
-runs from: the next `drift update` then sees nothing new and skips the steps the change needs.
+whose full run passed and whose install passed `tests/install/run.py --full` on Arch and Ubuntu. A plain `drift update` follows the newest
+release, so people get only tested states ([parts/updates](../parts/updates/README.md)).
 
 ### What's new
 
 There is no CHANGELOG. "What's new" in `drift update --check` and Settings → System → Updates comes from git alone: for each pull request
-merged into `main` since the running version its title (GitHub puts it on the merge commit's second line), and for each fast-lane
-commit its subject, newest first. Commits inside a pull request and merges of `main` into a branch are not listed. So a pull request title
-(and a fast-lane subject) says what changed for the user, in plain words: "Battery warnings at a low and a critical level", not "fix
+merged into `main` since the running version its title (GitHub puts it on the merge commit's second line), and for each commit pushed
+to `main` its subject, newest first. Commits inside a pull request and merges of `main` into a branch are not listed. So a pull request title
+(and such a commit's subject) says what changed for the user, in plain words: "Battery warnings at a low and a critical level", not "fix
 NotifLink binding". The title is read at the merge: fix it before merging.
 
 A step the user must do by hand after the update (the steps `drift update` derives from the changed files need none) goes into the merge
 commit as a line `After the merge: <step>`; "What's new" lists it, and `drift update` shows it as "Do by hand" after its steps. Merge such
 a pull request with the title as the body's first line:
 `gh pr merge <n> --merge --body "$(printf '%s\n\nAfter the merge: %s' "<title>" "<step>")"`.
-A fast-lane commit never needs one (else it is not for the fast lane).
 
 ### Writing an issue
 

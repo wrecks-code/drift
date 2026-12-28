@@ -70,6 +70,13 @@ class Gate(unittest.TestCase):
         for path in ("hypr/drift/init.lua", "session/x", "bin/drift-session", "bin/drift-lock", "bin/drift_lib/update.py", "bin/drift_lib/migrate.py", "deps.json"):
             self.assertLessEqual({"unit", "selftest", "shells"}, set(gate_suites([path])), path)
 
+    def test_other_migrations_are_careful(self):
+        has = {"old": '{"migrations": [1]}', "new": '{"migrations": [1, 2]}'}
+        with mock.patch.object(testing, "git_out", lambda _, what: has[what.split(":")[0]]):
+            self.assertEqual(testing.risky_files(["parts/time/part.json", "parts/time/Widget.qml"], "old", "new"), ["parts/time/part.json"])
+            self.assertEqual(testing.risky_files(["parts/time/part.json"], "old", "old"), [])
+        self.assertIn("selftest", gate_suites(["parts/time/part.json"], risky=True))
+
     def test_every_name_is_there(self):
         self.assertLessEqual({*GATE, *testing.GATE_OWN}, set(SUITES))
         for path in (*testing.CAREFUL, *testing.LINT_ONLY):

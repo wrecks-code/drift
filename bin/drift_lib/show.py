@@ -39,11 +39,10 @@ def snapshot(work):
     return U.out(work, "-c", "user.name=drift show", "-c", "user.email=drift-show@localhost", "commit-tree", tree, "-p", head, "-m", "drift show")
 
 
-def careful(work, commit):
-    """The files of CAREFUL the snapshot changes that main does not have yet."""
-    from .testing import CAREFUL, GATE_BASE
-    files = U.out(work, "diff", "--name-only", "--no-renames", f"{GATE_BASE}...{commit}").splitlines()
-    return [f for f in files if f.startswith(CAREFUL)]
+def careful(commit):
+    """The careful files the snapshot changes that main does not have yet."""
+    from .testing import GATE_BASE, changed_paths, risky_files
+    return risky_files(changed_paths(commit) or [], GATE_BASE, commit)
 
 
 def steps_to(desk, frm, to):
@@ -96,7 +95,7 @@ def show(work=REPO, back=False, desk=None):
         print("FAIL  " + (U.edited_text(edited) if edited else f"{desk} is on no branch: `drift git checkout main` there first"))
         return 1
     commit = snapshot(work)
-    risky = careful(work, commit)
+    risky = careful(commit)
     if risky:
         print(f"FAIL  {', '.join(risky[:3])}: a mistake there can cost the desktop, so its tests come first: push it, then `drift show`")
         return 1

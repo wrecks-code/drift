@@ -2055,15 +2055,27 @@ CAREFUL = ("hypr/", "session/", "systemd/", "deps.json", "surfaces/greeter/", "p
 LINT_ONLY = ("docs/", "skills/", ".github/", "tests/install/", "tests/showcase/", "tests/qml/")
 
 
-def gate_suites(paths):
+def gate_suites(paths, risky=False):
     """The suites the gate runs beside lint for changed paths, in SUITES' order."""
     code = [p for p in paths if not p.endswith(".md") and not p.startswith(LINT_ONLY)]
     if not code:
         return []
     want = {*GATE, *(p.split("/")[1] for p in code if p.startswith("surfaces/") and p.split("/")[1] in GATE_OWN)}
-    if any(p.startswith(CAREFUL) for p in code):
+    if risky or any(p.startswith(CAREFUL) for p in code):
         want = want - {"unitquick"} | {"unit", "selftest"}
     return [n for n in SUITES if n in want]
+
+
+def risky_files(paths, base, sha):
+    """The careful ones of the files `sha` changes since `base`: CAREFUL, and a part.json with other
+    `migrations` (they rewrite a person's settings)."""
+    def migrations(rev, path):
+        try:
+            return json.loads(git_out("show", f"{rev}:{path}") or "{}").get("migrations")
+        except ValueError:
+            return None
+    return [p for p in paths if p.startswith(CAREFUL)
+            or re.fullmatch(r"parts/[^/]+/part\.json", p) and migrations(sha, p) != migrations(base, p)]
 
 
 # What the pre-push hook compares a pushed commit with: the files it changes since it left
@@ -2390,14 +2402,15 @@ def tests(static=False, only=(), force=False, commit=None, changed=None):
             print(f"the full run passed on {sha[:10]}'s code before ({tree[:10]}): skipped")
             return True
         paths = changed_paths(sha)
-        names = gate_suites(["?"] if paths is None else paths)
+        risky = risky_files(paths or (), GATE_BASE, sha)
+        names = gate_suites(["?"] if paths is None else paths, bool(risky))
         print(f"push: lint{''.join(' ' + n for n in names)} (the rest is the daily run's)")
         start = time.monotonic()
         # No test slot: a full run beside it must not make a push wait.
         with env_set(DRIFT_TEST_SLOT_HELD="1"):
             test_in_clean_copy(sha, ["lint", *names], f"commit {sha[:10]}", retry=True)
         took = time.monotonic() - start
-        if took > GATE_SECONDS and not any(p.startswith(CAREFUL) for p in paths or ()):
+        if took > GATE_SECONDS and not risky:
             report("WARN", f"the gate took {took:.0f} s, more than the {GATE_SECONDS} it may: move a suite out of GATE")
         return True
     if commit:

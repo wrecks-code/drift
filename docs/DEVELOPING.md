@@ -75,9 +75,9 @@ drift/
 │                        the bar without windows, qml/notify drift-notifications and the bar's list on a private D-Bus, …), selftest.py (sandboxed install),
 │                        try/ (`drift try` from end to end), showcase/ (checks and the README's pictures in a nested Hyprland: [Nested sessions](TESTING.md#nested-sessions))
 ├── skills/drift/        the skill for coding agents that drive Drift (with AGENTS.md; `drift install` links it into ~/.claude/skills/ and the like where that folder exists)
-├── hooks/               pre-commit: `drift test --staged`; pre-push: `drift test --changed` ([Hooks](TESTING.md#hooks))
+├── hooks/               pre-commit: who it is by; pre-push: the gate, `drift test --changed` ([Hooks](TESTING.md#hooks))
 ├── docs/                STANDARDS, PROCESS, WIDGETS, MEMORY and this file
-└── .github/workflows/   pull requests and `main`: `drift test` on a clean Arch and Ubuntu; the build recipes by hand
+└── .github/workflows/   `main`: lint, unit tests, self-test; pull requests of others: `drift test` on a clean Arch and Ubuntu; the build recipes by hand
 ```
 
 The repo lives in `~/Projects/drift`. **Nothing is copied:** `drift install` links each part to where Quickshell, systemd and Hyprland look for it, so an edit in the repo is the edit the desktop runs. Links inside the repo (a surface's `kit/` and `parts/`; `kit/qs/ui-defaults.js`) are relative, so they work through the install links and in any checkout. `drift lint` fails when a program in `bin/` or a module in `bin/drift_lib/` is missing from the tree above. A shader (`.frag`) says in its "After a change:" line how its `.qsb` is built; `drift lint` builds it again with `qsb` and fails when the tracked `.qsb` holds other shaders (a WARN without `qsb`).

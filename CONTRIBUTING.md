@@ -32,7 +32,7 @@ If Drift is your desktop too, keep that checkout apart from the one you work in:
 - `drift docs` after a change to a command, a key or a `part.json` (it writes the generated tables).
 - One topic per pull request. The title says what changed for the user, in plain words: it is shown to everybody who updates.
 
-The commit hook runs lint and the suites your files can break, the push hook the same for the branch. GitHub then runs them once more on a clean Arch and a clean Ubuntu. How a change gets merged and reaches the machines: [docs/PROCESS.md](docs/PROCESS.md).
+The push hook runs lint and the quick tests, half a minute. GitHub then runs everything on a clean Arch and a clean Ubuntu. How a change gets merged and reaches the machines: [docs/PROCESS.md](docs/PROCESS.md).
 
 ## Working with a coding agent
 

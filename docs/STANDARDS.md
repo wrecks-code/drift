@@ -21,9 +21,9 @@ Drift is the whole desktop in the "Hyprland (Drift)" session; there is no other 
 - [ ] A bar widget follows the contract in [WIDGETS.md](WIDGETS.md#the-contract): left click its popout, right click its settings page (the slot's, never its own), middle click only through `quickAction()`, refresh in the popout heading, something to fold only in a `BarDetail` with `"display": true`. `drift lint` checks it; an exception has a reason in part.json.
 - [ ] Every setting it needs outside the repo (a function in the user's Hyprland config, a Solaar rule) has a row in [Host settings](SETTINGS.md#host-settings); a program or font it runs has an entry in `deps.json` (both distros) and its id in the part's part.json `needs` (`drift lint` matches what the part's files run against both; a line that names a program it does not run, a window rule's class, says `needs-exempt: <why>`). Its Hyprland keys and rules are in `hypr/drift/` (`binds.lua`, `rules.lua`), never in a user's config; a Hyprland value the user picks is a setting of drift · Windows or Keyboard & Mouse.
 - [ ] What a reader needs about the part beyond its page (keys, files it writes, programs it runs, what was measured or decided) is in `parts/<id>/README.md`, not in `docs/` ([PARTS.md → Reference per part](PARTS.md#reference-per-part)); a new command or option is in `bin/drift`'s usage text (`drift docs` copies it into [CLI.md](CLI.md)); a part with a service, helpers or files has its README (`drift lint`).
-- [ ] `drift test` passes, `drift doctor` is clean (no FAIL, no unexplained WARN).
-- [ ] Seen working live, and motion judged from a 60 fps recording, not from "it animates".
-- [ ] Every file is in git (`drift git add`), committed, pushed (the pre-push hook runs lint and the suites of what changed, the push gate; `DRIFT_FULL_GATE=1` for a risky change, [PROCESS.md → Two lanes](PROCESS.md#two-lanes)). The daily run on `main` is checked by the next session ([PROCESS.md → The daily run](PROCESS.md#the-daily-run)).
+- [ ] `drift doctor` is clean (no FAIL, no unexplained WARN).
+- [ ] Seen working live (`drift show`), and motion judged from a 60 fps recording, not from "it animates".
+- [ ] Every file is in git (`drift git add`), committed, pushed ([PROCESS.md → Two lanes](PROCESS.md#two-lanes)). The daily run on `main` tests the rest.
 
 ## Building blocks
 
