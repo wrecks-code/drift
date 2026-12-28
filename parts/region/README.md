@@ -6,7 +6,7 @@ A settings page only (`kind` `page`, `host` `settings`): no service, no surface,
 
 ## Settings
 
-It holds what several parts share, stored as `driftRegion` in `settings.json` (`defaults.js`): `autoLocation`, `latitude`, `longitude`, `elevation`, `place`, `fahrenheit`, `holidays`, `dateLanguage`, `timeFormat`.
+It holds what several parts share, stored as `driftRegion` in `settings.json` (`defaults.js`): `autoLocation`, `latitude`, `longitude`, `elevation`, `place`, `fahrenheit`, `windUnit`, `holidays`, `dateLanguage`, `timeFormat`.
 
 **The place.** Coordinates win. Without them, "Find my location automatically" (`autoLocation`) finds the place from the internet address (`Weather.autoCoords`, a VPN can move it; the lookup and its cache `~/.cache/drift/location.json` are `bin/drift_lib/location.py`). With that off there is no place (`Weather.noPlace`): nothing is looked up, no weather and no ISS orbit is downloaded, the weather pill is quiet, its popout asks for a place, and the night light keeps its fixed times. Switching it on drops the place picked; picking a place switches it off. Every request, and what is sent: [docs/NETWORK.md](../../docs/NETWORK.md).
 
@@ -14,11 +14,13 @@ It holds what several parts share, stored as `driftRegion` in `settings.json` (`
 
 **Who reads it**
 
-- `kit/services/ServiceSettings.qml` reads `driftRegion` through the link `kit/services/region-defaults.js` (`links` in `parts/style/part.json`): location, elevation, unit and holidays for the weather, moon and ISS times, and the calendar.
+- `kit/services/ServiceSettings.qml` reads `driftRegion` through the link `kit/services/region-defaults.js` (`links` in `parts/style/part.json`): location, elevation, units and holidays for the weather, moon and ISS times, and the calendar.
 - `parts/nightLight/drift-night-light` reads the coordinates for the sunset schedule ([parts/nightLight](../nightLight/README.md)).
 - `kit/qs/DriftSettings.qml` exposes `dateLocale` (from `dates.js`, link `kit/qs/region-dates.js`; "Language of dates") and `timeFormat`. Times of day are written only by `kit/bar/clock.js` (`TIME_FORMAT_ALLOWED` in `bin/drift_lib/lint.py` holds that).
 - `parts/idle/apply.py` takes the time format and date language for the lock screen (`READS`).
 - `parts/date/Popout.qml` marks holidays with `holidays.js`.
+
+**Wind.** `windUnit` is `temperature` (the default: km/h with °C, mph with °F), `kmh`, `mph` or `ms`. The conversion is `wind()` in `kit/bar/units.js`; the weather popout shows it.
 
 **Holidays.** `holidays.js` computes the public holidays of 17 countries from rules, one table per country (`data`; the header says how a day is written); nothing is fetched. The value is `system`, `off`, a country (`DE`: the days the whole country has) or a part of one (`DE-BY`, ISO 3166-2: the German states, the Swiss cantons, the Spanish communities with Ceuta and Melilla, the Australian states and territories, eight Canadian provinces, and England and Wales, Scotland and Northern Ireland). `system` resolves to the locale's country, to `off` where there is no list. A new country is a new entry in `choices` and `data`, with its dates for two years from an official source in `tests/unit/holidays.test.mjs`.
 
@@ -37,7 +39,7 @@ What the lists hold on purpose:
 
 ## Tests
 
-**Tests:** `tests/unit/test_region.py`, `tests/unit/test_network.py` and the `barhost` suite (without a place nothing is asked), `tests/unit/region.test.mjs` (the place search), `tests/unit/holidays.test.mjs` (holidays); `tests/qml/settingsapp/shell.qml` checks the page (the holidays rows, picking a place).
+**Tests:** `tests/unit/test_region.py`, `tests/unit/test_network.py` and the `barhost` suite (without a place nothing is asked), `tests/unit/region.test.mjs` (the place search), `tests/unit/holidays.test.mjs` (holidays), `tests/unit/units.test.mjs` (the wind's units); `tests/qml/settingsapp/shell.qml` checks the page (the holidays rows, picking a place).
 
 ## Decisions
 

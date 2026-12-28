@@ -8,6 +8,7 @@
 //             10, none from 10 up, a space before the unit ("7.8 GB"). `short` drops the space and
 //             the "B" for a narrow pill ("7.8G").
 //   rate:     the number in Mbit/s or MB/s with one decimal below 10 ("2.4 Mbit/s", "12 MB/s").
+//   wind:     from km/h, a whole number ("12 km/h", "7 mph", "3 m/s").
 
 function percent(value) {
     return Math.round(Number(value) || 0) + "%";
@@ -42,6 +43,17 @@ function number(mbit, inBytes) {
 
 function rate(mbit, inBytes) {
     return number(mbit, inBytes) + (inBytes ? " MB/s" : " Mbit/s");
+}
+
+// `unit` as Region & Location stores it (windUnit): "kmh", "mph", "ms", or "temperature": mph beside
+// °F, km/h beside °C.
+function wind(kmh, unit, fahrenheit) {
+    const v = Number(kmh) || 0;
+    if (unit === "ms")
+        return Math.round(v / 3.6) + " m/s";
+    if (unit === "mph" || (unit !== "kmh" && fahrenheit))
+        return Math.round(v * 0.621371) + " mph";
+    return Math.round(v) + " km/h";
 }
 
 // The "…" of a pending state: no space before it ("Checking…").

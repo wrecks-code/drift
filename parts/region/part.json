@@ -2,7 +2,7 @@
     "kind": "page",
     "name": "Region & Location",
     "what": "Where you are, °C or °F, the language of dates, 12 h or 24 h times and the public holidays",
-    "keywords": ["timezone", "time zone", "celsius", "fahrenheit", "holidays"],
+    "keywords": ["timezone", "time zone", "celsius", "fahrenheit", "wind", "mph", "holidays"],
     "doc": "Where you are (a place looked up by name, or found automatically), °C or °F, the language of dates, 12 h or 24 h times and the public holidays: one place for weather, the moon and ISS times, the night light's sunset and the calendar",
     "icon": "public",
     "store": "driftRegion",
@@ -30,6 +30,7 @@
     "settings": {
         "autoLocation": {"label": "Find my location automatically"},
         "place": {"label": "Place"},
+        "windUnit": {"label": "Wind", "options": [{"value": "temperature", "label": "Like the temperature"}, {"value": "kmh", "label": "km/h"}, {"value": "mph", "label": "mph"}, {"value": "ms", "label": "m/s"}]},
         "holidays": {"label": "Public holidays"}
     }
 }

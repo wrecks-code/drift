@@ -199,7 +199,7 @@ test("launcher and Quick Settings run no power command line of their own", () =>
     assert.match(page, /launcherRoute\(a\) === "menu"/);
 });
 
-const W = load("surfaces/launcher/web.js", "ENGINES, engine, searchUrl, validUrl, host");
+const W = load("parts/launcher/web.js", "ENGINES, KEYS, engine, searchUrl, validUrl, host, urlProblem, keyProblem, entry, byKey");
 test("web search: the picked engine, an own address with %s, Google otherwise", () => {
     assert.equal(W.engine("google", "").name, "Google");
     assert.equal(W.engine("duckduckgo", "").name, "DuckDuckGo");
@@ -212,5 +212,33 @@ test("web search: the picked engine, an own address with %s, Google otherwise", 
     assert.equal(own.name, "search.example.org");
     assert.equal(W.searchUrl(own.url, "a b&c"), "https://www.search.example.org/?q=a%20b%26c&lang=en");
     assert.equal(W.searchUrl(W.engine("duckduckgo", "").url, "drift"), "https://duckduckgo.com/?q=drift");
-    assert.equal(W.searchUrl("https://www.google.com/search?q=", "x"), "https://www.google.com/search?q=x");
+});
+test("web search keys: the built-in ones, each once with a usable address", () => {
+    assert.equal(new Set(W.KEYS.map(e => e.key)).size, W.KEYS.length);
+    assert.ok(W.KEYS.every(e => W.validUrl(e.url) && W.entry(e.key, e.name, e.url, [])));
+    assert.equal(W.byKey("yt", []).name, "YouTube");
+    assert.equal(W.byKey("constructor", []), null);
+});
+test("web search keys: an own one wins, a broken one is skipped", () => {
+    const own = [null, { key: "gh", name: "Broken", url: "ftp://example.org/%s" }, W.entry(" YT ", "", "https://www.video.example/?q=%s", [])];
+    assert.deepEqual({ ...own[2] }, { key: "yt", name: "video.example", url: "https://www.video.example/?q=%s" });
+    assert.equal(W.byKey("yt", own).url, "https://www.video.example/?q=%s");
+    assert.equal(W.byKey("gh", own).name, "GitHub");
+    assert.equal(W.byKey("nope", own), null);
+});
+test("web search keys: what the page refuses, and why", () => {
+    const own = [{ key: "osm", name: "OpenStreetMap", url: "https://osm.example/?q=%s" }];
+    assert.equal(W.urlProblem(""), "");
+    assert.equal(W.urlProblem("https://example.org/?q=%s"), "");
+    assert.equal(W.urlProblem("https://example.org/?q="), "Needs %s");
+    for (const url of ["ftp://example.org/%s", "javascript:alert(%s)", "file:///%s", "example.org/%s"]) {
+        assert.match(W.urlProblem(url), /https:/);
+        assert.equal(W.entry("x", "X", url, []), null);
+    }
+    assert.equal(W.keyProblem("maps", own), "");
+    for (const key of ["OSM", "two words", ":x", "=x"]) {
+        assert.notEqual(W.keyProblem(key, own), "");
+        assert.equal(W.entry(key, "", "https://example.org/?q=%s", own), null);
+    }
+    assert.equal(W.entry("", "", "https://example.org/?q=%s", own), null);
 });

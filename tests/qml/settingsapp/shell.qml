@@ -552,6 +552,33 @@ ShellRoot {
             });
         }
 
+        // Launcher's web search keys: a wrong address is refused and the field says so, a right one is
+        // stored and listed, its row's button removes it.
+        function webKeys(next) {
+            app.current = "driftLauncher";
+            const named = name => t.find(app.page, c => c.objectName === name)[0];
+            const stored = () => JSON.parse(t.readNow(DriftSettings.driftPath)).driftLauncher?.webKeys ?? [];
+            t.waitFor(() => app.page?.store === "driftLauncher" && !!named("addWebKey"), () => {
+                named("addWebKey").clicked(false);
+                named("webKeyKey").text = "OSM";
+                for (const [url, says] of [["https://osm.example/?q=", "Needs %s"], ["ftp://osm.example/%s", "Needs to start with https:// or http://"]]) {
+                    named("webKeyUrl").text = url;
+                    named("webKeyUrl").accepted();
+                    check("web search keys: refused, and the field says why: " + url, named("webKeyUrl").error && named("webKeyUrl").description === says && !named("saveWebKey").enabled && stored().length === 0, named("webKeyUrl").description);
+                }
+                named("webKeyUrl").text = "https://osm.example/?q=%s";
+                named("saveWebKey").clicked();
+                t.waitFor(() => stored().length === 1 && !!named("webKey-0"), () => {
+                    check("web search keys: a right one is stored and listed, the fields shut", JSON.stringify(stored()) === JSON.stringify([{ key: "osm", name: "osm.example", url: "https://osm.example/?q=%s" }]) && named("webKey-0").description === "https://osm.example/?q=%s" && !app.page.adding && named("webKeyUrl").text === "", JSON.stringify(stored()));
+                    t.find(named("webKey-0"), c => c.confirmed !== undefined)[0].confirmed();
+                    t.waitFor(() => stored().length === 0, () => {
+                        check("web search keys: its button removes it", stored().length === 0, JSON.stringify(stored()));
+                        next();
+                    });
+                });
+            });
+        }
+
         // The kit's list row, on Calendar's Skip these titles: an entry with a comma is one
         // entry, stored as an array; its chip removes it.
         function checkList(next) {
@@ -578,7 +605,7 @@ ShellRoot {
 
         // The scrollbars: there while the page or the sidebar does not fit, beside the content.
         function scrolling() {
-            checkSelect(() => checkList(() => declaredRows(scrolling2)));
+            checkSelect(() => checkList(() => webKeys(() => declaredRows(scrolling2))));
         }
         function scrolling2() {
             app.current = "driftNotifications";

@@ -11,7 +11,7 @@ import "region-defaults.js" as RegionD
 import "power-defaults.js" as PowerD
 
 // What the services take from the user's settings and state: drift · Region & Location
-// (driftRegion: the location, °C or °F, the public holidays), the "driftServices" group of
+// (driftRegion: the location, °C or °F, the wind's unit, the public holidays), the "driftServices" group of
 // ~/.config/drift/settings.json (app id substitutions; defaults in defaults.js here), drift · Power
 // Menu's battery line, and ~/.local/state/drift/session.json (hidden audio devices, the last player
 // and brightness device: Media and Brightness write those through remember()). A per-device volume
@@ -42,5 +42,6 @@ Singleton {
     readonly property bool autoLocation: region.autoLocation
     readonly property real elevation: parseFloat(region.elevation) || 0
     readonly property bool useFahrenheit: region.fahrenheit
+    readonly property string windUnit: region.windUnit
     readonly property string holidays: region.holidays
 }
