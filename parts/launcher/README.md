@@ -10,7 +10,8 @@ The search pill on a bare Super tap (`drift-launcher.service`, `qs -c launcher`,
 
 - `newWorkspace` (on): the monitor switches to the next empty workspace and the app opens there (`drift.launch_workspace` in `hypr/drift/workspaces.lua`: the monitor's block with monitors listed on Workspaces, else the first free id above the current one). Ctrl+Enter or Ctrl+click opens it on the current one instead; with the setting off it is the other way round. On Landing the app always opens where you are.
 - `showDock` (on): while the launcher is open the dock slides up on that monitor, above the darkening; an app clicked there starts and the launcher closes.
-- `webEngine`: where a search with no other answer goes. A short key in front picks a site instead (`surfaces/launcher/Search.qml`): yt, w, gh, aur, aw, pdb, g. `webEngineUrl` (Own address): `%s` marks where the query goes, like `https://search.example.org/?q=%s`; without it, Google is used.
+- `webEngine`: where a search with no other answer goes. `webEngineUrl` (Own address): `%s` marks where the query goes, like `https://search.example.org/?q=%s`; without it, Google is used.
+- `webKeys` (Web search keys): a short key in front of the search picks a site instead, `yt cats` YouTube. Built in are g, yt, w, aur, aw, gh and pdb (`KEYS` in `web.js`); own ones are `{key, name, url}`, the address http or https with `%s`, and win over a built-in one with the same letters. An entry that breaks the rules (a hand edit) is skipped.
 - `files`: from three typed letters on (plocate). `recent`: Up and Down in the empty search field step through them.
 - `calculator`: a sum like `17*23` shows its result first, Enter copies it. Start with `=` for anything else; units and currencies (`5 km in miles`) need `qalc`.
 - `emojiSearch`: start with `:` and a name (`:thumbs`, `:arrow`). Enter pastes it into the window you came from; on Landing it is only copied.
@@ -32,10 +33,10 @@ Keys follow [the key table](../../docs/STANDARDS.md#behaviour).
 
 IPC `qs -c launcher ipc call launcher toggle|open|close|reload|landingState|landingPull`.
 
-**What it finds** (`Search.qml`): apps, open windows, Drift's settings pages (`drift settings <store>`) and the rows on them through the settings app's own index (`parts/settings`: `search.js`, `SearchIndex.qml`; `drift settings <store> <row>`), power actions, files, web searches (`web.js`), the calculator (`calc.js`: plain arithmetic in JS, units and currencies through `qalc`, which never gets an expression naming a program or file), and emoji and symbols after `:` (`emoji.js`). Files come from `plocate` per user folder (`files.js`). Right at the end of a query opens an app's own actions.
+**What it finds** (`Search.qml`): apps, open windows, Drift's settings pages (`drift settings <store>`) and the rows on them through the settings app's own index (`parts/settings`: `search.js`, `SearchIndex.qml`; `drift settings <store> <row>`), power actions, files, web searches (`parts/launcher/web.js`), the calculator (`calc.js`: plain arithmetic in JS, units and currencies through `qalc`, which never gets an expression naming a program or file), and emoji and symbols after `:` (`emoji.js`). Files come from `plocate` per user folder (`files.js`). Right at the end of a query opens an app's own actions.
 
 Everything starts through `Launch.app`; emoji and clipboard picks type with `wtype` and `wl-clipboard`.
 
 ## Tests
 
-**Tests:** the suite `launcher` (`tests/qml/launcher/windows.qml`: three monitors, real keys, a stand-in Hyprland), `tests/unit/launcher.test.mjs` (calculator, emoji, paste), `landing.test.mjs`, `tests/unit/test_launcher_settings.py`.
+**Tests:** the suite `launcher` (`tests/qml/launcher/windows.qml`: three monitors, real keys, a stand-in Hyprland), `tests/unit/launcher.test.mjs` (calculator, emoji, paste, web search and its keys), `landing.test.mjs`, `tests/unit/test_launcher_settings.py`.

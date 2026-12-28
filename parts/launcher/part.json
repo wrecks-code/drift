@@ -31,5 +31,8 @@
         {"from": "dim", "to": "driftStyle.dim"},
         {"from": "scale", "to": "size", "nearest": {"small": 85, "normal": 100, "large": 120}}
     ],
+    "settings": {
+        "webKeys": {"label": "Web search keys", "count": "key"}
+    },
     "needs": ["wl-clipboard", "wtype", "xdg-terminal-exec", "xdg-utils", "plocate", "libqalculate", "unicode-emoji", "noto-emoji", "quickshell", "gtk-launch"]
 }
