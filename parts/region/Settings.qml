@@ -10,10 +10,9 @@ import "../../kit/bar/clock.js" as Clock
 import "../../kit/bar/dates.js" as DateText
 
 // drift · Region & Location: the one location of the weather, the moon and ISS times and the
-// night light's sunset, the temperature unit, the language of dates, the time format and the public
-// holidays. Read through
-// kit/services/ServiceSettings.qml and by drift-night-light. A place wins; without one it is
-// found from the internet address, if that is switched on.
+// night light's sunset, the units of temperature and wind, the language of dates, the time format
+// and the public holidays. Read through kit/services/ServiceSettings.qml and by drift-night-light. A
+// place wins; without one it is found from the internet address, if that is switched on.
 DriftPage {
     id: page
     store: "driftRegion"
@@ -54,6 +53,11 @@ DriftPage {
             key: "fahrenheit"
             text: "Temperature"
             options: [{ label: "°C", value: false }, { label: "°F", value: true }]
+        }
+        DriftSelect {
+            page: page
+            key: "windUnit"
+            description: "Like the temperature: km/h with °C, mph with °F"
         }
     }
 

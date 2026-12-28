@@ -12,6 +12,7 @@ var defaults = {
     // The place picked by name, with its coordinates (places.js stored).
     place: "",
     fahrenheit: false,
+    windUnit: "temperature",
     holidays: "system",
     dateLanguage: "system",
     timeFormat: "HH:mm"

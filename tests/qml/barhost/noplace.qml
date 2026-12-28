@@ -41,6 +41,12 @@ ShellRoot {
             look: t.look
             weather: data
         }
+        // The popout's wind, from the stand-in forecast's 3 m/s.
+        function wind(item) {
+            if (item.objectName === "weatherNow")
+                return item.text.split("\u00b7")[1].trim();
+            return Array.from(item.children).map(wind).find(w => w) ?? "";
+        }
         function empty() {
             return popout.children.filter(c => c.objectName === "weatherLocation")[0];
         }
@@ -68,6 +74,12 @@ ShellRoot {
                 [() => t.marked, () => DriftSettings.set("driftRegion", "autoLocation", true)],
                 [() => data.available && IssOrbit.triedAt > 0, () => {
                     run.check("switched on: the lookup's place, its weather and the ISS", Weather.coords?.lat === 12.5 && data.available && IssOrbit.active, [JSON.stringify(Weather.coords), data.available]);
+                    const winds = [t.wind(popout)];
+                    for (const [key, value] of [["fahrenheit", true], ["windUnit", "kmh"], ["windUnit", "ms"], ["fahrenheit", false], ["windUnit", "mph"]]) {
+                        DriftSettings.set("driftRegion", key, value);
+                        winds.push(t.wind(popout));
+                    }
+                    run.check("the popout's wind: like the temperature without a unit picked, else the one picked", winds.join() === "11 km/h,7 mph,11 km/h,3 m/s,3 m/s,7 mph", winds.join());
                     DriftSettings.set("driftRegion", "autoLocation", false);
                 }],
                 [() => Weather.noPlace && !data.available, () => {
