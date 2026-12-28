@@ -38,6 +38,25 @@ var choices = [
     { value: "NO", label: "Norway" },
     { value: "PL", label: "Poland" },
     { value: "ES", label: "Spain" },
+    { value: "ES-AN", label: "Andalusia" },
+    { value: "ES-AR", label: "Aragon" },
+    { value: "ES-AS", label: "Asturias" },
+    { value: "ES-IB", label: "Balearic Islands" },
+    { value: "ES-PV", label: "Basque Country" },
+    { value: "ES-CN", label: "Canary Islands" },
+    { value: "ES-CB", label: "Cantabria" },
+    { value: "ES-CL", label: "Castile and León" },
+    { value: "ES-CM", label: "Castilla-La Mancha" },
+    { value: "ES-CT", label: "Catalonia" },
+    { value: "ES-CE", label: "Ceuta" },
+    { value: "ES-MD", label: "Community of Madrid" },
+    { value: "ES-EX", label: "Extremadura" },
+    { value: "ES-GA", label: "Galicia" },
+    { value: "ES-RI", label: "La Rioja" },
+    { value: "ES-ML", label: "Melilla" },
+    { value: "ES-NC", label: "Navarre" },
+    { value: "ES-MC", label: "Region of Murcia" },
+    { value: "ES-VC", label: "Valencian Community" },
     { value: "SE", label: "Sweden" },
     { value: "CH", label: "Switzerland" },
     { value: "CH-AG", label: "Aargau" },
@@ -82,7 +101,7 @@ var choices = [
 // "Mon 5-1" (the first Monday on or after 1 May; the last one of May is "Mon 5-25") or a function
 // of the year that gives one of these. `extra`: `only` (these parts of the country), `from` and
 // `until` (first and last year), `years` (only these), `not` (all but these), `on` (a function of the
-// year: whether it is one then), `moves`. `partMore`: what a part's list leaves out, by its code.
+// year: whether it is one then), `moves`. `partMore`: what a part's list leaves out, by its code ("*": any other).
 var data = {
     AU: {
         more: "States and territories have more",
@@ -302,17 +321,77 @@ var data = {
     },
     ES: {
         more: "Autonomous communities have more and may move one that falls on a Sunday",
+        // Every October the communities settle the next year's list (boe.es, "relación de fiestas
+        // laborales"): the days they have every year are rules here, what they add or move is under its
+        // `years`, 2024 to 2027 so far.
+        partMore: { "*": "Days moved for one year are known up to 2027" },
         days: [
             ["1-1", "New Year's Day"],
             ["1-6", "Epiphany"],
+            ["easter-47", "Shrove Tuesday", { only: "EX", years: [2024] }],
+            ["2-28", "Andalusia Day", { only: "AN" }],
+            ["3-1", "Andalusia Day (observed)", { only: "AN", years: [2027] }],
+            ["3-1", "Balearic Islands Day", { only: "IB" }],
+            ["3-2", "Balearic Islands Day (observed)", { only: "IB", years: [2026] }],
+            ["3-19", "St Joseph's Day", { only: "MC VC" }],
+            ["3-19", "St Joseph's Day", { only: "GA NC", years: [2026, 2027] }],
+            ["3-19", "St Joseph's Day", { only: "PV", years: [2026] }],
+            ["3-19", "St Joseph's Day", { only: "MD", years: [2027] }],
+            ["3-31", "Eid al-Fitr", { only: "ML", years: [2025] }],
+            ["3-20", "Eid al-Fitr", { only: "ML", years: [2026] }],
+            ["3-10", "Eid al-Fitr", { only: "ML", years: [2027] }],
+            ["easter-3", "Maundy Thursday", { only: "AN AR AS CB CE CL CM CN EX GA IB MC MD ML NC PV RI" }],
             ["easter-2", "Good Friday"],
+            ["easter+1", "Easter Monday", { only: "CT NC PV RI VC" }],
+            ["easter+1", "Easter Monday", { only: "IB", years: [2024, 2026, 2027] }],
+            ["easter+1", "Easter Monday", { only: "CB", years: [2024] }],
+            ["easter+1", "Easter Monday", { only: "CM", years: [2026] }],
+            ["4-23", "Aragon Day", { only: "AR" }],
+            ["4-23", "Castile and León Day", { only: "CL" }],
             ["5-1", "Labour Day"],
+            ["5-2", "Community of Madrid Day", { only: "MD" }],
+            ["5-17", "Galician Literature Day", { only: "GA" }],
+            ["5-30", "Canary Islands Day", { only: "CN" }],
+            ["5-31", "Castilla-La Mancha Day", { only: "CM" }],
+            ["easter+60", "Corpus Christi", { only: "CM" }],
+            ["6-17", "Eid al-Adha", { only: "CE ML", years: [2024] }],
+            ["6-6", "Eid al-Adha", { only: "CE ML", years: [2025] }],
+            ["5-27", "Eid al-Adha", { only: "CE ML", years: [2026] }],
+            ["5-17", "Eid al-Adha", { only: "CE ML", years: [2027] }],
+            ["6-9", "La Rioja Day", { only: "RI" }],
+            ["6-10", "La Rioja Day (observed)", { only: "RI", years: [2024] }],
+            ["6-9", "Region of Murcia Day", { only: "MC" }],
+            ["6-24", "St John's Day", { only: "CT" }],
+            ["6-24", "St John's Day", { only: "VC", years: [2024, 2025, 2026] }],
+            ["6-24", "St John's Day", { only: "GA", years: [2026] }],
+            ["7-25", "St James' Day", { only: "PV" }],
+            ["7-25", "St James' Day, Galicia Day", { only: "GA" }],
+            ["7-25", "St James' Day", { only: "MD NC", years: [2024, 2025] }],
+            ["7-25", "St James' Day", { only: "CB", years: [2024] }],
+            ["7-28", "Cantabrian Institutions Day", { only: "CB" }],
+            ["8-5", "Our Lady of Africa", { only: "CE" }],
             ["8-15", "Assumption Day"],
+            ["8-16", "Assumption Day (observed)", { only: "AN AR AS CL CN MD", years: [2027] }],
+            ["10-11", "Assumption Day (observed)", { only: "EX", years: [2027] }],
+            ["9-2", "Ceuta Day", { only: "CE", years: [2026] }],
+            ["9-8", "Asturias Day", { only: "AS" }],
+            ["9-9", "Asturias Day (observed)", { only: "AS", years: [2024] }],
+            ["9-8", "Extremadura Day", { only: "EX" }],
+            ["9-11", "National Day of Catalonia", { only: "CT" }],
+            ["9-15", "Our Lady of Bien Aparecida", { only: "CB" }],
+            ["10-7", "First Basque Government", { only: "PV", years: [2027] }],
+            ["10-9", "Valencian Community Day", { only: "VC" }],
             ["10-12", "National Day"],
+            ["10-13", "National Day (observed)", { only: "AN AR AS CL EX", years: [2025] }],
             ["11-1", "All Saints' Day"],
+            ["11-2", "All Saints' Day (observed)", { only: "AN AR AS CL CM CN EX MD NC", years: [2026] }],
             ["12-6", "Constitution Day"],
+            ["12-7", "Constitution Day (observed)", { only: "AN AR AS CB CL EX MC MD ML RI", years: [2026] }],
             ["12-8", "Immaculate Conception"],
-            ["12-25", "Christmas Day"]
+            ["12-9", "Immaculate Conception (observed)", { only: "AN AR AS CL EX MC ML", years: [2024] }],
+            ["12-25", "Christmas Day"],
+            ["12-26", "St Stephen's Day", { only: "CT" }],
+            ["12-26", "St Stephen's Day", { only: "IB", years: [2025, 2026] }]
         ]
     },
     SE: {
@@ -450,7 +529,7 @@ function about(region, localeName) {
     const real = resolve(region, localeName), c = data[countryOf(real)], part = String(real).split("-")[1];
     if (region === "system" && !c)
         return "There is no list for the system's country yet";
-    const more = part ? c?.partMore?.[part] : c?.more;
+    const more = part ? c?.partMore?.[part] ?? c?.partMore?.["*"] : c?.more;
     return ["Marked in the calendar with a bar under the day"].concat(region === "system" ? choices.find(x => x.value === real).label : [], more ?? []).join(". ");
 }
 
