@@ -65,7 +65,7 @@ drift/
 │       ├── memory, heal, keys, report     `drift mem`, `drift heal`, `drift keys` (and Drift's key list for `drift docs`), `drift logs`, `drift report`
 │       ├── install, setup, greeter, uninstall, originals, reload, onoff, new  `drift install`, the hand steps after it `drift setup`, the login screen `drift greeter`, its way back `drift uninstall`, `drift reload`, `drift parts on|off`, `drift new`
 │       ├── trying, wayland                `drift try`: the sandbox and what runs it; the desktop its window opens on, over its Wayland socket
-│       ├── apply, theme, deps, update, release  `drift apply`, `drift theme`, `drift deps`, `drift update`, `drift release`
+│       ├── apply, theme, deps, update, show, release  `drift apply`, `drift theme`, `drift deps`, `drift update`, `drift show`, `drift release`
 │       ├── settings, settings_cli, sync, location `drift settings` and the one writer of settings.json, `settings set|reset|list|diff|export|import`, `settings sync` (shared between machines); the location from the internet address
 │       └── migrate                        `drift migrate`
 ├── templates/           what `drift new` generates parts from

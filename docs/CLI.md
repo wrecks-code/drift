@@ -55,6 +55,10 @@ drift uninstall [--dry-run] [--purge]
                            the checkout, your `require("drift")` line). --dry-run only lists.
 drift reload [part …]   make the running surfaces pick up changed files (their reload IPC; a
                            restart when a qmldir they load changed since they started).
+drift show [--back]     the code of the worktree it runs from on the desktop at once, uncommitted
+                           edits too: the surfaces that changed restart, and one that does not
+                           come up takes the desktop back. --back: take it away again. Run once more
+                           when the code is on main, it moves the desktop there for good.
 drift update [--check | --back] [--json] [--no-fetch] [--test | --untested] [--force] [--main] [--stash] [--yes]
                            --check: fetch and say what is new: on a branch, up to the newest
                            release tag (vYYYY.MM.DD[.N]) on what it follows (--main, or while

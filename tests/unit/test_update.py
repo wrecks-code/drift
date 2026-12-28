@@ -1299,6 +1299,46 @@ class Repo(unittest.TestCase):
         self.assertNotIn("Traceback", r.stderr)
         return r.returncode, r.stdout
 
+    def show(self, *args):
+        r = subprocess.run([sys.executable, str(BIN / "drift"), "show", *args], capture_output=True, text=True, timeout=60,
+                           env={**self.env, "DRIFT_REPO": str(self.root / "work")})
+        self.assertNotIn("Traceback", r.stderr)
+        return r.returncode, r.stdout
+
+    def test_show_puts_a_worktree_on_the_desktop_and_takes_it_back(self):
+        work, one = self.root / "work", "surfaces/launcher/One.qml"
+        self.git(self.here, "worktree", "add", "-q", "-b", "fix/one", str(work))
+        tool = self.root / "home/.local/bin/drift"
+        tool.parent.mkdir(parents=True)
+        tool.symlink_to(self.here / "bin/drift")
+        at = self.head()
+        self.assertIn("shows no change", self.show("--back")[1])
+        self.write(work, one, "import QtQuick\nItem {}\n")  # neither committed nor added
+        code, out = self.show()
+        self.assertEqual((code, (self.here / one).exists()), (0, True), out)
+        self.write(work, one, "import QtQuick\nText {}\n")
+        self.assertEqual(self.show()[0], 0)
+        self.assertIn("Text", (self.here / one).read_text())
+        self.assertIn("drift show --back", self.check()[1]["refused"])
+        self.assertEqual(self.show("--back")[0], 0)
+        self.assertEqual((self.head(), (self.here / one).exists(), self.git_says("symbolic-ref", "--short", "HEAD")), (at, False, "main"))
+        # What could cost the desktop is not shown before its tests ran.
+        self.write(work, "hypr/drift.lua", "x\n")
+        code, out = self.show()
+        self.assertEqual((code, self.head()), (1, at), out)
+        (work / "hypr/drift.lua").unlink()
+        # On main: the desktop's own branch moves there.
+        self.show()
+        self.commit("launcher: one", work)
+        self.git(work, "push", "-q", "origin", "HEAD:main")
+        code, out = self.show()
+        self.assertEqual(code, 0, out)
+        self.assertEqual((self.git_says("symbolic-ref", "--short", "HEAD"), self.head()), ("main", self.origin_main()))
+        self.assertIn("shows no change", self.show("--back")[1])
+
+    def git_says(self, *args):
+        return subprocess.run(["git", *args], cwd=self.here, capture_output=True, text=True, env=self.env).stdout.strip()
+
     def test_before_the_first_release_a_checkout_follows_main(self):
         self.first_commit_only()
         code, info = self.check()
@@ -1607,13 +1647,10 @@ class Deps(unittest.TestCase):
                 with update.update_lock("drift update"):
                     pass
             self.assertIn(f"`drift test --daily run`, pid {held.pid}", update.busy_text(b.exception))
-            # drift test --fresh: a FAIL by hand, a quiet skip from the timer; nothing fetched or run.
-            with mock.patch.object(testing, "fresh_locked") as run, mock.patch.object(testing, "report") as report:
+            # The full run tests a copy of its own: an update beside it is no matter.
+            with mock.patch.object(testing, "fresh_locked") as run, mock.patch.object(testing, "DAILY", Path(tmp) / "daily-test.json"):
                 testing.fresh()
-                testing.fresh(scheduled=True)
-            run.assert_not_called()
-            self.assertEqual(len(report.call_args_list), 1)
-            self.assertIn("drift test --fresh: a full test is running (`drift test --daily run`", report.call_args_list[0].args[1])
+            run.assert_called_once()
 
     def test_terminal_uses_sudo(self):
         self.assertEqual(deps.install_argv("sudo apt-get install -y x", tty=True), ["sudo", "apt-get", "install", "-y", "x"])

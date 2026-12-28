@@ -24,8 +24,8 @@ restarted that does not keep running (`health`) takes the checkout back there on
 that failed so is remembered (failed.json): an update to it again is refused until origin moved
 past it or `--force` is given.
 
-One update at a time: `update_lock` around the update, `--back`, `--test`, `drift test
---fresh` and the daily run. A second caller says who runs and ends with 1.
+One update at a time: `update_lock` around the update, `--back`, `--test` and
+`drift show`. A second caller says who runs and ends with 1.
 """
 import ast
 import fcntl
@@ -77,8 +77,7 @@ RESTART_S = 30
 # The longest the deps step (the package manager, a password asked first) may take; then it is
 # ended with everything it started (`run_in_group`). DRIFT_DEPS_TIMEOUT_S: shorter in the tests.
 DEPS_TIMEOUT_S = float(os.environ.get("DRIFT_DEPS_TIMEOUT_S") or 600)
-# One update at a time. Two at once (Settings → Updates and a terminal, an update and the
-# daily run) ran their restarts together: one's restart was the other's failed health check ("a
+# One update at a time. Two at once (Settings → Updates and a terminal) ran their restarts together: one's restart was the other's failed health check ("a
 # new main PID") and took a good update back, and both wrote pending.json.
 LOCK = DRIFT_STATE / "updates/lock"
 # The commit whose restarted parts did not come up, which the update went back from: {commit, at, why}.
@@ -91,7 +90,7 @@ class Busy(Exception):
 
 
 @contextmanager
-def update_lock(what):
+def update_lock(what, path=None):
     """Hold the update lock while the block runs, or raise Busy at once. Re-entrant in one process
     (`drift update --test` runs the full test, which takes it too). flock: it ends with the process,
     so a killed update leaves no stale lock. The file says who holds it ("<pid> <since> <what>")."""
@@ -99,8 +98,9 @@ def update_lock(what):
     if _held is not None:
         yield
         return
-    LOCK.parent.mkdir(parents=True, exist_ok=True)
-    f = open(LOCK, "a+")
+    path = path or LOCK
+    path.parent.mkdir(parents=True, exist_ok=True)
+    f = open(path, "a+")
     try:
         fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
@@ -737,7 +737,8 @@ def status(repo=REPO, fetch=True, to="", force=False, main=False, stash=False):
     else:
         here = [t for t in out(repo, "tag", "--points-at", "HEAD").splitlines() if tag_key(t)]
         if not here:
-            info["refused"] = f"Not on a branch or a release tag (detached at {info['head']})"
+            info["refused"] = (f"Not on a branch or a release tag (detached at {info['head']}). A change shown with `drift show`? "
+                               "`drift show --back` takes it back")
             return info
         info["pinned"] = newest_tag(here)
         newest = newest_tag(out(repo, "tag", "-l", "v*").splitlines())

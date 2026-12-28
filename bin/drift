@@ -50,6 +50,10 @@ The repo is the source; `install` links each part to where Quickshell and system
                              the checkout, your `require("drift")` line). --dry-run only lists.
   drift reload [part …]   make the running surfaces pick up changed files (their reload IPC; a
                              restart when a qmldir they load changed since they started).
+  drift show [--back]     the code of the worktree it runs from on the desktop at once, uncommitted
+                             edits too: the surfaces that changed restart, and one that does not
+                             come up takes the desktop back. --back: take it away again. Run once more
+                             when the code is on main, it moves the desktop there for good.
   drift update [--check | --back] [--json] [--no-fetch] [--test | --untested] [--force] [--main] [--stash] [--yes]
                              --check: fetch and say what is new: on a branch, up to the newest
                              release tag (vYYYY.MM.DD[.N]) on what it follows (--main, or while
@@ -370,6 +374,8 @@ def build_parser():
     p.add_argument("--purge", action="store_true", help="remove the settings and the state too")
     p = cmd("reload")
     p.add_argument("parts", nargs="*", metavar="part")
+    p = cmd("show")
+    p.add_argument("--back", action="store_true", help="take the shown change away again")
     p = cmd("update")
     g = p.add_mutually_exclusive_group()
     g.add_argument("--check", action="store_true", help="only say what is new and what an update would run")
@@ -577,6 +583,9 @@ def run(a):
             print("drift deps: --yes and --dry-run go with --build <id>", file=sys.stderr)
             return 2
         return deps_cmd([f for f, on in (("--install", a.install), ("--json", a.json)) if on])
+    elif c == "show":
+        from drift_lib.show import show_cmd
+        return show_cmd(back=a.back)
     elif c == "update":
         return update_cmd([f for f, on in (("--check", a.check), ("--back", a.back), ("--json", a.json), ("--no-fetch", a.no_fetch), ("--test", a.test), ("--untested", a.untested), ("--force", a.force), ("--main", a.main), ("--stash", a.stash), ("--yes", a.yes)) if on], allow=a.allow)
     elif c == "release":

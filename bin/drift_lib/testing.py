@@ -2544,12 +2544,12 @@ def run_logged(cmd, cwd, env, log, on_line=None):
 def fresh(force=False, scheduled=False, now=None):
     """`drift test --fresh` (and, scheduled, the daily timer): `origin/main`, fetched now, tested in a
     clean copy with the full `drift test`. Skipped when main's code is the one the last run tested
-    (pass or fail) unless force; scheduled, also within DAILY_GAP of the last run (not after a push to main)
+    (pass or fail) unless force; scheduled, also within DAILY_GAP of the last run
     and while a fullscreen window has the focus. Notifies when a run fails, and once when it passes again.
-    Holds the update lock: not while an update runs, and no update while it tests."""
+    One at a time; an update or `drift show` beside it is no matter, the copy it tests is its own."""
     from .update import Busy, busy_text, update_lock
     try:
-        with update_lock("drift test --daily run" if scheduled else "drift test --fresh"):
+        with update_lock("drift test --daily run" if scheduled else "drift test --fresh", DAILY.with_name("daily-test.lock")):
             return fresh_locked(force, scheduled, now)
     except Busy as b:
         if scheduled:
