@@ -16,5 +16,6 @@ var defaults = {
     showDock: true,
     newWorkspace: true,
     webEngine: "google",
-    webEngineUrl: ""
+    webEngineUrl: "",
+    webKeys: []
 };

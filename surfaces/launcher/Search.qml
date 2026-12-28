@@ -11,7 +11,7 @@ import "calc.js" as Calc
 import "emoji.js" as Emoji
 import "files.js" as Files
 import "symbols.js" as Symbols
-import "web.js" as Web
+import "parts/launcher/web.js" as Web
 import "parts/settings"
 import "parts/settings/search.js" as SettingsSearch
 
@@ -27,43 +27,6 @@ Scope {
     // "<key> <term>" searches that site; anything else goes to the engine picked in Settings →
     // Launcher (web.js). A recent web pick stores its key, "" for that engine.
     readonly property var defaultEngine: Web.engine(Config.conf.webEngine, Config.conf.webEngineUrl)
-    readonly property var engines: ({
-            g: {
-                name: "Google",
-                url: "https://www.google.com/search?q=",
-                icon: "google"
-            },
-            yt: {
-                name: "YouTube",
-                url: "https://www.youtube.com/results?search_query=",
-                icon: "youtube"
-            },
-            w: {
-                name: "Wikipedia",
-                url: "https://en.wikipedia.org/w/index.php?search=",
-                icon: "wikipedia"
-            },
-            aur: {
-                name: "AUR",
-                url: "https://aur.archlinux.org/packages?K=",
-                icon: "distributor-logo-archlinux"
-            },
-            aw: {
-                name: "ArchWiki",
-                url: "https://wiki.archlinux.org/index.php?search=",
-                icon: "distributor-logo-archlinux"
-            },
-            gh: {
-                name: "GitHub",
-                url: "https://github.com/search?q=",
-                icon: "github"
-            },
-            pdb: {
-                name: "ProtonDB",
-                url: "https://www.protondb.com/search?q=",
-                icon: "steam"
-            }
-        })
 
     // The power menu's actions (kit/qs/power.js), in its words and order; Lock only with a locker.
     PowerActions {
@@ -161,7 +124,7 @@ Scope {
         const m = q.match(/^(\S+)\s+(.+)$/);
         if (!m)
             return null;
-        const e = engines[m[1].toLowerCase()];
+        const e = Web.byKey(m[1].toLowerCase(), Config.conf.webKeys);
         return e ? {
             engine: e,
             term: m[2]
@@ -498,7 +461,7 @@ Scope {
         };
     }
     function webItem(key, term) {
-        const e = engines[key] ?? defaultEngine;
+        const e = Web.byKey(key, Config.conf.webKeys) ?? defaultEngine;
         return {
             title: "Search " + e.name + " for “" + term + "”",
             sub: "",

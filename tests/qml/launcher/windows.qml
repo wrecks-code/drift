@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import Quickshell
 import Quickshell.Io
+import "kit/qs"
 import "standins.js" as StandIns
 
 // Headless test of the launcher on three monitors with real keys and clicks: a Super tap
@@ -134,6 +135,11 @@ ShellRoot {
             calls.reload();
             return calls.text().split("\n").filter(x => x.indexOf("systemd-run") === 0 && x.indexOf("drift-test-bin settings") >= 0);
         }
+        // Web addresses opened.
+        function searches() {
+            calls.reload();
+            return calls.text().split("\n").filter(x => x.indexOf("systemd-run") === 0 && x.indexOf("xdg-open") >= 0);
+        }
         // How often the launcher asked the fake Hyprland where the pointer is.
         function cursorAsks() {
             requests.reload();
@@ -193,6 +199,18 @@ ShellRoot {
             // the search on the pointer's monitor
             [() => l.shown && t.win("DP-9")?.qw.active, () => {
                     up("Super tap", "DP-9");
+                    // A key of one's own on Settings → Launcher.
+                    DriftSettings.set("driftLauncher", "webKeys", [{ key: "yt", name: "My Videos", url: "https://video.example/?q=%s" }]);
+                    t.type("yt cats");
+                }],
+            [() => l.q === "yt cats" && l.items[0]?.title.includes("My Videos"), () => {
+                    t.check("an own web search key wins over the built-in one", l.items.length === 1 && l.items[0].title === "Search My Videos for “cats”", t.names());
+                    l.items[0].run();
+                }],
+            [() => t.searches().length > 0, () => {
+                    t.check("… and opens its address", t.searches().length === 1 && t.searches()[0].endsWith("xdg-open https://video.example/?q=cats"), t.searches());
+                    for (let i = 0; i < 7; i++)
+                        input.keyClick(Qt.Key_Backspace);
                     t.type("drift test");
                 }],
             // the query
