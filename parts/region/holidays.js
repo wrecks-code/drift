@@ -23,8 +23,8 @@ var choices = [
     { value: "DE-HB", label: "Bremen" },
     { value: "DE-HH", label: "Hamburg" },
     { value: "DE-HE", label: "Hesse" },
-    { value: "DE-MV", label: "Mecklenburg-Vorpommern" },
     { value: "DE-NI", label: "Lower Saxony" },
+    { value: "DE-MV", label: "Mecklenburg-Vorpommern" },
     { value: "DE-NW", label: "North Rhine-Westphalia" },
     { value: "DE-RP", label: "Rhineland-Palatinate" },
     { value: "DE-SL", label: "Saarland" },
@@ -40,6 +40,32 @@ var choices = [
     { value: "ES", label: "Spain" },
     { value: "SE", label: "Sweden" },
     { value: "CH", label: "Switzerland" },
+    { value: "CH-AG", label: "Aargau" },
+    { value: "CH-AR", label: "Appenzell Ausserrhoden" },
+    { value: "CH-AI", label: "Appenzell Innerrhoden" },
+    { value: "CH-BL", label: "Basel-Landschaft" },
+    { value: "CH-BS", label: "Basel-Stadt" },
+    { value: "CH-BE", label: "Bern" },
+    { value: "CH-FR", label: "Fribourg" },
+    { value: "CH-GE", label: "Geneva" },
+    { value: "CH-GL", label: "Glarus" },
+    { value: "CH-GR", label: "Graubünden" },
+    { value: "CH-JU", label: "Jura" },
+    { value: "CH-LU", label: "Lucerne" },
+    { value: "CH-NE", label: "Neuchâtel" },
+    { value: "CH-NW", label: "Nidwalden" },
+    { value: "CH-OW", label: "Obwalden" },
+    { value: "CH-SH", label: "Schaffhausen" },
+    { value: "CH-SZ", label: "Schwyz" },
+    { value: "CH-SO", label: "Solothurn" },
+    { value: "CH-SG", label: "St. Gallen" },
+    { value: "CH-TG", label: "Thurgau" },
+    { value: "CH-TI", label: "Ticino" },
+    { value: "CH-UR", label: "Uri" },
+    { value: "CH-VS", label: "Valais" },
+    { value: "CH-VD", label: "Vaud" },
+    { value: "CH-ZG", label: "Zug" },
+    { value: "CH-ZH", label: "Zurich" },
     { value: "GB", label: "United Kingdom" },
     { value: "GB-EAW", label: "England and Wales" },
     { value: "GB-NIR", label: "Northern Ireland" },
@@ -55,7 +81,8 @@ var choices = [
 // One day: [when, name, extra]. `when` is "10-3" (3 October), "easter+1" (days from Easter Sunday),
 // "Mon 5-1" (the first Monday on or after 1 May; the last one of May is "Mon 5-25") or a function
 // of the year that gives one of these. `extra`: `only` (these parts of the country), `from` and
-// `until` (first and last year), `years` (only these), `not` (all but these), `moves`.
+// `until` (first and last year), `years` (only these), `not` (all but these), `on` (a function of the
+// year: whether it is one then), `moves`. `partMore`: what a part's list leaves out, by its code.
 var data = {
     AU: {
         more: "States and territories have more",
@@ -307,11 +334,41 @@ var data = {
     },
     CH: {
         more: "Only the days all cantons have; each canton has more",
+        partMore: {
+            AG: "Only the days all its districts have",
+            FR: "Only the days all its communes have",
+            SO: "Only the days all its districts have"
+        },
         days: [
             ["1-1", "New Year's Day"],
+            ["1-2", "Berchtold's Day", { only: "BE TG VD" }],
+            // Neuchâtel has the second day of the New Year and of Christmas only on a Monday.
+            ["1-2", "Berchtold's Day", { only: "NE", on: y => weekday(y, 1, 2) === 1 }],
+            ["1-6", "Epiphany", { only: "TI" }],
+            ["3-1", "Republic Day", { only: "NE" }],
+            ["3-19", "St Joseph's Day", { only: "SZ VS" }],
+            // The first Thursday of April, a week later when that is in Holy Week.
+            [y => dateOf("Thu 4-1", y).getTime() === dateOf("easter-3", y).getTime() ? "Thu 4-8" : "Thu 4-1", "Näfels Pilgrimage", { only: "GL" }],
+            ["easter-2", "Good Friday", { only: "AG AI AR BE BL BS FR GE GL GR JU LU NE NW OW SG SH SO SZ TG UR VD ZG ZH" }],
+            ["easter+1", "Easter Monday", { only: "AI AR BE BL BS GE GL GR JU SG SH TG TI VD ZH" }],
+            ["5-1", "Labour Day", { only: "BL BS JU NE SH ZH" }],
+            ["5-1", "Labour Day (afternoon)", { only: "SO" }],
             ["easter+39", "Ascension Day"],
+            ["easter+50", "Whit Monday", { only: "AI AR BE BL BS GE GR JU SG SH TG VD ZH" }],
+            ["easter+60", "Corpus Christi", { only: "AI JU LU NW OW SZ UR VS ZG" }],
             ["8-1", "National Day"],
-            ["12-25", "Christmas Day"]
+            ["8-15", "Assumption Day", { only: "LU NW OW SZ TI UR VS ZG" }],
+            // The Thursday after the first Sunday of September, the Monday after the third.
+            ["Thu 9-5", "Geneva Fast", { only: "GE" }],
+            ["Mon 9-16", "Federal Fast Monday", { only: "VD" }],
+            ["11-1", "All Saints' Day", { only: "GL LU NW OW SG SZ TI UR VS ZG" }],
+            ["12-8", "Immaculate Conception", { only: "NW OW UR VS ZG" }],
+            ["12-25", "Christmas Day"],
+            ["12-26", "St Stephen's Day", { only: "BE BL BS GL GR LU SG SH TG TI ZH" }],
+            // Not where it would make three days off in a row.
+            ["12-26", "St Stephen's Day", { only: "AI AR", on: y => [1, 5].indexOf(weekday(y, 12, 25)) < 0 }],
+            ["12-26", "St Stephen's Day", { only: "NE", on: y => weekday(y, 12, 26) === 1 }],
+            ["12-31", "Restoration of the Republic", { only: "GE" }]
         ]
     },
     GB: {
@@ -390,10 +447,11 @@ function systemLocale() {
 
 // What the settings page says under the choice.
 function about(region, localeName) {
-    const real = resolve(region, localeName), c = data[countryOf(real)];
+    const real = resolve(region, localeName), c = data[countryOf(real)], part = String(real).split("-")[1];
     if (region === "system" && !c)
         return "There is no list for the system's country yet";
-    return ["Marked in the calendar with a bar under the day"].concat(region === "system" ? choices.find(x => x.value === real).label : [], c && c.more ? c.more : []).join(". ");
+    const more = part ? c?.partMore?.[part] : c?.more;
+    return ["Marked in the calendar with a bar under the day"].concat(region === "system" ? choices.find(x => x.value === real).label : [], more ?? []).join(". ");
 }
 
 // Easter Sunday (Gregorian computus).
@@ -429,7 +487,7 @@ function dateOf(when, year) {
 // a Saturday gives the Friday before too, in the old year.
 function ofYear(year, region) {
     const country = data[countryOf(region)], part = region.split("-")[1];
-    const out = country.days.filter(([, , x]) => !x || ((!x.only || x.only.split(" ").indexOf(part) >= 0) && (!x.from || year >= x.from) && (!x.until || year <= x.until) && (!x.years || x.years.indexOf(year) >= 0) && (!x.not || x.not.indexOf(year) < 0)))
+    const out = country.days.filter(([, , x]) => !x || ((!x.only || x.only.split(" ").indexOf(part) >= 0) && (!x.from || year >= x.from) && (!x.until || year <= x.until) && (!x.years || x.years.indexOf(year) >= 0) && (!x.not || x.not.indexOf(year) < 0) && (!x.on || x.on(year))))
         .map(([when, name, x]) => ({ date: dateOf(when, year), name: name, moves: !!x && !!x.moves }));
     const taken = d => out.some(h => h.date.getTime() === d.getTime());
     for (const h of out.filter(h => h.moves && h.date.getDay() % 6 === 0)) {

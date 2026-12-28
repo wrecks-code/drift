@@ -20,9 +20,15 @@ It holds what several parts share, stored as `driftRegion` in `settings.json` (`
 - `parts/idle/apply.py` takes the time format and date language for the lock screen (`READS`).
 - `parts/date/Popout.qml` marks holidays with `holidays.js`.
 
-**Holidays.** `holidays.js` computes the public holidays of 17 countries from rules, one table per country (`data`; the header says how a day is written); nothing is fetched. The value is `system`, `off`, a country (`DE`: the days the whole country has) or a part of one (`DE-BY`, ISO 3166-2: the German states, and England and Wales, Scotland and Northern Ireland). `system` resolves to the locale's country, to `off` where there is no list. A new country is a new entry in `choices` and `data`, with its dates for two years from an official source in `tests/unit/holidays.test.mjs`.
+**Holidays.** `holidays.js` computes the public holidays of 17 countries from rules, one table per country (`data`; the header says how a day is written); nothing is fetched. The value is `system`, `off`, a country (`DE`: the days the whole country has) or a part of one (`DE-BY`, ISO 3166-2: the German states, the Swiss cantons, and England and Wales, Scotland and Northern Ireland). `system` resolves to the locale's country, to `off` where there is no list. A new country is a new entry in `choices` and `data`, with its dates for two years from an official source in `tests/unit/holidays.test.mjs`.
 
-What the lists hold on purpose: the days of the law, not the eves most people have off (Midsummer Eve in Sweden and Finland). Where the parts of a country differ and are not offered, only the days all of them have (Swiss cantons, Spanish communities, Australian states, French Alsace-Moselle), which the page says. A day off for a weekend is listed beside the day itself: "(substitute day)" in the United Kingdom, "(observed)" in the United States (the Friday before or the Monday after, as for federal offices) and Australia. In Canada, Belgium, Ireland, Poland and Spain the employer or the region chooses another day, so none is shown. Rules that changed keep the year (`from`, `until`): St Francis' Day in Italy from 2026, Christmas Eve in Poland from 2025, no Great Prayer Day in Denmark since 2024. Germany's rules are today's for every year.
+What the lists hold on purpose:
+
+- The days of the law, not the eves most people have off (Midsummer Eve in Sweden and Finland).
+- Where the parts of a country differ and are not offered, only the days all of them have (Spanish communities, Australian states, French Alsace-Moselle), which the page says.
+- **Swiss cantons:** the days that count as a Sunday under labour law (the list of the State Secretariat for Economic Affairs, SECO). Where a canton's districts or communes differ (Aargau, Fribourg, Solothurn) only the days all of them have, which the page says.
+- A day off for a weekend is listed beside the day itself: "(substitute day)" in the United Kingdom, "(observed)" in the United States (the Friday before or the Monday after, as for federal offices) and Australia. In Canada, Belgium, Ireland, Poland and Spain the employer or the region chooses another day, so none is shown.
+- Rules that changed keep the year (`from`, `until`): St Francis' Day in Italy from 2026, Christmas Eve in Poland from 2025, no Great Prayer Day in Denmark since 2024. Germany's rules and the Swiss cantons' are today's for every year.
 
 `PlaceRows.qml` holds the rows under the switch (what was found, the place picked, the search); the settings app's welcome page shows the same ones.
 

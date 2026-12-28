@@ -98,10 +98,64 @@ const PUBLISHED = {
         ["SE", 2027, "1-1 1-6 3-26 3-28 3-29 5-1 5-6 5-16 6-6 6-26 11-6 12-25 12-26"]
     ],
     // Federal Office of Justice and SECO: 1 August by federal law, New Year's Day, Ascension Day and
-    // Christmas Day in every canton
+    // Christmas Day in every canton. The cantons: seco.admin.ch, "Anhang Feiertage Schweiz" (as of 12
+    // December 2024), the days that count as a Sunday, with its notes on Aargau, both Appenzells, Fribourg,
+    // Neuchâtel and Solothurn; ge.ch "Jours fériés officiels" for the Geneva Fast
     "Switzerland": [
         ["CH", 2026, "1-1 5-14 8-1 12-25"],
-        ["CH", 2027, "1-1 5-6 8-1 12-25"]
+        ["CH", 2027, "1-1 5-6 8-1 12-25"],
+        ["CH-AG", 2026, "1-1 4-3 5-14 8-1 12-25"],
+        ["CH-AG", 2027, "1-1 3-26 5-6 8-1 12-25"],
+        ["CH-AI", 2026, "1-1 4-3 4-6 5-14 5-25 6-4 8-1 12-25"],
+        ["CH-AI", 2027, "1-1 3-26 3-29 5-6 5-17 5-27 8-1 12-25 12-26"],
+        ["CH-AR", 2026, "1-1 4-3 4-6 5-14 5-25 8-1 12-25"],
+        ["CH-AR", 2027, "1-1 3-26 3-29 5-6 5-17 8-1 12-25 12-26"],
+        ["CH-BE", 2026, "1-1 1-2 4-3 4-6 5-14 5-25 8-1 12-25 12-26"],
+        ["CH-BE", 2027, "1-1 1-2 3-26 3-29 5-6 5-17 8-1 12-25 12-26"],
+        ["CH-BL", 2026, "1-1 4-3 4-6 5-1 5-14 5-25 8-1 12-25 12-26"],
+        ["CH-BL", 2027, "1-1 3-26 3-29 5-1 5-6 5-17 8-1 12-25 12-26"],
+        ["CH-BS", 2026, "1-1 4-3 4-6 5-1 5-14 5-25 8-1 12-25 12-26"],
+        ["CH-BS", 2027, "1-1 3-26 3-29 5-1 5-6 5-17 8-1 12-25 12-26"],
+        ["CH-FR", 2026, "1-1 4-3 5-14 8-1 12-25"],
+        ["CH-FR", 2027, "1-1 3-26 5-6 8-1 12-25"],
+        ["CH-GE", 2026, "1-1 4-3 4-6 5-14 5-25 8-1 9-10 12-25 12-31"],
+        ["CH-GE", 2027, "1-1 3-26 3-29 5-6 5-17 8-1 9-9 12-25 12-31"],
+        ["CH-GL", 2026, "1-1 4-3 4-6 4-9 5-14 8-1 11-1 12-25 12-26"],
+        ["CH-GL", 2027, "1-1 3-26 3-29 4-1 5-6 8-1 11-1 12-25 12-26"],
+        ["CH-GR", 2026, "1-1 4-3 4-6 5-14 5-25 8-1 12-25 12-26"],
+        ["CH-GR", 2027, "1-1 3-26 3-29 5-6 5-17 8-1 12-25 12-26"],
+        ["CH-JU", 2026, "1-1 4-3 4-6 5-1 5-14 5-25 6-4 8-1 12-25"],
+        ["CH-JU", 2027, "1-1 3-26 3-29 5-1 5-6 5-17 5-27 8-1 12-25"],
+        ["CH-LU", 2026, "1-1 4-3 5-14 6-4 8-1 8-15 11-1 12-25 12-26"],
+        ["CH-LU", 2027, "1-1 3-26 5-6 5-27 8-1 8-15 11-1 12-25 12-26"],
+        ["CH-NE", 2026, "1-1 3-1 4-3 5-1 5-14 8-1 12-25"],
+        ["CH-NE", 2027, "1-1 3-1 3-26 5-1 5-6 8-1 12-25"],
+        ["CH-NW", 2026, "1-1 4-3 5-14 6-4 8-1 8-15 11-1 12-8 12-25"],
+        ["CH-NW", 2027, "1-1 3-26 5-6 5-27 8-1 8-15 11-1 12-8 12-25"],
+        ["CH-OW", 2026, "1-1 4-3 5-14 6-4 8-1 8-15 11-1 12-8 12-25"],
+        ["CH-OW", 2027, "1-1 3-26 5-6 5-27 8-1 8-15 11-1 12-8 12-25"],
+        ["CH-SG", 2026, "1-1 4-3 4-6 5-14 5-25 8-1 11-1 12-25 12-26"],
+        ["CH-SG", 2027, "1-1 3-26 3-29 5-6 5-17 8-1 11-1 12-25 12-26"],
+        ["CH-SH", 2026, "1-1 4-3 4-6 5-1 5-14 5-25 8-1 12-25 12-26"],
+        ["CH-SH", 2027, "1-1 3-26 3-29 5-1 5-6 5-17 8-1 12-25 12-26"],
+        ["CH-SO", 2026, "1-1 4-3 5-1 5-14 8-1 12-25"],
+        ["CH-SO", 2027, "1-1 3-26 5-1 5-6 8-1 12-25"],
+        ["CH-SZ", 2026, "1-1 3-19 4-3 5-14 6-4 8-1 8-15 11-1 12-25"],
+        ["CH-SZ", 2027, "1-1 3-19 3-26 5-6 5-27 8-1 8-15 11-1 12-25"],
+        ["CH-TG", 2026, "1-1 1-2 4-3 4-6 5-14 5-25 8-1 12-25 12-26"],
+        ["CH-TG", 2027, "1-1 1-2 3-26 3-29 5-6 5-17 8-1 12-25 12-26"],
+        ["CH-TI", 2026, "1-1 1-6 4-6 5-14 8-1 8-15 11-1 12-25 12-26"],
+        ["CH-TI", 2027, "1-1 1-6 3-29 5-6 8-1 8-15 11-1 12-25 12-26"],
+        ["CH-UR", 2026, "1-1 4-3 5-14 6-4 8-1 8-15 11-1 12-8 12-25"],
+        ["CH-UR", 2027, "1-1 3-26 5-6 5-27 8-1 8-15 11-1 12-8 12-25"],
+        ["CH-VD", 2026, "1-1 1-2 4-3 4-6 5-14 5-25 8-1 9-21 12-25"],
+        ["CH-VD", 2027, "1-1 1-2 3-26 3-29 5-6 5-17 8-1 9-20 12-25"],
+        ["CH-VS", 2026, "1-1 3-19 5-14 6-4 8-1 8-15 11-1 12-8 12-25"],
+        ["CH-VS", 2027, "1-1 3-19 5-6 5-27 8-1 8-15 11-1 12-8 12-25"],
+        ["CH-ZG", 2026, "1-1 4-3 5-14 6-4 8-1 8-15 11-1 12-8 12-25"],
+        ["CH-ZG", 2027, "1-1 3-26 5-6 5-27 8-1 8-15 11-1 12-8 12-25"],
+        ["CH-ZH", 2026, "1-1 4-3 4-6 5-1 5-14 5-25 8-1 12-25 12-26"],
+        ["CH-ZH", 2027, "1-1 3-26 3-29 5-1 5-6 5-17 8-1 12-25 12-26"]
     ],
     // gov.uk/bank-holidays
     "United Kingdom": [
@@ -165,6 +219,8 @@ test("\"system\" is the locale's country where there is a list, else none", () =
     assert.equal(Hol.list(2026, "system").length, 0, "no Qt here: no locale, no holidays");
     assert.equal(Hol.about("system", "pt_PT"), "There is no list for the system's country yet");
     assert.match(Hol.about("system", "de_CH"), /Switzerland.*cantons/);
+    assert.equal(Hol.about("CH-ZH", ""), Hol.about("DE", ""), "a part's list leaves nothing out");
+    assert.match(Hol.about("CH-AG", ""), /districts/);
 });
 
 test("an unknown country or region has no holidays and no error", () => {
@@ -173,6 +229,17 @@ test("an unknown country or region has no holidays and no error", () => {
         assert.equal(Hol.next(new Date(2026, 0, 1), r), null);
         assert.equal(Hol.name(new Date(2026, 11, 25), r), "");
         assert.equal(Hol.known(r), false);
+    }
+});
+
+test("a country's parts: each has all the country's days, by name in the list", () => {
+    for (const c of Object.keys(Hol.data)) {
+        const parts = Hol.regionsOf(c).slice(1);
+        assert.deepEqual([...parts.map(p => p.label)], [...parts.map(p => p.label)].sort((a, b) => a.localeCompare(b, "en")), c);
+        const codes = parts.map(p => p.value.split("-")[1]);
+        for (const [, name, x] of Hol.data[c].days)
+            for (const code of x?.only?.split(" ") ?? [])
+                assert.ok(codes.includes(code), `${c}: ${name}: ${code}`);
     }
 });
 
