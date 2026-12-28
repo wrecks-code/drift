@@ -34,6 +34,7 @@ Item {
     readonly property bool counts: timeLeft >= 0 && !inList
     readonly property real radius: (inList || compact ? Sizes.radiusM : Sizes.radiusL) * s
     readonly property bool hovered: hover.hovered
+    readonly property string appName: AppLookup.shownName(entry?.appName)
     readonly property bool critical: entry?.urgency === 2
     readonly property bool appLine: cardStyle === "app"
     readonly property bool compact: cardStyle === "compact"
@@ -246,7 +247,7 @@ Item {
             }
             Dim {
                 width: Math.min(implicitWidth, parent.width - 40 * card.s)
-                text: (card.critical ? "Urgent · " : "") + (card.entry?.appName || "Notification")
+                text: (card.critical ? "Urgent · " : "") + (card.appName || "Notification")
                 color: card.critical ? Colours.text : Colours.textSecondary
                 font.weight: Font.DemiBold
                 elide: Text.ElideRight
@@ -363,7 +364,7 @@ Item {
                 id: title
                 x: dot.visible ? dot.width + 6 * card.s : 0
                 width: parent.width - x - (bc.visible ? bc.width + 8 * card.s : 0)
-                text: card.entry?.summary || card.entry?.appName || "Notification"
+                text: card.entry?.summary || card.appName || "Notification"
                 color: Colours.text
                 wrapMode: Text.Wrap
                 maximumLineCount: 2
@@ -495,7 +496,7 @@ Item {
                 tall: 38 * card.s
                 textSize: Sizes.textS * card.s
                 placeholderText: card.entry?.replyHint || "Reply"
-                accessibleName: "Reply to " + (card.entry?.appName || "the notification")
+                accessibleName: "Reply to " + (card.appName || "the notification")
                 onAccepted: card.sendReply()
                 onKeyPressed: e => {
                     if (e.key === Qt.Key_Escape) {

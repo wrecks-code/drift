@@ -6,7 +6,8 @@
 // Notification rules (drift · Notifications' `rules`; Modelled on DankMaterialShell (MIT)'s rule shape):
 // { enabled, field, pattern, matchType: exact|contains|regex, conditions: [{ field, pattern,
 // matchType }], action: default|mute|ignore|popup_only|no_history, urgency, bypassDnd, expiresAt }.
-// info: { appName, desktopEntry, summary, body }.
+// info: { appName, shownName, desktopEntry, summary, body }; a rule on the app takes the name it gives
+// itself or the one the cards show (kit/qs AppLookup.shownName).
 
 function expired(rule, now) {
     const at = rule && rule.expiresAt ? rule.expiresAt : 0;
@@ -21,18 +22,21 @@ function matches(rule, info) {
         const pattern = String(c.pattern || "");
         if (!pattern.trim())
             return false;
-        const value = String((info || {})[c.field] || "");
         const type = String(c.matchType || "contains").toLowerCase();
-        if (type === "exact")
-            return value.toLowerCase() === pattern.toLowerCase();
-        if (type === "regex") {
-            try {
-                return new RegExp(pattern, "i").test(value);
-            } catch (e) {
-                return false;
+        const of = info || {};
+        return (c.field === "appName" ? [of.appName, of.shownName] : [of[c.field]]).some(v => {
+            const value = String(v || "");
+            if (type === "exact")
+                return value.toLowerCase() === pattern.toLowerCase();
+            if (type === "regex") {
+                try {
+                    return new RegExp(pattern, "i").test(value);
+                } catch (e) {
+                    return false;
+                }
             }
-        }
-        return value.toLowerCase().indexOf(pattern.toLowerCase()) !== -1;
+            return value.toLowerCase().indexOf(pattern.toLowerCase()) !== -1;
+        });
     });
 }
 

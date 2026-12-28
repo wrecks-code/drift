@@ -356,6 +356,10 @@ test("notifications: rules as stored; do not disturb; history pruned", () => {
     assert.equal(p.history, true);
     assert.equal(No.matches({ field: "summary", pattern: "^Upd", matchType: "regex" }, info), true);
     assert.equal(No.matches({ field: "summary", pattern: "", matchType: "contains" }, info), false);
+    // An app that only gives its id: a rule takes that or the name the cards show.
+    const byId = { appName: "org.example.chat", shownName: "Chat" };
+    for (const [pattern, matchType, hit] of [["org.example.chat", "exact", true], ["chat", "exact", true], ["^Ch", "regex", true], ["mail", "contains", false]])
+        assert.equal(No.matches({ field: "appName", pattern, matchType }, byId), hit, pattern);
     assert.equal(No.policy([{ ...mute, expiresAt: 5 }], info, 1, 10).popup, true);
     const critical = No.policy([], {}, 2, 0);
     assert.equal(No.showPopup(critical, true, true), true);

@@ -23,6 +23,13 @@ Singleton {
         return key ? (DesktopEntries.byId(key) ?? DesktopEntries.heuristicLookup(key)) : null;
     }
 
+    // The name to show for an app that says who it is (a notification's app): one that only gives its
+    // desktop id ("io.github.someone.app", "legcord") by its entry's name, any other as it says.
+    function shownName(said) {
+        DesktopEntries.applications.values.length;
+        return (said ? DesktopEntries.byId(said)?.name : "") || (said ?? "");
+    }
+
     function toplevelFor(addr) {
         const want = bare(addr);
         return Hyprland.toplevels.values.find(t => bare(t.address) === want) ?? null;

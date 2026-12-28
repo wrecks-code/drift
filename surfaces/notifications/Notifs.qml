@@ -141,7 +141,7 @@ Singleton {
         return out;
     }
     function info(n) {
-        return { appName: n.appName, desktopEntry: n.desktopEntry, summary: n.summary, body: n.body };
+        return { appName: n.appName, shownName: AppLookup.shownName(n.appName), desktopEntry: n.desktopEntry, summary: n.summary, body: n.body };
     }
 
     function receive(n) {
@@ -627,6 +627,8 @@ Singleton {
     }
 
     readonly property AppInfo apps: AppInfo {}
+    // Loads the desktop entries at the start: the first notification's rule may name its app as shown.
+    readonly property int entryCount: DesktopEntries.applications.values.length
     Component {
         id: entryComp
         NotifEntry {}

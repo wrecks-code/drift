@@ -24,6 +24,8 @@ Drift's own notification server (`org.freedesktop.Notifications` on the session 
 
 IPC `qs -c notifications ipc call notifications reload|toggleDnd|setDnd|clearAll|unread`.
 
+An app that gives only its desktop id as its name (a Flatpak, Electron) shows by its desktop entry's name (`AppLookup.shownName`, kit/qs), in the popups and the list; the history keeps what it said, and a rule on the app takes either.
+
 The sound is `pw-play` of the sound theme (`message.oga`, `message-new-instant.oga` for critical), unless the app sends `suppress-sound` or its own file; as loud as System sounds is set in Sound or in the volume icon's popout (`kit/services/SystemSounds.qml`); `quietWhileMedia` stays silent while a player plays.
 
 ## Tests
