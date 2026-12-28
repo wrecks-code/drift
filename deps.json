@@ -305,7 +305,8 @@
       "ubuntu": "pipewire-bin",
       "commands": [
         "pw-dump",
-        "pw-cat"
+        "pw-cat",
+        "pw-metadata"
       ]
     },
     {

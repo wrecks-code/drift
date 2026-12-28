@@ -5,8 +5,8 @@ import "../../kit/qs"
 import "../../kit/services" as K
 import "../../kit/services/outputs.js" as Outputs
 
-// The volume icon's own popout (right click): the output in use and every app that plays or
-// did and is still open (AppMemory), each a pill like the OSD's, with no card around them (the popout's `bare`). They come as drops: one
+// The volume icon's own popout (right click): the output in use, the system sounds and every app that
+// plays or did and is still open (AppMemory), each a pill like the OSD's, with no card around them (the popout's `bare`). They come as drops: one
 // under the icon that stretches into the output's pill and the settings button, and from it one
 // drop per app that falls, pinches off and runs out into its pill. An app that starts or stops
 // playing drops out of the one above or goes back into it. "Reduce motion": all in place at once.
@@ -38,6 +38,9 @@ Item {
 
     K.ServiceRef {
         service: K.Audio
+    }
+    K.ServiceRef {
+        service: K.SystemSounds
     }
     KeepAlive {
         running: popout.moving
@@ -163,9 +166,10 @@ Item {
         onClicked: popout.settingsRequested()
     }
 
-    // ---- the apps ----
+    // ---- the system sounds and the apps ----
 
-    readonly property var apps: AppMemory.listed()
+    readonly property var systemSounds: ({ key: "system sounds", name: "System sounds", system: true })
+    readonly property var apps: [systemSounds].concat(AppMemory.listed())
     KeyedModel {
         id: rows
         source: popout.apps
@@ -185,7 +189,8 @@ Item {
             required property int index
             readonly property var app: rows.values[key] ?? popout.apps.find(a => a.key === key) ?? null
             // The app as the launcher names it; PipeWire often only has the program's name.
-            readonly property var entry: app ? AppLookup.resolveEntry(app.key, app.name, 0) : null
+            readonly property bool system: app?.system ?? false
+            readonly property var entry: app && !system ? AppLookup.resolveEntry(app.key, app.name, 0) : null
 
             readonly property real fallen: popout.eased(fall.room)
             // Playing and the popout open; else it goes back into the one above.
@@ -236,15 +241,16 @@ Item {
                 bodyX: drop.midX - drop.bodyW / 2
                 bodyWidth: drop.bodyW
                 ink: popout.ink(drop.spread)
-                app: true
+                app: !drop.system
+                iconName: "notifications"
                 appIcon: IconFiles.path(drop.entry?.icon ?? "") || IconFiles.path(drop.app?.icon ?? "")
                 name: drop.entry?.name || (drop.app?.name ?? "")
                 silent: drop.app?.silent ?? false
-                value: AppMemory.volume(drop.app)
-                muted: AppMemory.muted(drop.app)
+                value: drop.system ? K.SystemSounds.volume : AppMemory.volume(drop.app)
+                muted: drop.system ? K.SystemSounds.muted : AppMemory.muted(drop.app)
                 enabled: !drop.leaving
-                onMoved: v => AppMemory.setVolume(drop.app, v)
-                onMuteTapped: AppMemory.toggleMute(drop.app)
+                onMoved: v => drop.system ? K.SystemSounds.setVolume(v * 100) : AppMemory.setVolume(drop.app, v)
+                onMuteTapped: drop.system ? K.SystemSounds.toggleMute() : AppMemory.toggleMute(drop.app)
             }
         }
     }

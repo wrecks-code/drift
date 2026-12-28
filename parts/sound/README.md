@@ -6,7 +6,9 @@ A settings page (`host` `settings`) plus two pieces that run elsewhere. No servi
 
 ## Settings
 
-The page changes the system's audio through the kit's `Audio` service (PipeWire): which output and input play, volume, and, under Advanced, the devices Drift's lists leave out (`hiddenOutputDeviceNames` and `hiddenInputDeviceNames` in `~/.local/state/drift/session.json`, via `DriftSession`, not in `settings.json`). A card lists the apps that play or record now, one row per app with its own volume; Quick Settings' sound pages show the same.
+The page changes the system's audio through the kit's `Audio` service (PipeWire): which output and input play, volume, and, under Advanced, the devices Drift's lists leave out (`hiddenOutputDeviceNames` and `hiddenInputDeviceNames` in `~/.local/state/drift/session.json`, via `DriftSession`, not in `settings.json`). A card lists the system sounds and the apps that play or record now, one row each with its own volume; Quick Settings' sound pages show the apps too.
+
+**System sounds** (`kit/services/SystemSounds.qml`) are the notification sound and what other programs play with PipeWire's role Notification (PulseAudio's `event`). WirePlumber keeps their volume (pavucontrol's "System Sounds", metadata `route-settings`), so there is no setting of Drift's for it; a change plays the message sound once. The timer's alarm is none of them: it stays loud.
 
 **Settings** (`driftSound`, `defaults.js`): `switchToBluetooth`, `outputSwitch`, `inputSwitch`. `outputSwitch` is `[{name, label, input}]` in the user's order (`input` is the source that goes with the output), `inputSwitch` `[{name, label}]`. `migrations` move the old `driftQuickSettings.audioSwitch` here.
 

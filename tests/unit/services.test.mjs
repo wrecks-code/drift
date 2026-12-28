@@ -20,7 +20,7 @@ const fixture = name => readFileSync(new URL("fixtures/" + name, import.meta.url
 const T = load("traffic.js", ["totals", "rates", "hogsLine"]);
 const Pc = load("procs.js", ["statLine", "parse", "withCpu", "clean", "group", "byApp", "execIndex", "execEntry", "nameIndex", "namedEntry", "fullName", "pmon"]);
 const N = load("network.js", ["splitTerse", "parseConnections", "activeVpns", "vpnStatus", "vpnFailLine", "kind", "percent", "wifiBars", "wifiIconName", "secretFields", "secretValid", "secretTitle", "secretLine"]);
-const A = load("audio.js", ["devices", "displayName", "level", "iconName", "clampPercent", "atEnd", "apps", "appVolume", "appMuted"]);
+const A = load("audio.js", ["devices", "displayName", "level", "iconName", "clampPercent", "atEnd", "apps", "appVolume", "appMuted", "systemSounds", "systemSoundsCommand", "playCommand"]);
 const P = load("power.js", ["summary", "alertStep", "alertMessage", "chargeLimitFrom", "chargeLimitText", "batteryLine", "profilesFrom", "appName", "holdLine"]);
 const B = load("brightness.js", ["parseBrightnessctl", "parseDdcDetect", "parseVcp", "percent", "rawFor", "defaultDevice", "iconName"]);
 const Med = load("media.js", ["pick"]);
@@ -489,4 +489,23 @@ test("audio: one entry per app that plays or records, its streams together", () 
     // A stream that ends leaves the node list: its app goes with it.
     eq(A.apps(nodes.slice(2), false).map(a => a.name), ["Spotify"]);
     eq(A.apps([], false), []);
+    // A system sound is no app: its volume is the system sounds' one.
+    eq(A.apps([{ name: "ping", isStream: true, audio: { volume: 1, muted: false }, properties: { "media.class": out, "application.name": "pw-play", "media.role": "Notification" } }], false), []);
+});
+
+test("system sounds: WirePlumber's volume for the role Notification, there and back", () => {
+    const line = "update: id:0 key:'restore.stream.Output/Audio.media.role:Notification' value:'%' type:'Spa:String:JSON'";
+    // As WirePlumber writes it, and as pavucontrol does.
+    eq(A.systemSounds(line.replace("%", '{"volumes":[0.125000, 0.125000], "volume":1.000000, "mute":false, "channels":["FL", "FR"]}')), { volume: 0.5, muted: false });
+    eq(A.systemSounds(line.replace("%", '{ "mute": true, "volumes": [ 1.0 ], "channels": [ "MONO" ] }')), { volume: 1, muted: true });
+    assert.equal(A.systemSounds('Found "route-settings" metadata 42'), null);
+    assert.equal(A.systemSounds(line.replace("media.role:Notification", "media.role:Music").replace("%", "{}")), null);
+    assert.equal(A.systemSounds(line.replace("%", "{broken")), null);
+    const cmd = A.systemSoundsCommand(0.4, true);
+    eq(cmd.slice(0, 4), ["pw-metadata", "-n", "route-settings", "0"]);
+    const back = A.systemSounds(`update: id:0 key:'${cmd[4]}' value:'${cmd[5]}' type:'${cmd[6]}'`);
+    assert.ok(Math.abs(back.volume - 0.4) < 0.001 && back.muted);
+    eq(A.playCommand("/a.oga", 0.5), ["pw-play", "--media-role=Notification", "--properties={ state.restore-props = false }", "--volume=0.125000", "/a.oga"]);
+    for (const v of [0, 0.5, 1])
+        assert.ok(A.systemSoundsCommand(v, false)[5].match(/\d[\d.]*/g).every(n => n.includes(".")), "WirePlumber takes no whole numbers");
 });

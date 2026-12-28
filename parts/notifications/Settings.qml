@@ -72,6 +72,7 @@ DriftPage {
         DriftSegments { page: page; key: "timeoutCriticalSeconds"; options: page.times.slice(2) }
         DriftSegments { page: page; key: "overFullscreen"; description: "A game or video in fullscreen: held-back popups wait in the list" }
         DriftToggle { page: page; key: "sound"; description: "With every popup; none while do not disturb holds it back" }
+        DriftSystemSounds { visible: page.v("sound"); text: "System sounds"; description: "How loud, also for other programs' alerts" }
         DriftToggle { page: page; key: "quietWhileMedia"; visible: page.v("sound"); description: "No sound while music or a video plays" }
     }
 

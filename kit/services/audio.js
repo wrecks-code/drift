@@ -78,7 +78,7 @@ function atEnd(percent, max, muted, dir) {
 // stream nodes: { key, name, icon, input, nodes }. Streams of one app (a browser's tabs) are one
 // entry; a stream that ends leaves the node list and takes its entry with it. Programs that only run
 // other apps (RUNNERS: Electron, Wine) are told apart by the app's name. Peak meters and other
-// monitor streams (stream.monitor) are no app. Sorted by name.
+// monitor streams (stream.monitor) are no app, nor are system sounds (SystemSounds). Sorted by name.
 var RUNNERS = /^(electron\d*|wine(64)?(-preloader)?|java|python[\d.]*)$/i;
 function apps(nodes, input) {
     const want = input ? "Stream/Input/Audio" : "Stream/Output/Audio";
@@ -86,7 +86,7 @@ function apps(nodes, input) {
     const out = [];
     (nodes || []).forEach(n => {
         const p = (n && n.properties) || {};
-        if (!n || !n.audio || !n.isStream || p["media.class"] !== want || p["stream.monitor"] === "true")
+        if (!n || !n.audio || !n.isStream || p["media.class"] !== want || p["stream.monitor"] === "true" || p["media.role"] === "Notification")
             return;
         const binary = p["application.process.binary"] || "";
         const name = p["application.name"] || binary || n.description || n.name || "App";
@@ -107,4 +107,40 @@ function appVolume(app) {
 function appMuted(app) {
     const list = (app && app.nodes || []).filter(n => n.audio);
     return list.length > 0 && list.every(n => n.audio.muted);
+}
+
+// ---- system sounds ----
+
+// WirePlumber keeps one volume for every stream with the role Notification, whichever program plays
+// it (pavucontrol's "System Sounds"), in its metadata `route-settings` under this key.
+var SYSTEM_KEY = "restore.stream.Output/Audio.media.role:Notification";
+
+// { volume (0..1 as the sliders count, the cube root), muted } from a line of `pw-metadata`; null for
+// any other line.
+function systemSounds(line) {
+    const m = /key:'([^']*)' value:'(.*)' type:/.exec(line || "");
+    if (!m || m[1] !== SYSTEM_KEY)
+        return null;
+    try {
+        const v = JSON.parse(m[2]);
+        const loudest = Math.max.apply(null, v.volumes && v.volumes.length ? v.volumes : [1]);
+        return { volume: Math.min(1, Math.cbrt(loudest * (v.volume ?? 1))), muted: v.mute === true };
+    } catch (e) {
+        return null;
+    }
+}
+function linear(volume) {
+    return Math.pow(volume, 3).toFixed(6);
+}
+// Every number with its decimals: from a plain 1 WirePlumber makes a volume no stream takes, and the
+// sounds are silent.
+function systemSoundsCommand(volume, muted) {
+    const v = linear(volume);
+    const value = '{ "volume": 1.000000, "mute": ' + !!muted + ', "volumes": [ ' + v + ", " + v + ' ], "channels": [ "FL", "FR" ] }';
+    return ["pw-metadata", "-n", "route-settings", "0", SYSTEM_KEY, value, "Spa:String:JSON"];
+}
+// pw-play sets its own volume over WirePlumber's as it starts, and WirePlumber would keep that one for
+// all system sounds: so it is told the volume, and WirePlumber to leave this stream alone.
+function playCommand(file, volume) {
+    return ["pw-play", "--media-role=Notification", "--properties={ state.restore-props = false }", "--volume=" + linear(volume), file];
 }

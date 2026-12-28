@@ -38,6 +38,7 @@ DriftSizeRow 1.0 DriftSizeRow.qml
 DriftSlider 1.0 DriftSlider.qml
 DriftSliderRow 1.0 DriftSliderRow.qml
 DriftSwitch 1.0 DriftSwitch.qml
+DriftSystemSounds 1.0 DriftSystemSounds.qml
 DriftText 1.0 DriftText.qml
 DriftTiles 1.0 DriftTiles.qml
 DriftTimeRow 1.0 DriftTimeRow.qml

@@ -121,6 +121,10 @@ Singleton {
         service: K.Media
         active: root.conf.sound && root.conf.quietWhileMedia
     }
+    K.ServiceRef {
+        service: K.SystemSounds
+        active: root.conf.sound
+    }
 
     // ---- what the server hands in ----
 
@@ -498,19 +502,14 @@ Singleton {
 
     // ---- sound ----
 
-    readonly property string soundDir: "/usr/share/sounds/freedesktop/stereo/"
     function playSound(n, urgency) {
         const h = n.hints ?? {};
-        if (!conf.sound || h["suppress-sound"] || player.running)
+        if (!conf.sound || h["suppress-sound"])
             return;
         if (conf.quietWhileMedia && K.Media.players.some(p => p.isPlaying))
             return;
         const own = String(h["sound-file"] ?? "");
-        player.command = ["pw-play", own.indexOf("/") === 0 ? own : soundDir + (urgency === 2 ? "message-new-instant.oga" : "message.oga")];
-        player.running = true;
-    }
-    Process {
-        id: player
+        K.SystemSounds.play(own.indexOf("/") === 0 ? own : urgency === 2 ? "/usr/share/sounds/freedesktop/stereo/message-new-instant.oga" : K.SystemSounds.message);
     }
 
     // ---- pictures ----

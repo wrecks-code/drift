@@ -387,8 +387,8 @@ ShellRoot {
                         t.check("bar: the new one on top of its list, live, with its buttons and progress", l?.summary === "Hello" && l.live && l.hasDefault && l.actions.length === 2 && l.progress === 40 && !l.read, JSON.stringify([l?.summary, l?.live, l?.actions, l?.progress]));
                         t.notify("Mail", "Hello again", "Still there", { replaces: "mail", hints: [["value", "i", 70]] });
                         t.refresh();
-                    }], [t.fresh(() => t.calls.includes("pw-play /usr/share/sounds/freedesktop/stereo/message.oga") && !!t.find("Hello again") && !t.find("Hello") && t.find("Hello again").progress === 70 && Array.from(stack.children).some(c => c.entry?.summary === "Hello again" && c.height > 60)), () => {
-                        t.check("sound: the freedesktop message sound, through pw-play", t.calls.includes("pw-play /usr/share/sounds/freedesktop/stereo/message.oga"), t.calls);
+                    }], [t.fresh(() => t.calls.includes("pw-play --media-role=Notification --properties={ state.restore-props = false } --volume=1.000000 /usr/share/sounds/freedesktop/stereo/message.oga") && !!t.find("Hello again") && !t.find("Hello") && t.find("Hello again").progress === 70 && Array.from(stack.children).some(c => c.entry?.summary === "Hello again" && c.height > 60)), () => {
+                        t.check("sound: the freedesktop message sound, through pw-play as a system sound", t.calls.includes("pw-play --media-role=Notification --properties={ state.restore-props = false } --volume=1.000000 /usr/share/sounds/freedesktop/stereo/message.oga"), t.calls);
                         const e = t.find("Hello again");
                         t.check("replaced by id: the same entry, updated in place", !!e && !t.find("Hello") && e.progress === 70 && Notifs.list.count === 2, Notifs.list.count);
                         t.check("replaced: still one popup", t.shown().join() === "Hello again", t.shown());

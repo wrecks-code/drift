@@ -250,13 +250,16 @@ DriftPage {
         }
     }
 
-    // The apps that play or record now, each with its own volume; Quick Settings' sound
-    // pages have the same. Streams of one app are one row; with none, the card is not shown.
+    // The system sounds, and the apps that play or record now, each with its own volume; Quick
+    // Settings' sound pages have the apps too. Streams of one app are one row.
     DriftCard {
         title: "Apps"
-        description: "What plays or records right now; a slider sets only that app"
-        visible: Audio.playingApps.length + Audio.recordingApps.length > 0
+        description: "System sounds, and what plays or records right now"
 
+        DriftSystemSounds {
+            text: "System sounds"
+            description: "Notifications and other programs' alerts"
+        }
         Repeater {
             model: Audio.playingApps.concat(Audio.recordingApps)
             delegate: DriftSliderRow {

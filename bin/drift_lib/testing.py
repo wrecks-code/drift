@@ -449,7 +449,7 @@ def temp_home(settings, compositor=False):
         stubs.mkdir()
         # loginctl would lock the real session; systemd-inhibit (keep awake) holds until stopped;
         # systemctl and nmcli would switch real services (the night light tile) and VPNs; pw-play
-        # would ring the alarm out loud.
+        # would ring the alarm out loud, pw-metadata set the desktop's own volume of system sounds.
         # lsblk: a drive of its own, the machine may have none mounted (a container).
         disk = {"path": "/dev/nvme9n1p1", "pkname": "nvme9n1", "type": "part", "rota": False, "model": None, "tran": "nvme", "fstype": "ext4",
                 "label": None, "uuid": "0-test", "mountpoints": ["/"], "fssize": "500000000000", "fsused": "440000000000", "fsavail": "60000000000"}
@@ -458,6 +458,7 @@ def temp_home(settings, compositor=False):
                            "systemctl": 'echo "systemctl $*" >>"$HOME/calls.log"',
                            "nmcli": 'echo "nmcli $*" >>"$HOME/calls.log"',
                            "pw-play": 'echo "pw-play $*" >>"$HOME/calls.log"',
+                           "pw-metadata": 'echo "pw-metadata $*" >>"$HOME/calls.log"',
                            "systemd-inhibit": 'echo "systemd-inhibit $*" >>"$HOME/calls.log"; exec sleep infinity',
                            # The Privacy service's camera check: the machine's webcam is never "in use" here.
                            "fuser": "exit 1",
