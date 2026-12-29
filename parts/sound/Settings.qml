@@ -6,6 +6,7 @@ import "../../kit/services/audio.js" as A
 import "../../kit/services/outputs.js" as Outputs
 import "defaults.js" as D
 import "quickSwitch.js" as QS
+import "quietMics.js" as Q
 import "../../kit/qs/settings.js" as DS
 import "../quickSettings/defaults.js" as QD
 
@@ -104,6 +105,8 @@ DriftPage {
     function saveRows(outputs, rows) {
         set(outputs ? "outputSwitch" : "inputSwitch", QS.save(rows, outputs));
     }
+
+    readonly property var quietRows: Q.rows(v("whileRecording"), DriftSession.value("recordingApps", []), Audio.recordingApps)
 
     // "Stay as it is" and every input; a stored one that is not connected keeps its place.
     function micOptions(input) {
@@ -282,6 +285,43 @@ DriftPage {
                     onClicked: Audio.toggleAppMute(appRow.modelData)
                 }
             }
+        }
+    }
+
+    // One row per app that records now or did lately; the rules are quietMics.js.
+    DriftCard {
+        title: "While an app records"
+        description: "Dictate in one app without your call hearing it"
+
+        Repeater {
+            model: page.quietRows
+            delegate: DriftSelectRow {
+                required property var modelData
+                objectName: "quiet-" + modelData.key
+                width: parent?.width ?? 0
+                iconName: modelData.role === "leads" ? "mic" : modelData.role === "quiet" ? "mic_off" : "mic_none"
+                iconColor: modelData.role !== "" ? Ui.primary : Ui.surfaceVariantText
+                text: modelData.name
+                options: [
+                    { label: "Nothing changes", value: "" },
+                    { label: "Silences others", value: "leads" },
+                    { label: "Goes silent", value: "quiet" }
+                ]
+                value: modelData.role
+                fallbackValue: ""
+                onEdited: role => page.set("whileRecording", Q.withRole(page.v("whileRecording"), modelData, role))
+            }
+        }
+        DriftEmpty {
+            visible: page.quietRows.length === 0
+            iconName: "mic"
+            text: "Apps show here once they have used the microphone"
+        }
+        DriftNote {
+            readonly property bool leads: page.quietRows.some(r => r.role === "leads")
+            readonly property bool quiet: page.quietRows.some(r => r.role === "quiet")
+            visible: leads !== quiet
+            text: leads ? "Pick the apps that go silent" : "Pick the app that silences the others"
         }
     }
 

@@ -17,6 +17,8 @@ SurfaceShell {
     Bt.PairPrompt {}
     // Bluetooth headphones that connect become the output, and back (drift · Sound).
     Sound.BluetoothSwitch {}
+    // The picked apps go silent while another one records (drift · Sound).
+    Sound.QuietMics {}
     // settings.json or session.json broken at start: one notification says so.
     StoreNotice {}
     // `drift apply` on every change of settings.json, whoever made it.

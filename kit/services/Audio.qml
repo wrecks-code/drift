@@ -107,7 +107,9 @@ RefCounted {
         }
     }
     function toggleAppMute(app) {
-        const mute = !A.appMuted(app);
+        setAppMuted(app, !A.appMuted(app));
+    }
+    function setAppMuted(app, mute) {
         for (const n of app?.nodes ?? []) {
             if (n.audio)
                 n.audio.muted = mute;

@@ -11,9 +11,11 @@ Item {
 
     // Who reports the recordings: { screen, camera, mic } app name lists (tests hand in their own).
     property var source: Privacy
+    // The apps drift · Sound keeps silent while another one records (tests hand in their own).
+    property var quiet: Audio.recordingApps.filter(a => DriftSession.value("quietMics", []).includes(a.key) && Audio.appMuted(a)).map(a => a.name)
 
     readonly property var watched: ["screen", "camera", "mic"]
-    readonly property var current: watched.filter(k => (source?.[k] ?? []).length > 0)
+    readonly property var current: watched.filter(k => (source?.[k] ?? []).length > 0).concat(quiet.length > 0 ? ["quiet"] : [])
 
     // Shown state: appears at once, disappears only after 800 ms without use, so a stream
     // renegotiating (a few ms unlinked) doesn't make the capsule flicker.
@@ -43,7 +45,8 @@ Item {
     readonly property string word: items.length === 0 ? "" : ({
             screen: ownRecording ? "Rec" : "Live",
             camera: "Camera",
-            mic: "Mic"
+            mic: "Mic",
+            quiet: "Silent"
         })[items[0]]
 
     // One row per app, with everything it uses ("Camera · Microphone"): [{ name, kinds }].
@@ -56,6 +59,8 @@ Item {
                 r.kinds.push(labels[kind]);
                 by.set(name, r);
             }
+        for (const name of quiet)
+            by.set(name, { name: name, kinds: (by.get(name)?.kinds ?? []).concat(["Microphone silent"]) });
         return Array.from(by.values());
     }
 
@@ -68,6 +73,9 @@ Item {
         return Recorder.stop(recorderPid);
     }
 
+    ServiceRef {
+        service: Audio
+    }
     ServiceRef {
         service: Privacy
         modules: root.watched

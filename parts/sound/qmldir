@@ -1,3 +1,4 @@
 module qs.parts.sound
 BluetoothSwitch 1.0 BluetoothSwitch.qml
+QuietMics 1.0 QuietMics.qml
 Settings 1.0 Settings.qml

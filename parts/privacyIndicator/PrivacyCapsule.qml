@@ -5,7 +5,7 @@ import "../../kit/bar/draw.js" as Draw
 import "../../kit/qs/look.js" as L
 import "../../kit/motion/motion.js" as M
 
-// Filled capsule with one punched-out icon per kind in use ("screen", "camera", "mic"), in the
+// Filled capsule with one punched-out icon per kind in use ("screen", "camera", "mic", "quiet": a struck-out microphone), in the
 // flat style of the other drift icons. variant = light | word | colour | breathe. Host-free:
 // colours and font from `look` (kit/qs/look.js). The word ("Rec", "Live", "Mic") is a BarText over
 // the drawn capsule, so it takes the bar's font and stands on the bar's baseline; the ends
@@ -105,20 +105,48 @@ Item {
                 ctx.save();
                 ctx.fillStyle = g.look.onError;
                 ctx.strokeStyle = g.look.onError;
-                marks(ctx, w, h);
+                marks(ctx, w, h, true);
                 ctx.restore();
             } else {
-                Draw.cut(ctx, () => marks(ctx, w, h));
+                Draw.cut(ctx, () => marks(ctx, w, h, false));
             }
         }
 
-        function marks(ctx, w, h) {
+        // Cut out of the pill, the strike is what the cut leaves standing beside the line.
+        function quiet(ctx, u, colour) {
+            mic(ctx, u);
+            const strike = (width, mode) => {
+                ctx.save();
+                ctx.globalCompositeOperation = mode;
+                ctx.lineCap = "round";
+                ctx.lineWidth = width * u;
+                ctx.beginPath();
+                ctx.moveTo(0.14 * u, 0.12 * u);
+                ctx.lineTo(0.86 * u, 0.88 * u);
+                ctx.stroke();
+                ctx.restore();
+            };
+            if (colour) {
+                ctx.strokeStyle = g.look.error;
+                strike(0.26, "source-over");
+                ctx.strokeStyle = g.look.onError;
+                strike(0.1, "source-over");
+            } else {
+                ctx.strokeStyle = g.litColor;
+                strike(0.26, "source-over");
+                strike(0.1, "destination-out");
+            }
+        }
+
+        function marks(ctx, w, h, colour) {
             let x = g.pillPad;
             for (const it of g.items) {
                 ctx.save();
                 ctx.translate(x, (h - g.pillIcon) / 2);
                 if (it === "mic")
                     mic(ctx, g.pillIcon);
+                else if (it === "quiet")
+                    quiet(ctx, g.pillIcon, colour);
                 else if (it === "camera")
                     camera(ctx, g.pillIcon);
                 else

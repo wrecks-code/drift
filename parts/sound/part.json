@@ -2,7 +2,7 @@
     "kind": "page",
     "name": "Sound",
     "what": "Which output and input play, their volume and which ones the lists leave out",
-    "keywords": ["speaker", "speakers", "headphones", "audio", "microphone", "mic"],
+    "keywords": ["speaker", "speakers", "headphones", "audio", "microphone", "mic", "dictation", "mute", "silent"],
     "doc": "Outputs and inputs: which one plays, volume, which ones the lists leave out; Bluetooth headphones become the output when they connect (in the Drift bar); Volume Control for the rest",
     "icon": "volume_up",
     "store": "driftSound",
@@ -16,6 +16,7 @@
     ],
     "settings": {
         "outputSwitch": {"label": "Quick switch outputs", "count": "output"},
-        "inputSwitch": {"label": "Quick switch inputs", "count": "input"}
+        "inputSwitch": {"label": "Quick switch inputs", "count": "input"},
+        "whileRecording": {"label": "While an app records", "count": "app"}
     }
 }
