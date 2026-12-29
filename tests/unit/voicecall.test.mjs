@@ -79,7 +79,8 @@ function discord() {
         EventSource, setTimeout: f => w.timers.push(f), clearTimeout() {},
         fetch: async (url, o) => w.sent.push(JSON.parse(o.body))
     };
-    w.plugin = vm.runInNewContext(source("parts/voiceCall/discord/plugin.js"), ctx);
+    // As Shelter starts it (its shelter.js: `shelter=>{return ${js}}`).
+    w.plugin = vm.runInNewContext("shelter=>{return " + source("parts/voiceCall/discord/plugin.js") + "\n//\n}", ctx)(ctx.shelter);
     w.run = () => w.timers.splice(0).forEach(f => f());
     w.wish = o => { w.events.onmessage({ data: JSON.stringify(o) }); w.run(); };
     w.plugin.onLoad();

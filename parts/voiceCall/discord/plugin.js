@@ -1,7 +1,8 @@
-// A Shelter plugin (Legcord's built-in client mod): tells drift-voicecall who is in the call and
-// does what Drift's bar asks. Discord's own stores and actions, nothing of the page is touched.
-// Raise `hash` in plugin.json with every change here: Shelter loads it anew only then.
 (() => {
+    // A Shelter plugin (Legcord's built-in client mod): tells drift-voicecall who is in the call and
+    // does what Drift's bar asks. Discord's own stores and actions, nothing of the page is touched.
+    // Raise `hash` in plugin.json with every change here: Shelter loads it anew only then.
+    // This file starts with its code: Shelter runs it as "return <file>", and a comment line first returns nothing.
     const { flux: { dispatcher, storesFlat: S }, plugin: { store } } = shelter;
     const ADDRESS = "http://127.0.0.1:47816";
     const CHANGES = ["VOICE_STATE_UPDATES", "VOICE_CHANNEL_SELECT", "SPEAKING", "AUDIO_TOGGLE_SELF_MUTE", "AUDIO_TOGGLE_SELF_DEAF",
