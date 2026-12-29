@@ -1,0 +1,13 @@
+{
+    "kind": "tool",
+    "name": "Home Assistant",
+    "pageOn": "driftNotifications",
+    "what": "Notifications of your Home Assistant on this desktop, with their buttons",
+    "keywords": ["smart home", "hass", "automation"],
+    "doc": "Notifications of your Home Assistant, as a phone gets them: this machine becomes a device of its Mobile App integration (`notify.mobile_app_<name>`), over one connection of its own, no push server; buttons and clicks go back",
+    "icon": "home",
+    "store": "driftHomeAssistant",
+    "service": "drift-home-assistant",
+    "helpers": ["drift-home-assistant"],
+    "needs": ["python-gobject", "libsoup", "libsecret", "gnome-keyring", "xdg-utils"]
+}

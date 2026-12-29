@@ -51,7 +51,7 @@ test("a page that went into another still opens: its id leads to a page that is 
 // of another's. `drift settings <id>`, a link, a kept last page and a search all go by the id.
 test("every old page id still leads to its settings", () => {
     const before = ["driftWifi", "driftBluetooth", "driftDisplays", "driftSound", "driftInput", "driftIdle", "driftDrives", "driftStyle", "driftWallpaper", "driftNightLight", "driftHypr", "driftBar", "widgets", "driftDock", "driftNotifications", "driftOsd", "driftDesktop", "driftWorkspaces", "driftOverview", "driftSwitcher", "driftLanding", "driftRules", "driftKeys", "driftLauncher", "driftClipboard", "driftScreenshots", "driftPower", "driftGames", "driftStreaming", "driftRegion", "driftCalendar", "driftAutostart", "driftDefaultApps", "driftUpdates", "changed"];
-    const on = { driftNightLight: "driftDisplays", driftOsd: "driftNotifications", driftDesktop: "driftWallpaper", driftSwitcher: "driftOverview", driftLanding: "driftWorkspaces", driftRules: "driftHypr", driftClipboard: "driftScreenshots", driftStreaming: "driftGames" };
+    const on = { driftNightLight: "driftDisplays", driftOsd: "driftNotifications", driftHomeAssistant: "driftNotifications", driftDesktop: "driftWallpaper", driftSwitcher: "driftOverview", driftLanding: "driftWorkspaces", driftRules: "driftHypr", driftClipboard: "driftScreenshots", driftStreaming: "driftGames" };
     for (const id of before) {
         const e = entries.find(x => x.id === N.pageId(id));
         assert.ok(e, id);

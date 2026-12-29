@@ -720,10 +720,38 @@
           "/usr/lib/python3.16/site-packages/gi"
         ]
       },
-      "what": "GLib and D-Bus for Python (drift-nm-agent, drift-bt-agent)",
+      "what": "GLib and D-Bus for Python (drift-nm-agent, drift-bt-agent, drift-home-assistant)",
       "without": "No Wi-Fi password prompt: a network whose password isn't saved, a wrong password or a WPA-Enterprise sign-in just fails. No Bluetooth pairing prompt: a keyboard or phone that needs a code can't pair",
       "arch": "python-gobject",
       "ubuntu": "python3-gi"
+    },
+    {
+      "id": "libsoup",
+      "check": {
+        "anyPath": [
+          "/usr/lib/girepository-1.0/Soup-3.0.typelib",
+          "/usr/lib/x86_64-linux-gnu/girepository-1.0/Soup-3.0.typelib",
+          "/usr/lib/aarch64-linux-gnu/girepository-1.0/Soup-3.0.typelib"
+        ]
+      },
+      "what": "HTTP and WebSocket for Python (drift-home-assistant)",
+      "without": "No notifications from Home Assistant",
+      "arch": "libsoup3",
+      "ubuntu": "gir1.2-soup-3.0"
+    },
+    {
+      "id": "libsecret",
+      "check": {
+        "anyPath": [
+          "/usr/lib/girepository-1.0/Secret-1.typelib",
+          "/usr/lib/x86_64-linux-gnu/girepository-1.0/Secret-1.typelib",
+          "/usr/lib/aarch64-linux-gnu/girepository-1.0/Secret-1.typelib"
+        ]
+      },
+      "what": "The keyring for Python (drift-home-assistant keeps its access token there)",
+      "without": "No notifications from Home Assistant",
+      "arch": "libsecret",
+      "ubuntu": "gir1.2-secret-1"
     },
     {
       "id": "quickshell",

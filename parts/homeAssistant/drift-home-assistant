@@ -1,0 +1,581 @@
+#!/usr/bin/python3
+"""drift · Home Assistant: its notifications on this desktop.
+
+  drift-home-assistant              the service (drift-home-assistant.service)
+  drift-home-assistant connect      {"url": …, "token": …} from stdin: signs this machine in, prints
+                                    {"connected": name}, or {"failed": "<why>"} and ends with 1
+  drift-home-assistant disconnect   forgets address and token
+  drift-home-assistant status       {"name": "<this machine there>" or "", "service": "notify.…"}
+
+Drift is a device of Home Assistant's own Mobile App integration, as the phone apps are, with
+`push_websocket_channel`: messages come over one WebSocket that this machine opens and keeps, no
+push server is asked. What is understood of a message is in the README beside this file.
+
+Address, access token and the registration are one entry in the keyring (libsecret), never in a
+file and never printed. ~/.local/state/drift/home-assistant/connection.json only says that there is
+one, for the unit's condition.
+
+System Python on purpose (the shebang): PyGObject and the libraries it loads are the distro's.
+"""
+from functools import partial
+import hashlib
+import html
+import json
+from pathlib import Path
+import platform
+import re
+import signal
+import socket
+import subprocess
+import sys
+
+import gi
+
+gi.require_version("Secret", "1")
+gi.require_version("Soup", "3.0")
+from gi.repository import Gio, GLib, GLibUnix, Secret, Soup  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "bin"))
+from drift_lib import helpers  # noqa: E402
+from drift_lib.paths import DRIFT_STATE, LIVE, RUNTIME  # noqa: E402
+
+NAME = "drift-home-assistant"
+UNIT = f"{NAME}.service"
+APP = "Home Assistant"
+MARK = DRIFT_STATE / "home-assistant/connection.json"
+HERE = RUNTIME / "drift/home-assistant"
+STATUS = HERE / "status.json"
+OPEN = HERE / "open.json"
+
+SCHEMA = Secret.Schema.new("drift.HomeAssistant", Secret.SchemaFlags.NONE, {"part": Secret.SchemaAttributeType.STRING})
+WHICH = {"part": "homeAssistant"}
+
+ANSWER_S = 20  # a request, a sign-in
+RETRY_S = (2, 5, 10, 30, 60)
+LOCKED_S = 30
+PING_S = 60  # as often as Home Assistant itself; no answer: the connection is dead
+PONG_S = 20
+LIMIT = 1 << 20
+
+NOTIFY = ("org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications")
+ACTION_EVENT = "mobile_app_notification_action"
+CLEAR = "clear_notification"
+# What Home Assistant's phone apps take as an order, not as text to show.
+ORDERS = {"request_location_update", "clear_badge", "delete_alert", "remove_channel", "update_widgets", "update_complications", "TTS"}
+
+log = partial(helpers.log, NAME)
+
+
+# ---- what is kept -----------------------------------------------------------------------------
+
+
+def save(known):
+    # One line: the keyring's text files take no line breaks.
+    Secret.password_store_sync(SCHEMA, WHICH, Secret.COLLECTION_DEFAULT, "Drift: Home Assistant", json.dumps(known), None)
+
+
+def load():
+    """{"url", "token", "webhook"} from the keyring; None while it is locked or has none. Never asks
+    for the keyring's password."""
+    try:
+        for item in Secret.password_search_sync(SCHEMA, WHICH, Secret.SearchFlags.LOAD_SECRETS, None):
+            value = item.retrieve_secret_sync(None)
+            if value:
+                return json.loads(value.get_text())
+    except GLib.Error as e:
+        log("the keyring did not answer:", e.message)
+    return None
+
+
+def device():
+    """This machine for Home Assistant: signing in again replaces the device it has. From the
+    machine's id, which itself is not told to anybody."""
+    ident = Path("/etc/machine-id").read_text().strip()
+    return hashlib.sha256(f"drift home assistant {ident}".encode()).hexdigest()[:32]
+
+
+def own_name():
+    return socket.gethostname().split(".")[0] or "computer"
+
+
+def service_of(name):
+    return "notify.mobile_app_" + re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
+
+
+# ---- signing in -------------------------------------------------------------------------------
+
+
+def address(text):
+    """The address typed as `http(s)://host[:port][/path]`, or "". Without a scheme it is http for a
+    port or a .local name, as Home Assistant is set up at home, else https."""
+    text = text.strip()
+    if text and "://" not in text:
+        host = text.split("/")[0]
+        text = ("http://" if ":" in host or host.endswith(".local") else "https://") + text
+    try:
+        uri = GLib.Uri.parse(text, GLib.UriFlags.NONE)
+    except GLib.Error:
+        return ""
+    if uri.get_scheme() not in ("http", "https") or not uri.get_host() or uri.get_userinfo():
+        return ""
+    # A page copied from the browser's address bar still names the host.
+    path = uri.get_path().split("/lovelace")[0].rstrip("/")
+    return GLib.Uri.build(GLib.UriFlags.NONE, uri.get_scheme(), None, uri.get_host(), uri.get_port(), path, None, None).to_string()
+
+
+def http():
+    return Soup.Session(user_agent=helpers.USER_AGENT, timeout=ANSWER_S)
+
+
+def post(url, body, token=None):
+    msg = Soup.Message.new("POST", url)
+    msg.add_flags(Soup.MessageFlags.NO_REDIRECT)
+    if token:
+        msg.get_request_headers().append("Authorization", f"Bearer {token}")
+    msg.set_request_body_from_bytes("application/json", GLib.Bytes.new(json.dumps(body).encode()))
+    return msg
+
+
+def why(error):
+    """A connection's GLib.Error as one short sentence."""
+    if error.matches(Gio.tls_error_quark(), Gio.TlsError.BAD_CERTIFICATE):
+        return "Its certificate is not trusted"
+    return "No answer from that address"
+
+
+def register(url, token):
+    """The registration's webhook id. ConnectionError says why not."""
+    # os_version: its docs call it optional, without one it can't set the device up (2026.12).
+    msg = post(f"{url}/api/mobile_app/registrations", {
+        "device_id": device(), "app_id": "drift", "app_name": "Drift", "app_version": "1",
+        "device_name": own_name(), "manufacturer": "Drift", "model": "Desktop", "os_name": "Linux", "os_version": platform.release(),
+        "supports_encryption": False, "app_data": {"push_websocket_channel": True}}, token)
+    try:
+        answer = http().send_and_read(msg, None).get_data()
+    except GLib.Error as e:
+        raise ConnectionError(why(e)) from None
+    status = int(msg.get_status())
+    if status == 201:
+        try:
+            return str(json.loads(answer)["webhook_id"])
+        except (ValueError, KeyError, TypeError):
+            pass
+    if status == 401:
+        raise ConnectionError("Home Assistant did not accept the access token")
+    if 300 <= status < 400:
+        raise ConnectionError("That address leads to another one: enter that one")
+    raise ConnectionError("No Home Assistant with its Mobile App integration there")
+
+
+def say(**answer):
+    print(json.dumps(answer), flush=True)
+
+
+def unit(action):
+    if LIVE:
+        subprocess.run(["systemctl", "--user", action, UNIT], check=False)
+
+
+def connect(text):
+    try:
+        asked = json.loads(text)
+        url, token = address(asked["url"]), "".join(asked["token"].split())
+    except (ValueError, KeyError, TypeError, AttributeError):
+        url = token = ""
+    if not url or not token:
+        say(failed="Enter an address like https://example.com" if not url else "Enter an access token")
+        return 1
+    try:
+        save({"url": url, "token": token, "webhook": register(url, token)})
+    except ConnectionError as e:
+        say(failed=str(e))
+        return 1
+    except GLib.Error as e:
+        log(e.message)
+        say(failed="The keyring did not take the access token")
+        return 1
+    helpers.write_atomic(MARK, json.dumps({"name": own_name()}))
+    unit("restart")
+    say(connected=own_name())
+    return 0
+
+
+def disconnect():
+    MARK.unlink(missing_ok=True)
+    unit("stop")
+    Secret.password_clear_sync(SCHEMA, WHICH, None)
+    return 0
+
+
+def status():
+    try:
+        name = str(json.loads(MARK.read_text())["name"])
+    except (OSError, ValueError, KeyError, TypeError):
+        name = ""
+    say(name=name, service=service_of(name) if name else "")
+    return 0
+
+
+# ---- a message --------------------------------------------------------------------------------
+
+
+def link(base, target):
+    """Where a click leads: a page of Home Assistant ("/lovelace/x") or a web address; "" for what
+    only a phone can open (app://, entityId:, noAction)."""
+    target = target if isinstance(target, str) else ""
+    if target.startswith("/") and not target.startswith("//"):
+        return base + target
+    return target if target.startswith(("http://", "https://")) else ""
+
+
+def urgency(data):
+    """2 for what rings on a muted phone, 0 for what a phone shows without a sound."""
+    push = data.get("push")
+    level = push.get("interruption-level") if isinstance(push, dict) else None
+    if level == "critical" or str(data.get("channel", "")).startswith("alarm_stream"):
+        return 2
+    return 0 if level == "passive" or data.get("importance") in ("low", "min") else 1
+
+
+def read(event, base):
+    """A pushed message as {"tag", "clear"} or what the notification shows; None for an order to a phone."""
+    text = str(event.get("message") or "")
+    data = event.get("data") if isinstance(event.get("data"), dict) else {}
+    tag = str(data.get("tag") or "")
+    if text == CLEAR:
+        return {"tag": tag, "clear": True}
+    if text in ORDERS or text.startswith("command_"):
+        return None
+    title = str(event.get("title") or "")
+    actions = []
+    for a in data.get("actions") if isinstance(data.get("actions"), list) else []:
+        if not isinstance(a, dict) or not a.get("title"):
+            continue
+        name, uri = str(a.get("action") or ""), link(base, a.get("uri"))
+        reply = name == "REPLY" or a.get("behavior") == "textInput"
+        if uri or (name and name != "URI"):
+            actions.append({"action": name, "title": str(a["title"]), "uri": uri, "reply": reply and not uri})
+    try:
+        seconds = max(0, int(data.get("timeout") or 0))
+    except (ValueError, TypeError):
+        seconds = 0
+    return {
+        "tag": tag, "clear": False,
+        "summary": title or text,
+        # Home Assistant sends plain text: "<" and "&" are what they say.
+        "body": html.escape(text, quote=False) if title else "",
+        "url": link(base, data.get("clickAction") or data.get("url")),
+        "actions": actions, "urgency": urgency(data), "seconds": seconds,
+    }
+
+
+class Notes:
+    """The notifications of Home Assistant that are open on this desktop, through its notification
+    server. `answer(data)` gets what goes back as an event. A restart of this program still knows them
+    (open.json); a restart of the server closes them all."""
+
+    def __init__(self, base, answer):
+        self.base = base
+        self.answer = answer
+        self.bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        try:
+            kept = json.loads(OPEN.read_text())
+            self.server, self.open = kept["server"], {int(k): v for k, v in kept["open"].items()}
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            self.server, self.open = "", {}
+        Gio.bus_watch_name_on_connection(self.bus, NOTIFY[0], Gio.BusNameWatcherFlags.NONE, self.appeared, None)
+        for name, heard in (("ActionInvoked", self.pressed), ("NotificationReplied", self.replied), ("NotificationClosed", self.closed)):
+            self.bus.signal_subscribe(NOTIFY[0], NOTIFY[2], name, NOTIFY[1], None, Gio.DBusSignalFlags.NONE,
+                                      lambda _c, _s, _p, _i, _n, args, heard=heard: heard(*args.unpack()))
+
+    def appeared(self, _bus, _name, owner):
+        if owner != self.server:
+            self.server, self.open = owner, {}
+            self.keep()
+
+    def keep(self):
+        helpers.write_atomic(OPEN, json.dumps({"server": self.server, "open": self.open}))
+
+    def call(self, method, args, answer=None):
+        return self.bus.call_sync(*NOTIFY, method, args, GLib.VariantType(answer) if answer else None, Gio.DBusCallFlags.NONE, 5000, None)
+
+    def tagged(self, tag):
+        return next((i for i, e in self.open.items() if tag and e["tag"] == tag), 0)
+
+    def close(self, ident):
+        if ident in self.open:
+            self.call("CloseNotification", GLib.Variant("(u)", (ident,)))
+        return False
+
+    def take(self, event):
+        note = read(event, self.base)
+        if note is None:
+            return
+        old = self.tagged(note["tag"])
+        if note["clear"]:
+            self.close(old)
+            return
+        actions = ["default", "Open"] if note["url"] else []
+        for i, a in enumerate(note["actions"]):
+            actions += ["inline-reply" if a["reply"] else str(i), a["title"]]
+        hints = {"urgency": GLib.Variant("y", note["urgency"])}
+        ident = self.call("Notify", GLib.Variant("(susssasa{sv}i)", (
+            APP, old, "go-home", note["summary"], note["body"], actions, hints, -1)), "(u)").unpack()[0]
+        self.open[ident] = {k: note[k] for k in ("tag", "url", "actions")}
+        self.keep()
+        if note["seconds"]:
+            mine = self.open[ident]
+            GLib.timeout_add_seconds(note["seconds"], lambda: self.open.get(ident) is mine and self.close(ident))
+
+    def pressed(self, ident, key):
+        entry = self.open.get(ident)
+        if not entry:
+            return
+        if key == "default":
+            browse(entry["url"])
+        elif key.isdigit() and int(key) < len(entry["actions"]):
+            a = entry["actions"][int(key)]
+            if a["uri"]:
+                browse(a["uri"])
+            else:
+                self.send(entry, a)
+
+    def replied(self, ident, text):
+        entry = self.open.get(ident)
+        a = next((a for a in entry["actions"] if a["reply"]), None) if entry else None
+        if a:
+            self.send(entry, a, reply_text=text)
+
+    def send(self, entry, action, **more):
+        tag = {"tag": entry["tag"]} if entry["tag"] else {}
+        self.answer(action["title"], {"action": action["action"], **tag, **more})
+
+    def closed(self, ident, _reason):
+        if self.open.pop(ident, None):
+            self.keep()
+
+    def failed(self, title):
+        """A pressed button that did not reach Home Assistant."""
+        self.call("Notify", GLib.Variant("(susssasa{sv}i)", (
+            APP, 0, "dialog-warning", f"“{title}” was not sent", "Home Assistant did not answer", [], {}, -1)), "(u)")
+
+
+def browse(url):
+    """In a scope of its own, as every app Drift starts: a browser it opens outlives this service.
+    systemd-run would read a "$" in the address as a variable."""
+    if url:
+        Gio.Subprocess.new(["systemd-run", "--user", "--scope", "--quiet", "--collect", "--slice=app.slice", "--",
+                            "xdg-open", url.replace("$", "%24")], Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE)
+
+
+# ---- the connection ---------------------------------------------------------------------------
+
+
+class Link:
+    """One WebSocket to Home Assistant, opened again whenever it ends: soon at first, then once a
+    minute, at once when the network or the machine comes back."""
+
+    def __init__(self):
+        self.loop = GLib.MainLoop()
+        self.http = http()
+        self.known = None
+        self.notes = None
+        self.conn = None  # open, maybe not signed in yet
+        self.trying = None  # the Cancellable of the attempt under way
+        self.timer = 0
+        self.tries = 0
+        self.last = 0  # the number of the last message sent
+        self.channel = 0  # the number of the subscription
+        self.connected = False
+        self.over = False  # the token was refused: no more attempts
+        self.problem = None
+
+    def tell(self, connected, problem=""):
+        self.connected = connected
+        if problem and problem != self.problem:
+            log(problem)
+        self.problem = problem
+        helpers.write_atomic(STATUS, json.dumps({"connected": connected, "problem": problem}) + "\n")
+
+    # ---- open and close ----
+
+    def later(self, seconds):
+        if self.timer:
+            GLib.source_remove(self.timer)
+        self.timer = GLib.timeout_add_seconds(seconds, self.start)
+
+    def drop(self):
+        """Ends the connection and whatever was on its way to one."""
+        if self.timer:
+            GLib.source_remove(self.timer)
+            self.timer = 0
+        if self.trying:
+            self.trying.cancel()
+            self.trying = None
+        conn, self.conn = self.conn, None
+        if conn and conn.get_state() == Soup.WebsocketState.OPEN:
+            conn.close(Soup.WebsocketCloseCode.GOING_AWAY, None)
+        self.channel = 0
+
+    def start(self):
+        self.timer = 0
+        self.drop()
+        self.known = self.known or load()
+        if not self.known:
+            self.tell(False, "The keyring is locked or has no access token")
+            self.later(LOCKED_S)
+            return False
+        if not self.notes:
+            self.notes = Notes(self.known["url"], self.fire)
+        self.trying = Gio.Cancellable()
+        msg = Soup.Message.new("GET", "ws" + self.known["url"][4:] + "/api/websocket")
+        self.http.websocket_connect_async(msg, None, [], GLib.PRIORITY_DEFAULT, self.trying, self.opened, self.trying)
+        # An address that takes the connection and then says nothing.
+        self.timer = GLib.timeout_add_seconds(2 * ANSWER_S, self.silent)
+        return False
+
+    def silent(self):
+        self.timer = 0
+        self.failed("No answer from that address")
+        return False
+
+    def failed(self, problem):
+        self.drop()
+        self.tell(False, problem)
+        self.later(RETRY_S[min(self.tries, len(RETRY_S) - 1)])
+        self.tries += 1
+
+    def opened(self, http, result, trying):
+        try:
+            conn = http.websocket_connect_finish(result)
+        except GLib.Error as e:
+            if trying is self.trying:
+                self.failed(why(e))
+            return
+        if trying is not self.trying:
+            conn.close(Soup.WebsocketCloseCode.GOING_AWAY, None)
+            return
+        self.trying = None
+        self.conn = conn
+        self.last = 0
+        conn.set_max_incoming_payload_size(LIMIT)
+        conn.set_keepalive_interval(PING_S)
+        conn.set_keepalive_pong_timeout(PONG_S)
+        conn.connect("message", self.message)
+        conn.connect("closed", lambda c: c is self.conn and self.failed("The connection ended"))
+
+    def away(self, asleep):
+        """The machine goes to sleep: Home Assistant hears it now, not when it next has something to
+        say. Awake again: a new connection, once the network had a moment."""
+        if self.over:
+            return
+        self.drop()
+        self.tell(False)
+        if not asleep:
+            self.tries = 0
+            self.later(2)
+
+    def network(self, _monitor, available):
+        if available and not self.connected and not self.trying and not self.over:
+            self.tries = 0
+            self.later(1)
+
+    # ---- what is said ----
+
+    def send(self, **message):
+        if message["type"] != "auth":
+            self.last += 1
+            message["id"] = self.last
+        self.conn.send_text(json.dumps(message))
+        return self.last
+
+    def subscribe(self):
+        self.channel = self.send(type="mobile_app/push_notification_channel", webhook_id=self.known["webhook"], support_confirm=True)
+
+    def message(self, conn, _kind, data):
+        if conn is not self.conn:
+            return
+        try:
+            said = json.loads(data.get_data())
+            kind = said["type"]
+        except (ValueError, KeyError, TypeError):
+            return
+        if kind == "auth_required":
+            self.send(type="auth", access_token=self.known["token"])
+        elif kind == "auth_ok":
+            self.subscribe()
+        elif kind == "auth_invalid":
+            # Every further attempt would be a failed login there, and it may ban the address.
+            self.over = True
+            self.drop()
+            self.tell(False, "Home Assistant no longer accepts the access token")
+        elif kind == "result" and said.get("id") == self.channel:
+            if said.get("success"):
+                if self.timer:
+                    GLib.source_remove(self.timer)
+                self.timer = self.tries = 0
+                self.tell(True)
+            else:
+                # Right after its own start it does not know its devices yet; one removed there stays unknown.
+                self.failed("Home Assistant does not know this device")
+        elif kind == "result" and not said.get("success") and said.get("id", 0) > self.channel:
+            # A confirmation that came too late: Home Assistant has closed the channel, and only that.
+            self.subscribe()
+        elif kind == "event" and said.get("id") == self.channel:
+            self.push(said.get("event") or {})
+
+    def push(self, event):
+        try:
+            self.notes.take(event)
+        except GLib.Error as e:
+            log("the notification server did not answer:", e.message)
+        # Shown or not: unconfirmed, Home Assistant closes the channel after 10 s and has no other way here.
+        if self.conn and "hass_confirm_id" in event:
+            self.send(type="mobile_app/push_notification_confirm", webhook_id=self.known["webhook"], confirm_id=event["hass_confirm_id"])
+
+    def fire(self, title, data):
+        """A pressed button, by the registration's own address: it works while the WebSocket is down."""
+        msg = post(f"{self.known['url']}/api/webhook/{self.known['webhook']}",
+                   {"type": "fire_event", "data": {"event_type": ACTION_EVENT, "event_data": data}})
+
+        def done(http, result):
+            try:
+                http.send_and_read_finish(result)
+                ok = int(msg.get_status()) == 200
+            except GLib.Error:
+                ok = False
+            if not ok:
+                self.notes.failed(title)
+        self.http.send_and_read_async(msg, GLib.PRIORITY_DEFAULT, None, done)
+
+    def run(self):
+        for s in (signal.SIGTERM, signal.SIGINT):
+            GLibUnix.signal_add(GLib.PRIORITY_HIGH, s, self.loop.quit)
+        monitor = Gio.NetworkMonitor.get_default()
+        monitor.connect("network-changed", self.network)
+        try:
+            system = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+            system.signal_subscribe("org.freedesktop.login1", "org.freedesktop.login1.Manager", "PrepareForSleep", "/org/freedesktop/login1",
+                                    None, Gio.DBusSignalFlags.NONE, lambda _c, _s, _p, _i, _n, args: self.away(args.unpack()[0]))
+        except GLib.Error as e:
+            log("no word of sleep and waking:", e.message)
+        self.start()
+        self.loop.run()
+        self.drop()
+        STATUS.unlink(missing_ok=True)
+
+
+def main(argv):
+    helpers.check_args(argv, __doc__, [[], ["connect"], ["disconnect"], ["status"]])
+    if argv == ["connect"]:
+        return connect(sys.stdin.readline(8192))
+    if argv == ["disconnect"]:
+        return disconnect()
+    if argv == ["status"]:
+        return status()
+    Link().run()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

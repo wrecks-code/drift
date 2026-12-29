@@ -51,6 +51,7 @@ Almost every part has its settings in one app (`Super+,`). The values are in `~/
 - [Dock](parts/dock/README.md) and [launcher](parts/launcher/README.md), which also opens on an [empty workspace](parts/landing/README.md)
 - [Overview](parts/overview/README.md) and the Alt+Tab [window switcher](parts/switcher/README.md)
 - [Notifications](parts/notifications/README.md): history, do not disturb, rules per app
+- [Home Assistant](parts/homeAssistant/README.md): its notifications on the desktop, with their buttons
 - [On-screen display](parts/osd/README.md): also for the microphone, the keyboard light, lock keys and track changes
 - [Clipboard history](parts/clipboard/README.md)
 - [Screenshots](parts/screenshots/README.md) and screen recording

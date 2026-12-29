@@ -57,6 +57,7 @@ What a part is made of, the parts table, each part's own reference, how parts ta
 | Drives | USB sticks and external drives mount when plugged in, with a notification; a tray icon to eject them, only while one is mounted (udiskie) | Drives | `parts/drives/` | `drift-drives.service` |
 | Games | Game handling in Hyprland for every game (Steam, Proton, Lutris, Wine), off until switched on on its page; drift apply writes ~/.config/drift/games-settings.lua, which hypr/drift/games.lua loads | Games | `parts/games/` | `drift-xembedsniproxy.service` |
 | Login Screen | Drift's login screen for greetd (a machine with GDM keeps its own): the people who can log in, the password, the session (Hyprland (Drift) or Hyprland), suspend, restart and power off. Run by greetd's greeter user under cage from a copy in /usr/local/share/drift-greeter (`drift greeter install`, `drift setup`) | – | `parts/greeter/`, `surfaces/greeter/` | greetd's greeter, at the login screen |
+| Home Assistant | Notifications of your Home Assistant, as a phone gets them: this machine becomes a device of its Mobile App integration (`notify.mobile_app_<name>`), over one connection of its own, no push server; buttons and clicks go back | Home Assistant | `parts/homeAssistant/` | `drift-home-assistant.service` |
 | Screen & Sleep | Screens off, lock and suspend after the minutes set on its page (settings id driftIdle; default: off after 15 min, suspend after 60), held back by videos, games and keep awake; lock on request; the lid as set there (drift-lid holds logind's lid switch, hypr/drift/lid.lua acts) (hypridle, hyprlock) | Screen & Sleep | `parts/idle/`, `config/hyprlock.conf`, `bin/drift-lock` | `drift-idle.service` |
 | Night Light | Night light through wlsunset on a schedule (sunset to sunrise, or fixed times), monitors in HDR left out; a Quick Settings tile switches it for the session | Night Light | `parts/nightLight/` | `drift-night-light.service` |
 | Login session | "Hyprland (Drift)" in the login screen, the same session as "Hyprland": drift-session starts the session's services at every Hyprland start (the optional session files go to /usr/local by hand) | – | `parts/session/`, `bin/drift-session`, `bin/drift-rescue` | `drift-session`, at every Hyprland start |
@@ -119,6 +120,7 @@ Every README has the same outline, so "settings", "keys" or "files" are in the s
 - [Empty Workspace](../parts/landing/README.md)
 - [Game Streaming](../parts/streaming/README.md)
 - [Games](../parts/games/README.md)
+- [Home Assistant](../parts/homeAssistant/README.md)
 - [Keyboard & Mouse](../parts/input/README.md)
 - [Keyboard Layout](../parts/keyboardLayout/README.md)
 - [Keys](../parts/keys/README.md)
