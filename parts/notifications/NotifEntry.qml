@@ -26,6 +26,8 @@ QtObject {
     property bool kept: true
     // The x-canonical-private-synchronous / x-dunst-stack-tag the app replaces it by.
     property string tag: ""
+    // Its x-drift-withdraw hint: closed by the app it leaves the list too.
+    property bool withdraws: false
     property var n: null
     property bool live: n !== null
     readonly property bool hasDefault: actions.some(a => a.id === "default")

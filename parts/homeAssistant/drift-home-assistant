@@ -318,7 +318,8 @@ class Notes:
         actions = ["default", "Open"] if note["url"] else []
         for i, a in enumerate(note["actions"]):
             actions += ["inline-reply" if a["reply"] else str(i), a["title"]]
-        hints = {"urgency": GLib.Variant("y", note["urgency"])}
+        # Taken back by Home Assistant it leaves the list under the bell too, as on a phone.
+        hints = {"urgency": GLib.Variant("y", note["urgency"]), "x-drift-withdraw": GLib.Variant("b", True)}
         ident = self.call("Notify", GLib.Variant("(susssasa{sv}i)", (
             APP, old, "go-home", note["summary"], note["body"], actions, hints, -1)), "(u)").unpack()[0]
         self.open[ident] = {k: note[k] for k in ("tag", "url", "actions")}

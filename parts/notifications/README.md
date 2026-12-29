@@ -10,6 +10,8 @@ Drift's own notification server (`org.freedesktop.Notifications` on the session 
 
 **Reply and grouping:** the server offers `inline-reply`; a notification with that action shows a Reply button on the popup and in the list, and its field sends on Enter (`Notification.sendInlineReply`) and closes on Escape. While the field is open the popup window takes the keyboard (`OnDemand`) and the popup stays. "Group by app" (`groupApps`) is off by default (`drift migrate` removes the old `groupByApp`, so machines that had it on start off too). On, it groups an app only from 3 notifications on (`GROUP_FROM`): the popup that would be the app's third replaces its shown ones and counts them ("2 more"); in the list the app's newest stands for the others, with the edge of a stack under it and the count, which opens them in place (`grouped()` in `kit/services/notifications.js`, `tests/unit/notifgroups.test.mjs`). The others stay rows folded to no height and slide open and closed.
 
+**Taken back:** one the app closes stays in the list, read-only. With the hint `x-drift-withdraw` (true) it leaves the list too: Home Assistant's `clear_notification`.
+
 **Do not disturb:** timed or until switched off; also while a screen is shared (`dndWhileSharing`, from the privacy service), unless "Show notifications anyway"; and during quiet hours (`quietHours` off/daily/weekdays, `quietFrom`, `quietTo`, `quiet.js`), which the toggle skips until they end (`quietSkipEnd` in `state.json`). What it held back stays in the list.
 
 ## Files and units

@@ -14,7 +14,7 @@ Off until an address and a long-lived access token are entered (in Home Assistan
 |---|---|
 | `title`, `message` | the notification; it goes through Drift's own server, so popups, list, rules and do not disturb apply to the app "Home Assistant" |
 | `data.tag` | replaces the open notification with the same tag |
-| `message: clear_notification` with `data.tag` | closes it |
+| `message: clear_notification` with `data.tag` | closes it and takes it out of the list |
 | `data.actions` | a button each; pressed, Home Assistant gets the event `mobile_app_notification_action` with `action` and `tag`. `uri` opens instead; `REPLY` or `behavior: textInput` is a reply field (`reply_text`) |
 | `data.clickAction`, `data.url` | what a click opens in the browser: a page of Home Assistant (`/lovelace/x`) or a web address. What only a phone can open is left out |
 | `data.timeout` | closes it after so many seconds |

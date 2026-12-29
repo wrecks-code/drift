@@ -3,6 +3,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
+import Quickshell.Services.Notifications
 import "kit/qs"
 import "kit/services" as K
 import "kit/services/notifications.js" as N
@@ -175,6 +176,7 @@ Singleton {
             inList: inList,
             kept: inList && p.history,
             tag: tag,
+            withdraws: n.hints["x-drift-withdraw"] === true,
             n: n
         });
         fill(e);
@@ -216,7 +218,7 @@ Singleton {
         const later = () => Qt.callLater(e.refresh);
         for (const sig of [n.summaryChanged, n.bodyChanged, n.imageChanged, n.appIconChanged, n.actionsChanged, n.hintsChanged, n.expireTimeoutChanged, n.hasInlineReplyChanged])
             sig.connect(later);
-        n.closed.connect(() => root.ended(e));
+        n.closed.connect(reason => root.ended(e, reason));
         e.timedOut.connect(() => root.hide(e.key, false));
     }
 
@@ -239,10 +241,14 @@ Singleton {
     }
 
     // The app closed it, or it was answered: nothing can be done with it any more.
-    function ended(e) {
+    function ended(e, reason) {
         if (!byKey[e.key])
             return;
         e.n = null;
+        if (e.withdraws && reason === NotificationCloseReason.CloseRequested) {
+            remove(e.key);
+            return;
+        }
         e.actions = [];
         e.canReply = false;
         setReplying(e.key, false);
