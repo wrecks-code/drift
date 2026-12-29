@@ -84,6 +84,7 @@ function discord() {
     w.wish = o => { w.events.onmessage({ data: JSON.stringify(o) }); w.run(); };
     w.plugin.onLoad();
     w.events.onopen();
+    w.events.onmessage({ data: '{"client": "1", "quiet": false}' });
     w.run();
     return w;
 }

@@ -66,8 +66,8 @@ class DiscordCall(unittest.TestCase):
         self.tell({"quiet": True})
         time.sleep(0.1)
         with self.ask("/events", DISCORD) as events:
-            self.assertEqual(self.wish(events), {"quiet": True})
-            self.ask("/state", DISCORD, json.dumps(SAID).encode()).close()
+            self.assertEqual(self.wish(events), {"client": "1", "quiet": True})
+            self.ask("/state?client=1", DISCORD, json.dumps(SAID).encode()).close()
             now = self.line()
             self.assertEqual((now["connected"], now["mute"], now["call"]["name"]), (True, True, "Gaming"))
             tami, benno = now["call"]["members"]
@@ -76,6 +76,21 @@ class DiscordCall(unittest.TestCase):
             self.assertEqual(json.loads((Path(self.dir.name) / "drift/discord-call/status.json").read_text()), {"connected": True})
             self.tell({"do": "volume", "id": "1", "volume": 50})
             self.assertEqual(self.wish(events), {"do": "volume", "id": "1", "volume": 50})
+
+    def test_a_client_that_leaves_takes_its_call_along(self):
+        other = self.ask("/events", DISCORD)
+        self.addCleanup(other.close)
+        self.wish(other)
+        with self.ask("/events", DISCORD) as events:
+            me = self.wish(events)["client"]
+            self.ask(f"/state?client={me}", DISCORD, json.dumps(SAID).encode()).close()
+            self.assertEqual(self.line()["call"]["name"], "Gaming")
+        for _ in range(4):  # the program notices at a write
+            self.tell({"quiet": True})
+            time.sleep(0.05)
+        self.assertEqual((self.line()["connected"], self.p.poll()), (False, None))
+        self.ask(f"/state?client={me}", DISCORD, json.dumps(SAID).encode()).close()
+        self.assertEqual(json.loads((Path(self.dir.name) / "drift/discord-call/status.json").read_text()), {"connected": False})
 
     def test_other_pages_are_refused(self):
         for headers in ({"Origin": "https://example.com"}, {}):

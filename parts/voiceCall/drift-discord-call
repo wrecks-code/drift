@@ -74,12 +74,18 @@ class Wire:
     def __init__(self, out):
         self.out = out
         self.lock = threading.Lock()
-        self.clients = []
+        self.clients = {}  # its number: the wishes waiting for it
+        self.count = 0
+        self.speaker = None  # whose call is shown
         self.quiet = False
         self.shown = None
 
-    def show(self, now):
+    def show(self, now, client=None):
+        """`client`: who says so. One that does not listen (any more) says nothing."""
         with self.lock:
+            if client is not None and client not in self.clients:
+                return
+            self.speaker = client
             if now == self.shown:
                 return
             if self.shown is None or now["connected"] != self.shown["connected"]:
@@ -91,21 +97,23 @@ class Wire:
         with self.lock:
             if "quiet" in wish:
                 self.quiet = wish["quiet"] is True
-            for c in self.clients:
+            for c in self.clients.values():
                 c.put(wish)
 
     def join(self):
         news = queue.SimpleQueue()
         with self.lock:
-            news.put({"quiet": self.quiet})
-            self.clients.append(news)
-        return news
+            self.count += 1
+            client = str(self.count)
+            news.put({"client": client, "quiet": self.quiet})
+            self.clients[client] = news
+        return client, news
 
-    def leave(self, news):
+    def leave(self, client):
         with self.lock:
-            self.clients.remove(news)
-            left = len(self.clients)
-        if not left:
+            del self.clients[client]
+            shown = self.speaker == client
+        if shown:
             self.show(NOTHING)
 
 
@@ -141,19 +149,19 @@ class Handler(BaseHTTPRequestHandler):
         if not self.allowed(True):
             return
         size = int(self.headers.get("Content-Length") or 0)
-        if self.path != "/state" or not 0 < size <= MAX_BODY:
+        path, _, client = self.path.partition("?client=")
+        if path != "/state" or not 0 < size <= MAX_BODY:
             return self.send_error(400)
         try:
             now = state(json.loads(self.rfile.read(size)))
         except (ValueError, KeyError, TypeError, AttributeError):
             return self.send_error(400)
         self.head("text/plain", 204)
-        if self.wire.clients:
-            self.wire.show(now)
+        self.wire.show(now, client)
 
     def events(self):
         self.head("text/event-stream")
-        news = self.wire.join()
+        client, news = self.wire.join()
         try:
             while True:
                 try:
@@ -163,7 +171,7 @@ class Handler(BaseHTTPRequestHandler):
         except OSError:
             pass
         finally:
-            self.wire.leave(news)
+            self.wire.leave(client)
 
     def log_message(self, *args):
         pass

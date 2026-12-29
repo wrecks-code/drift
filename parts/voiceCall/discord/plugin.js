@@ -6,7 +6,7 @@
     const ADDRESS = "http://127.0.0.1:47816";
     const CHANGES = ["VOICE_STATE_UPDATES", "VOICE_CHANNEL_SELECT", "SPEAKING", "AUDIO_TOGGLE_SELF_MUTE", "AUDIO_TOGGLE_SELF_DEAF",
         "AUDIO_SET_SELF_MUTE", "AUDIO_SET_LOCAL_VOLUME", "AUDIO_TOGGLE_LOCAL_MUTE", "GUILD_MEMBER_UPDATE", "CHANNEL_UPDATES", "CONNECTION_OPEN"];
-    let events, timer, giveUp, last;
+    let events, client, timer, giveUp, last;
 
     const voice = () => S.MediaEngineStore.getSettings();
     const act = (type, more) => dispatcher.dispatch({ type, context: "default", ...more });
@@ -51,10 +51,10 @@
     function send() {
         timer = undefined;
         const now = JSON.stringify(state());
-        if (now === last || events.readyState !== EventSource.OPEN)
+        if (now === last || !client || events.readyState !== EventSource.OPEN)
             return;
         last = now;
-        fetch(ADDRESS + "/state", { method: "POST", body: now }).catch(() => last = undefined);
+        fetch(ADDRESS + "/state?client=" + client, { method: "POST", body: now }).catch(() => last = undefined);
     }
     // After Discord's stores took the change, and at most ten times a second.
     const changed = () => timer ??= setTimeout(send, 100);
@@ -87,11 +87,15 @@
             events = new EventSource(ADDRESS + "/events");
             events.onopen = () => {
                 clearTimeout(giveUp);
-                giveUp = last = undefined;
-                changed();
+                giveUp = undefined;
             };
             events.onmessage = e => {
                 const wish = JSON.parse(e.data);
+                if (wish.client) {
+                    client = wish.client;
+                    last = undefined;
+                    changed();
+                }
                 if ("quiet" in wish)
                     quiet(wish.quiet);
                 else
