@@ -12,9 +12,11 @@ Item {
 
     // Who reports the recordings: { screen, camera, mic } app name lists (tests hand in their own).
     property var source: Privacy
-    // Voice Call shows the microphone of the call it is in, muted or not: here it is left out.
+    // Voice Call says so while the user is muted in the call: then Discord's microphone, still open
+    // to Discord itself, is left out here.
     property bool callShown: DiscordCall.call !== null
-    readonly property var mics: (source?.mic ?? []).filter(n => !(callShown && Discord.isDiscord(n)))
+    property bool callMuted: callShown && (DiscordCall.mute || DiscordCall.deaf)
+    readonly property var mics: (source?.mic ?? []).filter(n => !(callMuted && Discord.isDiscord(n)))
     // The apps drift · Sound keeps silent while another one records (tests hand in their own).
     property var quiet: Audio.recordingApps.filter(a => DriftSession.value("quietMics", []).includes(a.key) && Audio.appMuted(a) && !(callShown && Discord.isDiscord(a.key))).map(a => a.name)
 

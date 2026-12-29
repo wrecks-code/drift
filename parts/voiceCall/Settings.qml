@@ -57,7 +57,7 @@ DriftPage {
 
     DriftCard {
         title: "Look"
-        DriftSelect { page: page; key: "faces"; description: "Next to your microphone; who talks has a ring" }
+        DriftSelect { page: page; key: "faces"; description: "Who talks has a ring" }
         DriftSlider { page: page; key: "most"; visible: page.v("faces") === "everyone"; description: "Whoever talks is always among them" }
     }
 }

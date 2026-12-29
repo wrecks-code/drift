@@ -2,14 +2,14 @@
 
 Reference for `parts/voiceCall/`.
 
-The Discord call you are in. **Pill**, only during a call: your microphone (struck through while muted, headphones struck through while deafened) and the others' faces; who talks is bright and has a ring. A middle click mutes. **Popout:** everybody in the call with how loud they are here, who talks and who is silent, and Mute, Deafen and Leave.
+The Discord call you are in. **Pill**, only during a call: everybody's face, yours first; who talks is bright and has a ring. While you are muted a struck-out microphone stands before them, while deafened struck-out headphones. A middle click mutes. **Popout:** everybody in the call with how loud they are here, who talks and who is silent, and Mute, Deafen and Leave.
 
 ## Settings
 
 The page (Voice Call in the settings app) and its keys in `driftVoiceCall`:
 
 - Discord: whether a client is connected and, until then, the plugin's address.
-- `faces`: `everyone` or `talking` (only who talks). Behaviour → Show "Compact" leaves only the microphone.
+- `faces`: `everyone` or `talking` (only who talks). With nobody talking, or with Behaviour → Show "Compact", your microphone stands alone.
 - `most`: how many faces the pill has at most; "+3" says how many more there are, and whoever talks takes a silent one's place.
 
 ## Files and units
@@ -30,7 +30,7 @@ The page (Voice Call in the settings app) and its keys in `driftVoiceCall`:
 ## Decisions
 
 - A plugin, because nothing else can say who talks: Discord gives its local RPC's voice part only to approved apps, and Legcord's D-Bus actions only toggle (#15).
-- The microphone stands in the pill, so Privacy Indicator leaves Discord's out while a call is shown.
+- An open microphone is Privacy Indicator's to show, a muted one this pill's: Privacy Indicator leaves Discord's out while you are muted there, so the two never say the opposite.
 - Sound's "While an app records" presses Discord's own mute too, without its sound, so the others in the call see it. Without the widget the microphone still goes silent, only the button stays.
 - The program's name has 15 characters, the kernel's limit: `drift update` finds the running one by it and restarts the bar when it changed.
 - The slider goes to 200% as in Discord and holds at 100%.

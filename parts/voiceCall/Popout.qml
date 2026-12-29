@@ -29,12 +29,13 @@ PopoutColumn {
     KeyedColumn {
         width: popout.width
         gap: Sizes.spaceXS
-        source: popout.call?.members ?? []
+        source: V.people(popout.call)
         key: m => m.id
 
         delegate: Item {
             id: row
             required property var modelData
+            objectName: modelData.id
             width: popout.width
             implicitHeight: Math.max(face.height, name.height)
             height: implicitHeight

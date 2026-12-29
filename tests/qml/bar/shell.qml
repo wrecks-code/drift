@@ -1221,20 +1221,26 @@ ShellRoot {
                         t.check("voice call: without a call there is no pill", !callSlot.pill.shown && callSlot.implicitWidth === 0, callSlot.implicitWidth);
                         fakeCall.call = fakeCall.people("Tami");
                     }], [() => callSlot.implicitWidth > 0 && t.byName(callSlot.pill, "face") !== null, () => {
-                        t.check("voice call: the others' faces, not one's own, with who talks", callSlot.pill.list.faces.map(m => m.id + m.talking).join() === "Nicofalse,Tamitrue", JSON.stringify(callSlot.pill.list));
+                        t.check("voice call: everybody's face, the user's first, with who talks", callSlot.pill.list.faces.map(m => m.id + m.talking).join() === "Mefalse,Nicofalse,Tamitrue", JSON.stringify(callSlot.pill.list));
                         const face = t.byName(callSlot.pill, "face");
-                        fakeCall.call = fakeCall.people("Nico");
+                        fakeCall.call = fakeCall.people("Me");
                         t.check("voice call: somebody starts to talk and the face is the same item, now ringed", t.byName(callSlot.pill, "face") === face && face.talking);
-                        fakeCall.deaf = fakeCall.mute = true;
-                        t.check("voice call: deafened, the headphones are struck through", t.byName(callSlot.pill, "own").silence === "deaf");
+                        t.check("voice call: not muted, no microphone", !t.byName(callSlot.pill, "own").shown);
+                        fakeCall.mute = true;
+                        t.check("voice call: muted, the struck-out microphone", t.byName(callSlot.pill, "own").shown && callSlot.pill.silence === "mute");
+                        fakeCall.deaf = true;
+                        t.check("voice call: deafened, the struck-out headphones", callSlot.pill.silence === "deaf");
                         callSlot.pill.quickAction();
                         callSlot.openPopout();
                         card.spec = strip.popout;
                     }], [() => t.byName(card.content.item, "volume") !== null, () => {
                         const p = card.content.item;
                         t.check("voice call popout: its heading is the channel", strip.popout.title === "Gaming", strip.popout.title);
-                        t.byName(p, "volume").moved(60);
-                        t.byName(p, "volume").moved(103);
+                        // The first row is the user's own, without a slider.
+                        const row = t.byName(p, "Nico");
+                        t.check("voice call popout: no slider for oneself", !t.byName(t.byName(p, "Me"), "volume").visible);
+                        t.byName(row, "volume").moved(60);
+                        t.byName(row, "volume").moved(103);
                         for (const b of ["mute", "deafen", "leave"])
                             t.byName(p, b).clicked();
                         t.check("voice call popout: volume, mute, deafen and leave reach Discord", fakeCall.did.join() === "mute,Nico 60,Nico 100,mute,deafen,leave", fakeCall.did.join());

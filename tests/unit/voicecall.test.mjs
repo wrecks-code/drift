@@ -12,17 +12,19 @@ const load = (path, names) => {
     vm.runInNewContext(source(path) + `\nthis.X = { ${names} };`, ctx);
     return ctx.X;
 };
-const V = load("parts/voiceCall/voicecall.js", "faces, silence, title, snap");
+const V = load("parts/voiceCall/voicecall.js", "people, faces, silence, title, snap");
 const D = load("kit/services/discordcall.js", "read, isDiscord, NOTHING");
 const plain = v => JSON.parse(JSON.stringify(v));
 
 const person = (id, talking = false, me = false) => ({ id, name: id, talking, me, mute: false, deaf: false, volume: 100 });
 const ids = r => r.faces.map(m => m.id).join("");
 
-test("faces: the others, never oneself, and how many are left out", () => {
-    const call = { name: "", members: ["a", "b", "c", "d"].map(i => person(i)).concat([person("me", true, true)]) };
-    assert.deepEqual([ids(V.faces(call, "everyone", 6)), V.faces(call, "everyone", 6).more], ["abcd", 0]);
-    assert.deepEqual([ids(V.faces(call, "everyone", 2)), V.faces(call, "everyone", 2).more], ["ab", 2]);
+test("faces: everybody, the user first, and how many are left out", () => {
+    const call = { name: "", members: ["a", "b", "c", "d"].map(i => person(i)).concat([person("M", false, true)]) };
+    assert.deepEqual([ids(V.faces(call, "everyone", 6)), V.faces(call, "everyone", 6).more], ["Mabcd", 0]);
+    assert.deepEqual([ids(V.faces(call, "everyone", 2)), V.faces(call, "everyone", 2).more], ["Ma", 3]);
+    call.members[3].talking = true;
+    assert.equal(ids(V.faces(call, "everyone", 2)), "Md");
     assert.equal(ids(V.faces(null, "everyone", 6)), "");
 });
 
