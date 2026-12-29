@@ -84,7 +84,7 @@ def skip_warning(what, skips):
 
 # The Python test files that take longest, in how many processes each runs: one file is one process
 # otherwise, and test_hypr.py alone took 50 s, longer than all the others together side by side.
-UNIT_PIECES = {"test_hypr.py": 8, "test_update.py": 6, "test_clip_share.py": 4, "test_screenshot.py": 3,
+UNIT_PIECES = {"test_hypr.py": 8, "test_update.py": 6, "test_clip_share.py": 4, "test_home_assistant.py": 4, "test_screenshot.py": 3,
                "test_games.py": 3, "test_displays.py": 3, "test_doctor_store.py": 2}
 # Every <n>th test of a file, from the <k>th: the pieces together are the whole file, whatever is in it.
 UNIT_PIECE = """import sys, unittest

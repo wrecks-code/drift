@@ -60,6 +60,7 @@ class World(threading.Thread):
         self.token = TOKEN
         self.known = True  # the device is there
         self.late = False  # confirmations come too late
+        self.broken = False  # events are not taken
         self.shown, self.next = {}, 1
 
     def run(self):
@@ -96,7 +97,7 @@ class World(threading.Thread):
 
     def webhook(self, _server, msg, path, _query):
         self.events.append((path, json.loads(msg.get_request_body().flatten().get_data())))
-        msg.set_status(200, None)
+        msg.set_status(502 if self.broken else 200, None)
 
     def websocket(self, _server, _msg, _path, conn):
         conn.connect("message", self.heard)
@@ -326,7 +327,7 @@ class Program(Desktop):
         self.start()
         w.push("Rain?", "Terrarium", tag="t", actions=[{"action": "RAIN", "title": "Rain now"}])
         i, _ = self.shows(summary="Terrarium")
-        w.do(lambda: w.server.disconnect())
+        w.broken = True
         w.press(i, "0")
         self.assertTrue(wait_for(lambda: any("Rain now" in n["summary"] for n in w.shown.values())), w.shown)
 
