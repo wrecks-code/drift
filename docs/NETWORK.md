@@ -21,13 +21,24 @@ As with any request, whoever answers sees your internet address. "Sent" says wha
 | where the checkout came from (`git`'s `origin`) | Updates | when you press "Check now" in Settings → Updates or run `drift update` | what `git fetch` sends | don't press it |
 | your own settings repo (`git`) | Settings sync | after a change and at login, only once you ran `drift settings sync --setup` | the settings you share between your machines | never set up unless you do it |
 | the machine you paired in the clipboard settings, in your home network | Clipboard | only with "Share with another machine" on (off by default) and one machine paired: one connection that stays open, tried again every 30 s at most while the other one is away; the machine that showed the code accepts it (below) | the text you copy, up to 1 MiB, encrypted; nothing a password manager marks as secret. While pairing also both machines' names | Settings → Screenshots & Clipboard → the switch, or Unpair |
+| `cdn.discordapp.com` | Voice Call | only while its widget is in the bar and you are in a call: the pictures of the people in it, the same ones Discord shows | nothing; Qt's own user agent | the widget out of the bar |
 | the address of a picture another program hands over | Media, Notifications | when a player names its cover, or a notification its picture, by a web address | nothing; Qt's own user agent | the player's or the app's settings |
 
 Drift also starts programs of the system that ask their own servers: every 4 hours `checkupdates` (the pacman mirrors) and `flatpak remote-ls` (your Flatpak remotes) count pending updates; `systemctl --user disable --now drift-sysupdates.timer` stops that. `apt list` and `fwupdmgr --no-metadata-check` read only what is on the disk.
 
 ## What listens
 
-One thing can, and only after you switched it on: Clipboard's `drift-clip-share` on TCP port 47017. It listens while a code is shown (five minutes at most), and on the machine that showed it for as long as sharing is on and a machine is paired. It binds to this machine's private IPv4 address on the network card of the default route, never to all addresses, and closes connections from outside that subnet unread. Everybody else gets no further than a TLS handshake without the key: no name, no answer. Nothing is announced or searched for in the network. How it is secured: [parts/clipboard/README.md](../parts/clipboard/README.md#sharing-with-another-machine).
+Two things can, and only after you switched them on.
+
+Voice Call's `drift-discord-call`, while its widget is in the bar: 127.0.0.1, port 47816, so nobody outside this machine reaches it. A plugin in your Discord client tells it who is in your call; a web page gets an answer only as Discord's own.
+
+Who may talk to `drift-discord-call` is told by the page a browser says it is:
+
+| Host | What it is |
+|---|---|
+| `discord.com`, `ptb.discord.com`, `canary.discord.com` | Discord's own page, the one its desktop clients show; Drift asks nothing there |
+
+Clipboard's `drift-clip-share` on TCP port 47017. It listens while a code is shown (five minutes at most), and on the machine that showed it for as long as sharing is on and a machine is paired. It binds to this machine's private IPv4 address on the network card of the default route, never to all addresses, and closes connections from outside that subnet unread. Everybody else gets no further than a TLS handshake without the key: no name, no answer. Nothing is announced or searched for in the network. How it is secured: [parts/clipboard/README.md](../parts/clipboard/README.md#sharing-with-another-machine).
 
 ## What opens in your browser
 

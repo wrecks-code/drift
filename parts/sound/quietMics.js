@@ -35,6 +35,11 @@ function step(ours, apps, rules) {
     return { ours: kept, mute: mute, unmute: unmute };
 }
 
+// The apps the rule keeps silent right now: the quiet ones that record while a leading one does.
+function silenced(apps, rules) {
+    return apps.some(a => roleOf(rules, a.key) === "leads") ? apps.filter(a => roleOf(rules, a.key) === "quiet") : [];
+}
+
 // The keys still ours once the apps recording now had SETTLE_MS: an app that is back and not muted
 // is done with. Not at once: a new stream shows unmuted for a moment before WirePlumber puts the
 // mute it remembers back on it.

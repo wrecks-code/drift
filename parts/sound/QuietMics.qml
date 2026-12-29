@@ -4,6 +4,7 @@ import "../../kit/qs"
 import "../../kit/services"
 import "../../kit/qs/settings.js" as DS
 import "defaults.js" as D
+import "../../kit/services/discordcall.js" as Discord
 import "quietMics.js" as Q
 
 // drift · Sound's "While an app records", run by the Drift bar (once, not per monitor): mutes the
@@ -22,6 +23,11 @@ Scope {
     readonly property var apps: live ? Audio.recordingApps.filter(a => a.nodes.every(n => n.ready)).map(a => ({ key: a.key, name: a.name, muted: Audio.appMuted(a) })) : []
     readonly property var watched: [live, apps, conf.whileRecording]
     onWatchedChanged: Qt.callLater(run)
+
+    // With Voice Call in the bar Discord's own mute goes along, so its button and the others in the
+    // call see it.
+    readonly property bool discordQuiet: Q.silenced(apps, conf.whileRecording).some(a => Discord.isDiscord(a.key))
+    onDiscordQuietChanged: DiscordCall.quiet = discordQuiet
 
     function run() {
         if (!live || apps.length === 0)

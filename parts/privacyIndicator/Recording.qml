@@ -3,6 +3,7 @@ import Quickshell
 import "../../kit/services"
 import "../../kit/qs"
 import "../../kit/motion"
+import "../../kit/services/discordcall.js" as Discord
 
 // drift · Privacy Indicator's data: what is recording (the Privacy service: screen, camera and
 // microphone, always all three) and what the capsule shows. Shared by the pill and the app list.
@@ -11,11 +12,18 @@ Item {
 
     // Who reports the recordings: { screen, camera, mic } app name lists (tests hand in their own).
     property var source: Privacy
+    // Voice Call shows the microphone of the call it is in, muted or not: here it is left out.
+    property bool callShown: DiscordCall.call !== null
+    readonly property var mics: (source?.mic ?? []).filter(n => !(callShown && Discord.isDiscord(n)))
     // The apps drift · Sound keeps silent while another one records (tests hand in their own).
-    property var quiet: Audio.recordingApps.filter(a => DriftSession.value("quietMics", []).includes(a.key) && Audio.appMuted(a)).map(a => a.name)
+    property var quiet: Audio.recordingApps.filter(a => DriftSession.value("quietMics", []).includes(a.key) && Audio.appMuted(a) && !(callShown && Discord.isDiscord(a.key))).map(a => a.name)
+
+    function using(kind) {
+        return kind === "mic" ? mics : source?.[kind] ?? [];
+    }
 
     readonly property var watched: ["screen", "camera", "mic"]
-    readonly property var current: watched.filter(k => (source?.[k] ?? []).length > 0).concat(quiet.length > 0 ? ["quiet"] : [])
+    readonly property var current: watched.filter(k => using(k).length > 0).concat(quiet.length > 0 ? ["quiet"] : [])
 
     // Shown state: appears at once, disappears only after 800 ms without use, so a stream
     // renegotiating (a few ms unlinked) doesn't make the capsule flicker.
@@ -54,7 +62,7 @@ Item {
         const labels = { screen: "Screen", camera: "Camera", mic: "Microphone" };
         const by = new Map();
         for (const kind of watched)
-            for (const name of source?.[kind] ?? []) {
+            for (const name of using(kind)) {
                 const r = by.get(name) ?? { name: name, kinds: [] };
                 r.kinds.push(labels[kind]);
                 by.set(name, r);

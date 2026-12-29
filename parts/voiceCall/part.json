@@ -1,0 +1,14 @@
+{
+    "kind": "widget",
+    "name": "Voice Call",
+    "what": "Who is in your Discord call and who talks, with everybody's volume in the popout",
+    "icon": "forum",
+    "store": "driftVoiceCall",
+    "display": true,
+    "helpers": ["drift-discord-call"],
+    "needs": ["wl-clipboard"],
+    "settings": {
+        "faces": {"label": "Faces", "options": [{"value": "everyone", "label": "Everyone"}, {"value": "talking", "label": "Who talks"}]},
+        "most": {"label": "At most", "min": 2, "max": 12}
+    }
+}

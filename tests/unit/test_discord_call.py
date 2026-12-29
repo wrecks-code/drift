@@ -1,0 +1,96 @@
+"""drift-discord-call with a stand-in Discord client: what reaches the bar, what reaches the client,
+and who is turned away.
+Run: python3 -m unittest discover -s tests/unit -p 'test_*.py'"""
+import json
+import os
+import socket
+import subprocess
+import tempfile
+import time
+import unittest
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+PROGRAM = Path(__file__).parents[2] / "parts/voiceCall/drift-discord-call"
+DISCORD = {"Origin": "https://discord.com"}
+SAID = {"mute": True, "deaf": False, "call": {"name": "Gaming", "members": [
+    {"id": "1", "name": "Tami", "avatar": "https://cdn.discordapp.com/avatars/1/a.png", "talking": True, "volume": 79.6},
+    {"id": "2", "name": "Benno", "avatar": "https://example.com/a.png", "mute": True, "volume": 900}]}}
+
+
+class DiscordCall(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            self.port = s.getsockname()[1]
+        self.p = subprocess.Popen([str(PROGRAM)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+                                  env={**os.environ, "XDG_RUNTIME_DIR": self.dir.name, "DRIFT_DISCORD_CALL_PORT": str(self.port)})
+        self.addCleanup(self.stop)
+        self.assertEqual(self.line(), {"connected": False, "mute": False, "deaf": False, "call": None})
+        for _ in range(100):
+            with socket.socket() as s:
+                if s.connect_ex(("127.0.0.1", self.port)) == 0:
+                    return
+            time.sleep(0.05)
+
+    def stop(self):
+        self.p.stdin.close()
+        self.p.wait(5)
+        self.p.stdout.close()
+
+    def line(self):
+        return json.loads(self.p.stdout.readline())
+
+    def ask(self, path, headers=None, data=None):
+        return urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{self.port}{path}", data, headers or {}), timeout=5)
+
+    def refused(self, *args, **kw):
+        with self.assertRaises(urllib.error.HTTPError) as e:
+            self.ask(*args, **kw)
+        e.exception.close()
+        return e.exception.code
+
+    def wish(self, stream):
+        for raw in stream:
+            if raw.startswith(b"data: "):
+                return json.loads(raw[6:])
+
+    def tell(self, wish):
+        self.p.stdin.write(json.dumps(wish) + "\n")
+        self.p.stdin.flush()
+
+    def test_state_goes_out_and_wishes_go_in(self):
+        self.tell({"quiet": True})
+        time.sleep(0.1)
+        with self.ask("/events", DISCORD) as events:
+            self.assertEqual(self.wish(events), {"quiet": True})
+            self.ask("/state", DISCORD, json.dumps(SAID).encode()).close()
+            now = self.line()
+            self.assertEqual((now["connected"], now["mute"], now["call"]["name"]), (True, True, "Gaming"))
+            tami, benno = now["call"]["members"]
+            self.assertEqual((tami["talking"], tami["volume"], tami["avatar"]), (True, 80, SAID["call"]["members"][0]["avatar"]))
+            self.assertEqual((benno["mute"], benno["volume"], benno["avatar"]), (True, 200, ""))
+            self.assertEqual(json.loads((Path(self.dir.name) / "drift/discord-call/status.json").read_text()), {"connected": True})
+            self.tell({"do": "volume", "id": "1", "volume": 50})
+            self.assertEqual(self.wish(events), {"do": "volume", "id": "1", "volume": 50})
+
+    def test_other_pages_are_refused(self):
+        for headers in ({"Origin": "https://example.com"}, {}):
+            self.assertEqual(self.refused("/events", headers), 403)
+            self.assertEqual(self.refused("/state", headers, b"{}"), 403)
+        self.assertEqual(self.refused("/plugin.js", {"Origin": "https://example.com"}), 403)
+        self.assertEqual(self.refused("/../part.json", DISCORD), 404)
+        self.assertEqual(self.refused("/state", DISCORD, b'{"call": {"members": [1]}}'), 400)
+
+    def test_plugin_is_served(self):
+        with self.ask("/plugin.json", DISCORD) as r:
+            self.assertEqual(json.load(r)["name"], "Drift Voice Call")
+        with self.ask("/plugin.js") as r:
+            self.assertIn(b"shelter", r.read())
+
+
+if __name__ == "__main__":
+    unittest.main()

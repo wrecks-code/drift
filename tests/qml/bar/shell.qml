@@ -9,6 +9,7 @@ import qs.bar
 import "parts/bar/defaults.js" as BarD
 import "parts/nextMeeting/defaults.js" as MeetD
 import "parts/media/defaults.js" as MediaD
+import "parts/voiceCall/defaults.js" as CallD
 import "parts/quickSettings/defaults.js" as QuickD
 import "parts/quickSettings/quick.js" as QuickQ
 import "kit/qs/settings.js" as QuickDS
@@ -404,6 +405,28 @@ ShellRoot {
             strip: strip
             slotId: "media"
             def: ({ url: Qt.resolvedUrl("parts/media/Widget.qml"), store: "driftMedia", defaults: MediaD.defaults, builtin: true })
+        }
+        // drift · Voice Call, the real widget, with a stand-in for what Discord says.
+        Slot {
+            id: callSlot
+            strip: strip
+            slotId: "voiceCall"
+            def: ({ url: Qt.resolvedUrl("parts/voiceCall/Widget.qml"), store: "driftVoiceCall", defaults: CallD.defaults, builtin: true })
+        }
+        QtObject {
+            id: fakeCall
+            property bool connected: true
+            property bool mute: false
+            property bool deaf: false
+            property var call: null
+            property var did: []
+            function toggleMute() { did.push("mute"); }
+            function toggleDeaf() { did.push("deafen"); }
+            function leave() { did.push("leave"); }
+            function setVolume(id, percent) { did.push(id + " " + percent); }
+            function people(talking) {
+                return { name: "Gaming", members: ["Nico", "Tami", "Me"].map(n => ({ id: n, name: n, avatar: "", me: n === "Me", mute: false, deaf: false, talking: n === talking, volume: 100 })) };
+            }
         }
         Component {
             id: fakePlayer
@@ -1192,6 +1215,33 @@ ShellRoot {
                         mediaSlot.pill.media.player = null;
                     }], [() => !mediaSlot.pill.shown && mediaSlot.implicitWidth === 0, () => {
                         t.check("media: the players gone, the pill goes", !mediaSlot.pill.shown && mediaSlot.implicitWidth === 0, mediaSlot.implicitWidth);
+                        // drift · Voice Call: no call, no pill.
+                        callSlot.pill.source = fakeCall;
+                    }], [() => !callSlot.pill.shown && callSlot.implicitWidth === 0, () => {
+                        t.check("voice call: without a call there is no pill", !callSlot.pill.shown && callSlot.implicitWidth === 0, callSlot.implicitWidth);
+                        fakeCall.call = fakeCall.people("Tami");
+                    }], [() => callSlot.implicitWidth > 0 && t.byName(callSlot.pill, "face") !== null, () => {
+                        t.check("voice call: the others' faces, not one's own, with who talks", callSlot.pill.list.faces.map(m => m.id + m.talking).join() === "Nicofalse,Tamitrue", JSON.stringify(callSlot.pill.list));
+                        const face = t.byName(callSlot.pill, "face");
+                        fakeCall.call = fakeCall.people("Nico");
+                        t.check("voice call: somebody starts to talk and the face is the same item, now ringed", t.byName(callSlot.pill, "face") === face && face.talking);
+                        fakeCall.deaf = fakeCall.mute = true;
+                        t.check("voice call: deafened, the headphones are struck through", t.byName(callSlot.pill, "own").silence === "deaf");
+                        callSlot.pill.quickAction();
+                        callSlot.openPopout();
+                        card.spec = strip.popout;
+                    }], [() => t.byName(card.content.item, "volume") !== null, () => {
+                        const p = card.content.item;
+                        t.check("voice call popout: its heading is the channel", strip.popout.title === "Gaming", strip.popout.title);
+                        t.byName(p, "volume").moved(60);
+                        t.byName(p, "volume").moved(103);
+                        for (const b of ["mute", "deafen", "leave"])
+                            t.byName(p, b).clicked();
+                        t.check("voice call popout: volume, mute, deafen and leave reach Discord", fakeCall.did.join() === "mute,Nico 60,Nico 100,mute,deafen,leave", fakeCall.did.join());
+                        fakeCall.call = null;
+                        strip.closePopout();
+                    }], [() => !callSlot.pill.shown && callSlot.implicitWidth === 0, () => {
+                        t.check("voice call: hung up, the pill goes", !callSlot.pill.shown && callSlot.implicitWidth === 0, callSlot.implicitWidth);
                         // Everything off by default: shown, in place, full opacity.
                         t.check("burn-in: off by default", BarD.defaults.hideMode === "never" && !BarD.defaults.pixelShift && !BarD.defaults.dimIdle && guard.shown && guard.offset.x === 0 && guard.offset.y === 0 && guard.opacity === 1);
                         // The delays keep today's times.

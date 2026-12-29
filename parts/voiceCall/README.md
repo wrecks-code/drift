@@ -1,0 +1,35 @@
+# Voice Call
+
+Reference for `parts/voiceCall/`.
+
+The Discord call you are in. **Pill**, only during a call: your microphone (struck through while muted, headphones struck through while deafened) and the others' faces; who talks is bright and has a ring. A middle click mutes. **Popout:** everybody in the call with how loud they are here, who talks and who is silent, and Mute, Deafen and Leave.
+
+## Settings
+
+The page (Voice Call in the settings app) and its keys in `driftVoiceCall`:
+
+- Discord: whether a client is connected and, until then, the plugin's address.
+- `faces`: `everyone` or `talking` (only who talks). Behaviour → Show "Compact" leaves only the microphone.
+- `most`: how many faces the pill has at most; "+3" says how many more there are, and whoever talks takes a silent one's place.
+
+## Files and units
+
+- `discord/plugin.js` and `plugin.json`: a plugin for [Shelter](https://github.com/uwu/shelter), the mod built into Legcord. It is added once by the address `http://127.0.0.1:47816/` and switched on in Discord's settings. It reads Discord's own stores and dispatches its actions. Shelter loads it anew at Discord's start when `hash` in `plugin.json` has changed.
+- `$XDG_RUNTIME_DIR/drift/discord-call/status.json`: whether a client is connected, for the settings page.
+
+## Programs
+
+`drift-discord-call` runs while the widget is in the bar, started by `kit/services/DiscordCall.qml`. It serves the plugin, takes what it says (`POST /state`) and sends it the user's wishes (`GET /events`). It listens on 127.0.0.1 and refuses every web page but Discord's: [NETWORK.md](../../docs/NETWORK.md#what-listens).
+
+## Tests
+
+- `tests/unit/test_discord_call.py`: the program with a stand-in client.
+- `tests/qml/bar/shell.qml`: the pill and the popout with a stand-in call.
+- `tests/unit/voicecall.test.mjs`: the pill's faces, and the plugin with stand-in Discord stores.
+
+## Decisions
+
+- A plugin, because nothing else can say who talks: Discord gives its local RPC's voice part only to approved apps, and Legcord's D-Bus actions only toggle (#15).
+- The microphone stands in the pill, so Privacy Indicator leaves Discord's out while a call is shown.
+- Sound's "While an app records" presses Discord's own mute too, without its sound, so the others in the call see it. Without the widget the microphone still goes silent, only the button stays.
+- The slider goes to 200% as in Discord and holds at 100%.

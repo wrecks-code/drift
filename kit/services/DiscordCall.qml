@@ -1,0 +1,57 @@
+pragma Singleton
+import QtQuick
+import Quickshell.Io
+import "../qs"
+import "discordcall.js" as D
+
+// The call in Discord, as drift-discord-call (the Voice Call part) hears it from its plugin there:
+// who is in it, who talks, whether the user is muted; and the user's wishes back. Runs while Voice
+// Call holds it, one per bar process. `call` is null without a call or a connected client.
+RefCounted {
+    id: root
+
+    property bool connected: false
+    property bool mute: false
+    property bool deaf: false
+    property var call: null
+    // Discord's own mute, pressed without a sound while another app records (drift · Sound,
+    // "While an app records"); a mute of the user's own is left alone.
+    property bool quiet: false
+    onQuietChanged: send({ quiet: quiet })
+
+    function send(wish) {
+        if (wire.running)
+            wire.write(JSON.stringify(wish) + "\n");
+    }
+    function toggleMute() {
+        send({ do: "mute" });
+    }
+    function toggleDeaf() {
+        send({ do: "deafen" });
+    }
+    function leave() {
+        send({ do: "leave" });
+    }
+    function setVolume(id, percent) {
+        send({ do: "volume", id: id, volume: percent });
+    }
+
+    function take(now) {
+        connected = now.connected;
+        mute = now.mute;
+        deaf = now.deaf;
+        call = now.call;
+    }
+
+    Watch {
+        id: wire
+        wanted: root.active
+        command: [Paths.tool("drift-discord-call")]
+        stdinEnabled: true
+        stdout: SplitParser {
+            onRead: line => root.take(D.read(line))
+        }
+        onStarted: root.send({ quiet: root.quiet })
+        onExited: root.take(D.NOTHING)
+    }
+}

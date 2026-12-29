@@ -1,0 +1,204 @@
+#!/usr/bin/python3
+"""drift-discord-call: the wire between Drift and the Discord client, for Voice Call.
+
+  drift-discord-call
+
+A small plugin (parts/voiceCall/discord/) runs in a Discord client with the Shelter mod (Legcord has
+it built in). It is added there once by this program's address, http://127.0.0.1:47816/. The plugin
+says who is in the call; this program prints that for the bar, and hands the bar's wishes back.
+
+  out  {"connected": true, "mute": false, "deaf": false, "call": null}
+       "call": {"name": "…", "members": [{"id", "name", "avatar", "me", "mute", "deaf", "talking", "volume"}]}
+  in   {"quiet": true}                       mute without a sound until it is false again; a mute or
+                                             deafen of the user's own is left alone
+       {"do": "mute"} "deafen" "leave"       as the buttons in Discord
+       {"do": "volume", "id": "…", "volume": 80}   how loud one person is here, 0 to 200
+
+Listens on 127.0.0.1 only and answers no web page but Discord's (the Origin every browser sends).
+It exits when stdin closes. $XDG_RUNTIME_DIR/drift/discord-call/status.json says whether a client is
+connected, for the settings page.
+"""
+from functools import partial
+import json
+import os
+import queue
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+HERE = Path(os.path.realpath(__file__)).parent
+sys.path.insert(0, str(HERE.parents[1] / "bin"))
+from drift_lib.helpers import check_args, write_atomic  # noqa: E402
+from drift_lib.helpers import log as drift_log  # noqa: E402
+from drift_lib.paths import RUNTIME  # noqa: E402
+
+PORT = int(os.environ.get("DRIFT_DISCORD_CALL_PORT") or 47816)
+STATUS = RUNTIME / "drift" / "discord-call" / "status.json"
+ORIGINS = ("https://discord.com", "https://ptb.discord.com", "https://canary.discord.com")
+FILES = {"plugin.json": "application/json", "plugin.js": "text/javascript"}
+PICTURES = "https://cdn.discordapp.com/"
+MAX_BODY = 256 * 1024
+MAX_MEMBERS = 100
+NOTHING = {"connected": False, "mute": False, "deaf": False, "call": None}
+log = partial(drift_log, "drift-discord-call")
+
+
+def member(m):
+    """One person of the call, only the fields the bar reads and each of its type."""
+    avatar = str(m.get("avatar") or "")
+    return {
+        "id": str(m["id"])[:32],
+        "name": str(m.get("name") or "")[:64],
+        "avatar": avatar if avatar.startswith(PICTURES) else "",
+        **{k: m.get(k) is True for k in ("me", "mute", "deaf", "talking")},
+        "volume": max(0, min(200, round(float(m.get("volume", 100))))),
+    }
+
+
+def state(said):
+    """What the plugin said as the line for the bar. ValueError, KeyError, TypeError: not from it."""
+    call = said.get("call")
+    return {
+        "connected": True,
+        "mute": said.get("mute") is True,
+        "deaf": said.get("deaf") is True,
+        "call": call and {"name": str(call.get("name") or "")[:100], "members": [member(m) for m in call["members"][:MAX_MEMBERS]]},
+    }
+
+
+class Wire:
+    """The state towards the bar and the clients that listen."""
+
+    def __init__(self, out):
+        self.out = out
+        self.lock = threading.Lock()
+        self.clients = []
+        self.quiet = False
+        self.shown = None
+
+    def show(self, now):
+        with self.lock:
+            if now == self.shown:
+                return
+            if self.shown is None or now["connected"] != self.shown["connected"]:
+                write_atomic(STATUS, json.dumps({"connected": now["connected"]}))
+            self.shown = now
+            print(json.dumps(now), file=self.out, flush=True)
+
+    def tell(self, wish):
+        with self.lock:
+            if "quiet" in wish:
+                self.quiet = wish["quiet"] is True
+            for c in self.clients:
+                c.put(wish)
+
+    def join(self):
+        news = queue.SimpleQueue()
+        with self.lock:
+            news.put({"quiet": self.quiet})
+            self.clients.append(news)
+        return news
+
+    def leave(self, news):
+        with self.lock:
+            self.clients.remove(news)
+            left = len(self.clients)
+        if not left:
+            self.show(NOTHING)
+
+
+class Handler(BaseHTTPRequestHandler):
+    wire = None
+
+    def allowed(self, needed):
+        origin = self.headers.get("Origin")
+        if origin in ORIGINS or (origin is None and not needed):
+            return True
+        self.send_error(403)
+        return False
+
+    def head(self, kind, code=200):
+        self.send_response(code)
+        self.send_header("Content-Type", kind)
+        self.send_header("Access-Control-Allow-Origin", self.headers.get("Origin") or ORIGINS[0])
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+
+    def do_GET(self):
+        path = self.path.split("?")[0].strip("/")
+        if path == "events":
+            if self.allowed(True):
+                self.events()
+        elif path not in FILES:
+            self.send_error(404)
+        elif self.allowed(False):
+            self.head(FILES[path])
+            self.wfile.write((HERE / "discord" / path).read_bytes())
+
+    def do_POST(self):
+        if not self.allowed(True):
+            return
+        size = int(self.headers.get("Content-Length") or 0)
+        if self.path != "/state" or not 0 < size <= MAX_BODY:
+            return self.send_error(400)
+        try:
+            now = state(json.loads(self.rfile.read(size)))
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return self.send_error(400)
+        self.head("text/plain", 204)
+        if self.wire.clients:
+            self.wire.show(now)
+
+    def events(self):
+        self.head("text/event-stream")
+        news = self.wire.join()
+        try:
+            while True:
+                try:
+                    self.wfile.write(f"data: {json.dumps(news.get(timeout=10))}\n\n".encode())
+                except queue.Empty:
+                    self.wfile.write(b":\n\n")  # a client that is gone is noticed by the next write
+        except OSError:
+            pass
+        finally:
+            self.wire.leave(news)
+
+    def log_message(self, *args):
+        pass
+
+
+def serve(wire):
+    Handler.wire = wire
+    said = False
+    while True:
+        try:
+            server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+            break
+        except OSError as e:
+            if not said:
+                log(f"port {PORT}: {e.strerror}; tried again every 2 s")
+                said = True
+            time.sleep(2)
+    server.daemon_threads = True
+    server.serve_forever()
+
+
+def main():
+    check_args(sys.argv[1:], __doc__, [[]])
+    wire = Wire(sys.stdout)
+    wire.show(NOTHING)
+    threading.Thread(target=serve, args=(wire,), daemon=True).start()
+    for line in sys.stdin:
+        try:
+            wish = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(wish, dict):
+            wire.tell(wish)
+    STATUS.unlink(missing_ok=True)
+
+
+if __name__ == "__main__":
+    main()

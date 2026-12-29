@@ -35,6 +35,7 @@ What a part is made of, the parts table, each part's own reference, how parts ta
 | Running Tasks | Long jobs that run (builds, downloads, coding agents), and which of them waits for you or is finished; a click goes to its window. `drift-task` says what runs: it wraps a command or is called from a program's hook | Running Tasks | `parts/runningTasks/` | in the Drift bar |
 | Time | Time at the exact screen centre | Time | `parts/time/` | in the Drift bar |
 | Update News | Pending system updates and a restart they need (drift-sysupdates, Settings → Updates), and what the last update brought where a script writes that down (its news file is in the README) | Update News | `parts/updateNews/` | in the Drift bar |
+| Voice Call | Who is in your Discord call and who talks, with everybody's volume in the popout | Voice Call | `parts/voiceCall/` | in the Drift bar |
 | Weather & Moon | Temperature, moon phase on clear nights, sky popout | Weather & Moon | `parts/weatherMoon/` | in the Drift bar |
 | Window Title | Focused window per monitor | Window Title | `parts/windowTitle/` | in the Drift bar |
 | Work Time | Time left to today's target hours, or overtime, from a time-tracking file; a cup during a break | Work Time | `parts/workTime/` | in the Drift bar |
@@ -147,6 +148,7 @@ Every README has the same outline, so "settings", "keys" or "files" are in the s
 - [Time](../parts/time/README.md)
 - [Update News](../parts/updateNews/README.md)
 - [Updates](../parts/updates/README.md)
+- [Voice Call](../parts/voiceCall/README.md)
 - [Wallpaper](../parts/wallpaper/README.md)
 - [Weather & Moon](../parts/weatherMoon/README.md)
 - [Window Rules](../parts/rules/README.md)

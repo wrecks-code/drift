@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
 const ctx = {};
-vm.runInNewContext(readFileSync(new URL("../../parts/sound/quietMics.js", import.meta.url), "utf8").replace(/^\.pragma library\s*$/m, "") + "\nthis.Q = { step, settled, remember, rows, withRole, KEPT };", ctx);
+vm.runInNewContext(readFileSync(new URL("../../parts/sound/quietMics.js", import.meta.url), "utf8").replace(/^\.pragma library\s*$/m, "") + "\nthis.Q = { step, settled, remember, rows, withRole, silenced, KEPT };", ctx);
 const Q = ctx.Q;
 const plain = v => JSON.parse(JSON.stringify(v));
 
@@ -92,4 +92,9 @@ test("picking a role adds, changes and removes the rule", () => {
     assert.equal(added.length, 3);
     assert.equal(Q.withRole(added, row, "leads")[2].role, "leads");
     assert.deepEqual(plain(Q.withRole(added, row, "")), RULES);
+});
+
+test("silenced: the quiet apps that record while a leading one does", () => {
+    assert.deepEqual(plain(Q.silenced([app("dictation"), app("chat"), app("zoo")], RULES)).map(a => a.key), ["chat"]);
+    assert.deepEqual(plain(Q.silenced([app("chat")], RULES)), []);
 });

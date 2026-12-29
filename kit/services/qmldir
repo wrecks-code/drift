@@ -8,6 +8,7 @@ singleton CalendarFeed 1.0 CalendarFeed.qml
 CalendarFeedProblem 1.0 CalendarFeedProblem.qml
 CalendarFeedState 1.0 CalendarFeedState.qml
 CaptureFrames 1.0 CaptureFrames.qml
+singleton DiscordCall 1.0 DiscordCall.qml
 singleton IssOrbit 1.0 IssOrbit.qml
 singleton Media 1.0 Media.qml
 singleton Network 1.0 Network.qml
