@@ -85,9 +85,6 @@ class DiscordCall(unittest.TestCase):
             me = self.wish(events)["client"]
             self.ask(f"/state?client={me}", DISCORD, json.dumps(SAID).encode()).close()
             self.assertEqual(self.line()["call"]["name"], "Gaming")
-        for _ in range(4):  # the program notices at a write
-            self.tell({"quiet": True})
-            time.sleep(0.05)
         self.assertEqual((self.line()["connected"], self.p.poll()), (False, None))
         self.ask(f"/state?client={me}", DISCORD, json.dumps(SAID).encode()).close()
         self.assertEqual(json.loads((Path(self.dir.name) / "drift/discord-call/status.json").read_text()), {"connected": False})

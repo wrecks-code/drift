@@ -22,6 +22,7 @@ from functools import partial
 import json
 import os
 import queue
+import socket
 import sys
 import threading
 import time
@@ -165,13 +166,21 @@ class Handler(BaseHTTPRequestHandler):
         try:
             while True:
                 try:
-                    self.wfile.write(f"data: {json.dumps(news.get(timeout=10))}\n\n".encode())
+                    self.wfile.write(f"data: {json.dumps(news.get(timeout=1))}\n\n".encode())
                 except queue.Empty:
-                    self.wfile.write(b":\n\n")  # a client that is gone is noticed by the next write
+                    if self.gone():
+                        break
         except OSError:
             pass
         finally:
             self.wire.leave(client)
+
+    def gone(self):
+        """Whether the other end hung up: writing tells only at the second try."""
+        try:
+            return self.connection.recv(1, socket.MSG_PEEK | socket.MSG_DONTWAIT) == b""
+        except BlockingIOError:
+            return False
 
     def log_message(self, *args):
         pass
