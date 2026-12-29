@@ -174,7 +174,9 @@ Scope {
         return out.slice(0, 3);
     }
 
-    // Open windows, so "ghostty" offers the running one as well as a new instance.
+    // Open windows. Those of the app the query finds first (`main`) come before the apps, so "ghostty"
+    // jumps to the running one; a word in some other window's title never outranks an app. A game can
+    // run under its store's class: its title is then the app's name.
     readonly property var windowHits: {
         if (bang || ql === "" || Config.windowResults <= 0)
             return [];
@@ -192,11 +194,12 @@ Scope {
                 t: t,
                 e: e,
                 appId: appId,
+                main: apps.length > 0 ? [e?.name, t.title].includes(apps[0].name) : !e && nameScore(appId, ql) > 0,
                 score: s,
                 recent: t.lastIpcObject?.focusHistoryID ?? 999
             });
         }
-        out.sort((a, b) => b.score - a.score || a.recent - b.recent);
+        out.sort((a, b) => b.main - a.main || b.score - a.score || a.recent - b.recent);
         return out.slice(0, Config.windowResults);
     }
 
@@ -389,6 +392,14 @@ Scope {
         return null;
     }
 
+    function windowItem(w) {
+        return {
+            title: w.t.title || w.e?.name || w.appId,
+            sub: (w.e?.name ?? w.appId) + "  ·  workspace " + (w.t.lastIpcObject?.workspace?.name ?? "?") + (l.monitors[w.t.lastIpcObject?.monitor] ? "  ·  " + l.monitors[w.t.lastIpcObject.monitor].name : ""),
+            icon: w.e?.icon ?? w.appId,
+            run: () => l.focusLater(w.t)
+        };
+    }
     function appItem(e, hasWindow) {
         return {
             title: e.name,
@@ -516,13 +527,8 @@ Scope {
         // "=" asks for the calculator alone.
         if (calc?.explicit)
             return out;
-        for (const w of windowHits)
-            add("Windows", {
-                title: w.t.title || w.e?.name || w.appId,
-                sub: (w.e?.name ?? w.appId) + "  ·  workspace " + (w.t.lastIpcObject?.workspace?.name ?? "?") + (l.monitors[w.t.lastIpcObject?.monitor] ? "  ·  " + l.monitors[w.t.lastIpcObject.monitor].name : ""),
-                icon: w.e?.icon ?? w.appId,
-                run: () => l.focusLater(w.t)
-            });
+        for (const w of windowHits.filter(w => w.main))
+            add("Windows", windowItem(w));
         const openIds = windowHits.map(w => w.e?.id);
         for (const e of apps)
             add("Apps", appItem(e, openIds.includes(e.id)));
@@ -532,6 +538,8 @@ Scope {
             add("System", systemItem(a));
         for (const it of settingsHits)
             add("Settings", settingItem(it));
+        for (const w of windowHits.filter(w => !w.main))
+            add("Windows", windowItem(w));
         if (!bang && ql.length >= 3 && Config.fileResults > 0)
             for (const p of fileHits)
                 add("Files", fileItem(p));
