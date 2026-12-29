@@ -2,7 +2,7 @@
 
 Reference for `parts/voiceCall/`.
 
-The Discord call you are in. **Pill**, only during a call: everybody's face, yours first; who talks is bright and has a ring. While you are muted a struck-out microphone stands before them, while deafened struck-out headphones. A middle click mutes. **Popout:** everybody in the call with how loud they are here, who talks and who is silent, and Mute, Deafen and Leave.
+The Discord call you are in. **Pill**, only during a call: everybody's face, yours first; who talks is bright and has a ring. While you are muted a struck-out microphone stands before them, while deafened struck-out headphones. A middle click mutes. **Popout**, in the shape of the volume icon's: on top your picture, the channel and round buttons for Mute, Deafen and Leave, under it a pill per person that is how loud they are here. The ring says who talks, a mark on the picture who is silent; a click on the picture silences that person for you alone, another brings the volume back.
 
 ## Settings
 
@@ -33,4 +33,4 @@ The page (Voice Call in the settings app) and its keys in `driftVoiceCall`:
 - An open microphone is Privacy Indicator's to show, a muted one this pill's: Privacy Indicator leaves Discord's out while you are muted there, so the two never say the opposite.
 - Sound's "While an app records" presses Discord's own mute too, without its sound, so the others in the call see it. Without the widget the microphone still goes silent, only the button stays.
 - The program's name has 15 characters, the kernel's limit: `drift update` finds the running one by it and restarts the bar when it changed.
-- The slider goes to 200% as in Discord and holds at 100%.
+- A pill goes to 200% as in Discord, so 100% is half full, and it holds there.

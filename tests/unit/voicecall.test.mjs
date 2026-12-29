@@ -12,7 +12,7 @@ const load = (path, names) => {
     vm.runInNewContext(source(path) + `\nthis.X = { ${names} };`, ctx);
     return ctx.X;
 };
-const V = load("parts/voiceCall/voicecall.js", "people, faces, silence, title, snap");
+const V = load("parts/voiceCall/voicecall.js", "people, faces, silence, snap");
 const D = load("kit/services/discordcall.js", "read, isDiscord, NOTHING");
 const plain = v => JSON.parse(JSON.stringify(v));
 
@@ -36,8 +36,6 @@ test("faces: whoever talks is among them, in a silent one's place", () => {
 });
 
 test("heading, silence and the slider's hold", () => {
-    assert.equal(V.title({ name: "Gaming", members: [] }), "Gaming");
-    assert.equal(V.title({ name: "", members: [person("Tami"), person("Nico"), person("x", false, true)] }), "Tami, Nico");
     assert.deepEqual([V.silence({ mute: true, deaf: true }), V.silence({ mute: true }), V.silence({})], ["deaf", "mute", ""]);
     assert.deepEqual([V.snap(96), V.snap(104.6), V.snap(80.4), V.snap(0)], [100, 100, 80, 0]);
 });

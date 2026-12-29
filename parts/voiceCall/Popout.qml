@@ -2,113 +2,126 @@ import QtQuick
 import "../../kit/qs"
 import "voicecall.js" as V
 
-// drift · Voice Call's popout: everybody in the call with how loud they are here, who talks and who
-// is silent, and the user's own buttons. Host-free: the call comes in as `source`.
-PopoutColumn {
+// drift · Voice Call's popout, in the shape of the volume icon's (DropRows): on top the user with
+// the channel's name and their own buttons, under it everybody else, each pill how loud they are
+// here. The ring says who talks, the mark on the picture who is silent; a click on the picture
+// silences somebody for the user alone. Host-free: the call comes in as `discord`.
+DropRows {
     id: popout
 
-    property var source: null
-    readonly property var call: source?.call ?? null
+    property var discord: null
+    readonly property var call: discord?.call ?? null
+    readonly property var me: V.people(call).find(m => m.me) ?? null
 
-    // The names share one column, as wide as the longest; past the limit they wrap, never cut.
-    TextMetrics {
-        id: longest
-        font.family: DriftSettings.font
-        font.pixelSize: Sizes.textM
-        text: (popout.call?.members ?? []).reduce((l, m) => m.name.length > l.length ? m.name : l, "")
-    }
-    readonly property real nameWidth: Math.min(Math.ceil(longest.advanceWidth * 1.15) + Sizes.spaceS, width * 0.42)
+    source: V.people(call).filter(m => !m.me)
+    key: m => m.id
+    rounds: call ? 3 : 0
 
-    EmptyState {
-        width: parent.width
-        visible: !popout.call
-        iconName: "headset_off"
-        text: popout.source?.connected ? "Not in a call" : "Discord is not connected"
-    }
+    Item {
+        id: head
+        x: Sizes.spaceL
+        width: popout.headW - 2 * Sizes.spaceL
+        height: popout.pillH
+        opacity: popout.headInk
 
-    KeyedColumn {
-        width: popout.width
-        gap: Sizes.spaceXS
-        source: V.people(popout.call)
-        key: m => m.id
-
-        delegate: Item {
-            id: row
-            required property var modelData
-            objectName: modelData.id
-            width: popout.width
-            implicitHeight: Math.max(face.height, name.height)
-            height: implicitHeight
+        Item {
+            id: picture
+            width: Sizes.iconXL
+            height: Sizes.iconXL
+            anchors.verticalCenter: parent.verticalCenter
 
             Face {
-                id: face
-                size: Sizes.controlL
-                person: row.modelData
-                anchors.verticalCenter: parent.verticalCenter
-            }
-            PopoutText {
-                id: name
-                objectName: "name"
-                role: "body"
-                anchors.left: face.right
-                anchors.leftMargin: Sizes.spaceS
-                anchors.verticalCenter: parent.verticalCenter
-                width: row.modelData.me ? state.x - x - Sizes.spaceS : popout.nameWidth
-                wrapMode: Text.Wrap
-                text: row.modelData.me ? "You" : row.modelData.name
-            }
-            PopoutSlider {
-                id: volume
-                objectName: "volume"
-                visible: !row.modelData.me
-                anchors.left: name.right
-                anchors.leftMargin: Sizes.spaceS
-                anchors.right: state.left
-                anchors.rightMargin: Sizes.spaceM
-                anchors.verticalCenter: parent.verticalCenter
-                accessibleName: row.modelData.name + ", volume"
-                maximum: 200
-                step: 0.05
-                dim: row.modelData.volume === 0
-                value: row.modelData.volume
-                onMoved: v => popout.source.setVolume(row.modelData.id, V.snap(v))
+                visible: popout.me !== null
+                anchors.centerIn: parent
+                size: Sizes.controlM
+                person: popout.me ?? ({})
             }
             MaterialIcon {
-                id: state
-                objectName: "state"
-                readonly property string silence: V.silence(row.modelData)
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                width: Sizes.iconM
-                name: silence === "deaf" ? "headset_off" : silence === "mute" ? "mic_off" : "graphic_eq"
-                visible: silence !== "" || row.modelData.talking
-                size: Sizes.iconM
+                visible: popout.me === null
+                anchors.centerIn: parent
+                name: "headset_off"
+                size: Sizes.iconL
             }
+        }
+        PopoutText {
+            objectName: "channel"
+            role: "body"
+            anchors.left: picture.right
+            anchors.leftMargin: Sizes.spaceM
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            font.pixelSize: Sizes.textS
+            font.weight: Font.Medium
+            wrapMode: Text.Wrap
+            maximumLineCount: 2
+            elide: Text.ElideRight
+            text: popout.call ? popout.call.name || "Call" : popout.discord?.connected ? "Not in a call" : "Discord is not connected"
         }
     }
 
-    PopoutFooter {
+    component Round: IconButton {
+        property int place: 0
+        x: popout.roundX(place) - width / 2
+        y: (popout.pillH - height) / 2
         visible: popout.call !== null
+        size: "l"
+        opacity: popout.headInk
+        tipAlign: place === 2 ? Qt.AlignRight : Qt.AlignHCenter
+    }
+    Round {
+        objectName: "mute"
+        place: 0
+        iconName: on ? "mic_off" : "mic"
+        text: on ? "Unmute" : "Mute"
+        on: popout.discord?.mute ?? false
+        onClicked: popout.discord.toggleMute()
+    }
+    Round {
+        objectName: "deafen"
+        place: 1
+        iconName: on ? "headset_off" : "headphones"
+        text: on ? "Undeafen" : "Deafen"
+        on: popout.discord?.deaf ?? false
+        onClicked: popout.discord.toggleDeaf()
+    }
+    Round {
+        objectName: "leave"
+        place: 2
+        iconName: "call_end"
+        text: "Leave"
+        onClicked: popout.discord.leave()
+    }
 
-        PillButton {
-            objectName: "mute"
-            iconName: popout.source?.mute ? "mic_off" : "mic"
-            text: popout.source?.mute ? "Unmute" : "Mute"
-            on: popout.source?.mute ?? false
-            onClicked: popout.source.toggleMute()
-        }
-        PillButton {
-            objectName: "deafen"
-            iconName: popout.source?.deaf ? "headset_off" : "headphones"
-            text: popout.source?.deaf ? "Undeafen" : "Deafen"
-            on: popout.source?.deaf ?? false
-            onClicked: popout.source.toggleDeaf()
-        }
-        PillButton {
-            objectName: "leave"
-            iconName: "call_end"
-            text: "Leave"
-            onClicked: popout.source.leave()
+    delegate: DropRow {
+        id: drop
+        rows: popout
+        busy: volume.moving
+        objectName: key
+        readonly property string silence: value ? V.silence(value) : ""
+
+        VolumePill {
+            id: volume
+            objectName: "volume"
+            anchors.fill: parent
+            bodyX: drop.bodyX
+            bodyWidth: drop.bodyW
+            ink: drop.ink
+            name: drop.value?.name ?? ""
+            face: Component {
+                Face {
+                    size: Sizes.controlM
+                    // A letter instead of a picture stands out from the water.
+                    back: Colours.outlineVariant
+                    person: drop.value ?? ({})
+                }
+            }
+            maximum: 2
+            snap: v => V.snap(v * 100) / 100
+            value: (drop.value?.volume ?? 0) / 100
+            muted: drop.value?.volume === 0
+            badge: muted ? "volume_off" : drop.silence === "deaf" ? "headset_off" : drop.silence === "mute" ? "mic_off" : ""
+            onMoved: v => popout.discord.setVolume(drop.key, Math.round(v * 100))
+            onMuteTapped: popout.discord.toggleSilence(drop.key)
         }
     }
 }

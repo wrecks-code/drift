@@ -18,7 +18,7 @@ Quick Settings' battery icon is on by default and shows only where UPower has a 
 
 ### Volume per app
 
-A right click on the volume icon opens a popout of its own (`VolumePopout.qml`): the output in use, the system sounds ([Sound](../sound/README.md)) and the apps, each a pill full of water like the OSD's (`VolumePill.qml`) that is its own slider; a click on its picture mutes. The round button opens drift · Sound. There is no card around the pills (the popout's `bare`): they come apart as drops from one under the icon and flow together again when it closes (kit/qs `Drops`, a shader that joins capsules by liquid necks).
+A right click on the volume icon opens a popout of its own (`VolumePopout.qml`): the output in use, the system sounds ([Sound](../sound/README.md)) and the apps, each a pill full of water like the OSD's (kit/qs `VolumePill`) that is its own slider; a click on its picture mutes. The round button opens drift · Sound. There is no card around the pills (the popout's `bare`): they come apart as drops from one under the icon and flow together again when it closes (kit/qs `DropRows`, on `Drops`, a shader that joins capsules by liquid necks).
 
 The apps are the ones that play and the ones that played before, still have a window and are silent now (`AppMemory.qml`): a browser gives its sound up while a video is paused, and PipeWire knows nothing of it then. A silent one shows its last volume; one set meanwhile is given to the app when it plays again. The list is kept in `session.json` `playedApps`.
 

@@ -8,7 +8,7 @@ import "../kit/bar/widget.js" as W
 // One widget in the Drift bar, built in (parts/<id>/Widget.qml), the bar's own (workspaces, tray)
 // or a drop-in (~/.config/drift/widgets): one contract for all (docs/WIDGETS.md). The widget's
 // root item is the pill; the slot hands in what it declares (`look`, `conf`, `bar`,
-// `popoutOpen`, `expanded`) and reads what it offers (`popout`, `popoutTitle`, `popoutWidth`,
+// `popoutOpen`, `expanded`) and reads what it offers (`popout`, `popoutTitle`, `popoutBare`, `popoutWidth`,
 // `popoutActions`, `quickAction()`, `moving`). The clicks are the slot's: left
 // opens the popout, right the widget's settings page (always), middle its quick action. Framed as bare pills: the
 // host's padding on each side, 30 px tall, no background unless Settings → Bar gives each run of widgets one. A pill that comes and goes
@@ -102,6 +102,8 @@ Item {
     readonly property Component popout: pill?.popout ?? null
     readonly property string popoutTitle: pill?.popoutTitle ?? def?.name ?? ""
     readonly property real popoutWidth: pill?.popoutWidth ?? def?.popoutWidth ?? Sizes.popoutNarrow
+    // The popout is its own shape, without a card and a heading (PopoutCard `bare`).
+    readonly property bool popoutBare: pill?.popoutBare ?? false
     readonly property bool popoutOpen: !!strip && strip.popout !== null && strip.popout.key === slotId
     // Icon buttons in the popout's heading row (refresh): [{ icon, text, run }].
     readonly property var popoutActions: pill?.popoutActions ?? []
@@ -183,7 +185,8 @@ Item {
         strip.togglePopout({
             key: slot.slotId,
             anchor: slot.body,
-            title: slot.popoutTitle,
+            title: slot.popoutBare ? "" : slot.popoutTitle,
+            bare: slot.popoutBare,
             width: slot.popoutWidth,
             content: slot.popout,
             actions: slot.popoutActions

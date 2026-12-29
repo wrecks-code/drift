@@ -424,6 +424,7 @@ ShellRoot {
             function toggleDeaf() { did.push("deafen"); }
             function leave() { did.push("leave"); }
             function setVolume(id, percent) { did.push(id + " " + percent); }
+            function toggleSilence(id) { did.push("silence " + id); }
             function people(talking) {
                 return { name: "Gaming", members: ["Nico", "Tami", "Me"].map(n => ({ id: n, name: n, avatar: "", me: n === "Me", mute: false, deaf: false, talking: n === talking, volume: 100 })) };
             }
@@ -1235,15 +1236,16 @@ ShellRoot {
                         card.spec = strip.popout;
                     }], [() => t.byName(card.content.item, "volume") !== null, () => {
                         const p = card.content.item;
-                        t.check("voice call popout: its heading is the channel", strip.popout.title === "Gaming", strip.popout.title);
-                        // The first row is the user's own, without a slider.
+                        t.check("voice call popout: the channel, without a card", strip.popout.bare && t.byName(p, "channel").text === "Gaming", t.byName(p, "channel").text);
                         const row = t.byName(p, "Nico");
-                        t.check("voice call popout: no slider for oneself", !t.byName(t.byName(p, "Me"), "volume").visible);
-                        t.byName(row, "volume").moved(60);
-                        t.byName(row, "volume").moved(103);
+                        t.check("voice call popout: no pill for oneself", t.byName(p, "Me") === null);
+                        t.check("voice call popout: 100% is half a pill", t.byName(row, "volume").wanted === 0 || t.byName(row, "volume").wanted === 0.5);
+                        t.byName(row, "volume").moved(0.6);
+                        t.byName(row, "volume").moved(t.byName(row, "volume").snap(1.03));
+                        t.byName(row, "volume").muteTapped();
                         for (const b of ["mute", "deafen", "leave"])
                             t.byName(p, b).clicked();
-                        t.check("voice call popout: volume, mute, deafen and leave reach Discord", fakeCall.did.join() === "mute,Nico 60,Nico 100,mute,deafen,leave", fakeCall.did.join());
+                        t.check("voice call popout: volume, mute, deafen and leave reach Discord", fakeCall.did.join() === "mute,Nico 60,Nico 100,silence Nico,mute,deafen,leave", fakeCall.did.join());
                         fakeCall.call = null;
                         strip.closePopout();
                     }], [() => !callSlot.pill.shown && callSlot.implicitWidth === 0, () => {

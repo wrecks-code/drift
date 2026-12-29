@@ -13,6 +13,8 @@ singleton DriftNav 1.0 DriftNav.qml
 singleton DriftSession 1.0 DriftSession.qml
 singleton DriftSettings 1.0 DriftSettings.qml
 DriftShadow 1.0 DriftShadow.qml
+DropRow 1.0 DropRow.qml
+DropRows 1.0 DropRows.qml
 Drops 1.0 Drops.qml
 EmptyState 1.0 EmptyState.qml
 FocusRing 1.0 FocusRing.qml
@@ -73,4 +75,5 @@ TipWindow 1.0 TipWindow.qml
 ToggleShortcuts 1.0 ToggleShortcuts.qml
 singleton Ui 1.0 Ui.qml
 singleton UserWidgets 1.0 UserWidgets.qml
+VolumePill 1.0 VolumePill.qml
 WrongAnswer 1.0 WrongAnswer.qml

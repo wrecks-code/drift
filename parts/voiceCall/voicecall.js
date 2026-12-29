@@ -30,11 +30,6 @@ function silence(m) {
     return m.deaf ? "deaf" : m.mute ? "mute" : "";
 }
 
-// The popout's heading: the channel, or for a call without one the other people.
-function title(call) {
-    return call ? call.name || call.members.filter(m => !m.me).map(m => m.name).join(", ") || "Call" : "Voice Call";
-}
-
 // A person's volume from the slider: around 100% it holds, that is where it does nothing.
 function snap(percent) {
     return Math.abs(percent - 100) < 6 ? 100 : Math.round(percent);

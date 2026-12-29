@@ -35,6 +35,14 @@ RefCounted {
     function setVolume(id, percent) {
         send({ do: "volume", id: id, volume: percent });
     }
+    // Somebody silent for the user alone, and back to how loud they were.
+    property var loud: ({})
+    function toggleSilence(id) {
+        const now = call?.members.find(m => m.id === id)?.volume ?? 0;
+        if (now > 0)
+            loud = Object.assign({}, loud, { [id]: now });
+        setVolume(id, now > 0 ? 0 : loud[id] ?? 100);
+    }
 
     function take(now) {
         connected = now.connected;

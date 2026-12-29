@@ -713,7 +713,8 @@ def qml_root(text):
 
 def lint_popout_layout(reg):
     """One layout block for every popout: the root of a widget's popout is a
-    PopoutColumn (the Component's own root, or the root of the folder's file it names), and no
+    PopoutColumn, or without a card a DropRows (the Component's own root, or the root of the
+    folder's file it names), and no
     popout file reads the host's `look.space*` / `look.radius*` (Sizes.* instead)."""
     before = common.fails
     folders = [PARTS / p["id"] for p in reg["parts"] if p["kind"] == "widget"] + pill_templates()
@@ -735,8 +736,8 @@ def lint_popout_layout(reg):
             root = qml_root(read_text(found[0], errors="ignore"))
         if POPOUT_ROOT_MARK.search(block):
             allowed += 1
-        elif root != "PopoutColumn":
-            report("FAIL", f"{rel(d / 'Widget.qml')}: the popout's root is a {root}; make it a PopoutColumn (its sections Sizes.popoutSection apart)")
+        elif root not in ("PopoutColumn", "DropRows"):
+            report("FAIL", f"{rel(d / 'Widget.qml')}: the popout's root is a {root}; make it a PopoutColumn (its sections Sizes.popoutSection apart), or without a card a DropRows")
         for f, src in files:
             code = re.sub(r"//[^\n]*", "", src)
             full = read_text(f, errors="ignore")
@@ -745,7 +746,7 @@ def lint_popout_layout(reg):
                 line = first + code.count("\n", 0, m.start())
                 report("FAIL", f"{rel(f)}:{line}: {m.group(0)} in a popout; read Sizes.{m.group(0).split('.', 1)[1]}")
     if common.fails == before:
-        report("ok", f"popout layout: {n} popouts, each a PopoutColumn ({allowed} allowed, with its reason), no look.space*/look.radius*")
+        report("ok", f"popout layout: {n} popouts, each a PopoutColumn or DropRows ({allowed} allowed, with its reason), no look.space*/look.radius*")
 
 
 def lint_pill_text(reg):
