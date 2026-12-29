@@ -1,4 +1,4 @@
-// A Shelter plugin (Legcord's built-in client mod): tells drift-discord-call who is in the call and
+// A Shelter plugin (Legcord's built-in client mod): tells drift-voicecall who is in the call and
 // does what Drift's bar asks. Discord's own stores and actions, nothing of the page is touched.
 // Raise `hash` in plugin.json with every change here: Shelter loads it anew only then.
 (() => {

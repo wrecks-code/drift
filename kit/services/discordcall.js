@@ -1,6 +1,6 @@
 .pragma library
 
-// What drift-discord-call says and which apps are Discord, for DiscordCall.qml and those who ask it.
+// What drift-voicecall says and which apps are Discord, for DiscordCall.qml and those who ask it.
 
 var NOTHING = { connected: false, mute: false, deaf: false, call: null };
 

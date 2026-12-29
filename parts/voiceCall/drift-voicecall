@@ -1,7 +1,7 @@
 #!/usr/bin/python3
-"""drift-discord-call: the wire between Drift and the Discord client, for Voice Call.
+"""drift-voicecall: the wire between Drift and the Discord client, for Voice Call.
 
-  drift-discord-call
+  drift-voicecall
 
 A small plugin (parts/voiceCall/discord/) runs in a Discord client with the Shelter mod (Legcord has
 it built in). It is added there once by this program's address, http://127.0.0.1:47816/. The plugin
@@ -15,7 +15,7 @@ says who is in the call; this program prints that for the bar, and hands the bar
        {"do": "volume", "id": "…", "volume": 80}   how loud one person is here, 0 to 200
 
 Listens on 127.0.0.1 only and answers no web page but Discord's (the Origin every browser sends).
-It exits when stdin closes. $XDG_RUNTIME_DIR/drift/discord-call/status.json says whether a client is
+It exits when stdin closes. $XDG_RUNTIME_DIR/drift/voicecall/status.json says whether a client is
 connected, for the settings page.
 """
 from functools import partial
@@ -35,15 +35,15 @@ from drift_lib.helpers import check_args, write_atomic  # noqa: E402
 from drift_lib.helpers import log as drift_log  # noqa: E402
 from drift_lib.paths import RUNTIME  # noqa: E402
 
-PORT = int(os.environ.get("DRIFT_DISCORD_CALL_PORT") or 47816)
-STATUS = RUNTIME / "drift" / "discord-call" / "status.json"
+PORT = int(os.environ.get("DRIFT_VOICECALL_PORT") or 47816)
+STATUS = RUNTIME / "drift" / "voicecall" / "status.json"
 ORIGINS = ("https://discord.com", "https://ptb.discord.com", "https://canary.discord.com")
 FILES = {"plugin.json": "application/json", "plugin.js": "text/javascript"}
 PICTURES = "https://cdn.discordapp.com/"
 MAX_BODY = 256 * 1024
 MAX_MEMBERS = 100
 NOTHING = {"connected": False, "mute": False, "deaf": False, "call": None}
-log = partial(drift_log, "drift-discord-call")
+log = partial(drift_log, "drift-voicecall")
 
 
 def member(m):

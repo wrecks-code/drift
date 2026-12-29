@@ -1,4 +1,4 @@
-"""drift-discord-call with a stand-in Discord client: what reaches the bar, what reaches the client,
+"""drift-voicecall with a stand-in Discord client: what reaches the bar, what reaches the client,
 and who is turned away.
 Run: python3 -m unittest discover -s tests/unit -p 'test_*.py'"""
 import json
@@ -12,7 +12,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-PROGRAM = Path(__file__).parents[2] / "parts/voiceCall/drift-discord-call"
+PROGRAM = Path(__file__).parents[2] / "parts/voiceCall/drift-voicecall"
 DISCORD = {"Origin": "https://discord.com"}
 SAID = {"mute": True, "deaf": False, "call": {"name": "Gaming", "members": [
     {"id": "1", "name": "Tami", "avatar": "https://cdn.discordapp.com/avatars/1/a.png", "talking": True, "volume": 79.6},
@@ -27,7 +27,7 @@ class DiscordCall(unittest.TestCase):
             s.bind(("127.0.0.1", 0))
             self.port = s.getsockname()[1]
         self.p = subprocess.Popen([str(PROGRAM)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
-                                  env={**os.environ, "XDG_RUNTIME_DIR": self.dir.name, "DRIFT_DISCORD_CALL_PORT": str(self.port)})
+                                  env={**os.environ, "XDG_RUNTIME_DIR": self.dir.name, "DRIFT_VOICECALL_PORT": str(self.port)})
         self.addCleanup(self.stop)
         self.assertEqual(self.line(), {"connected": False, "mute": False, "deaf": False, "call": None})
         for _ in range(100):
@@ -73,7 +73,7 @@ class DiscordCall(unittest.TestCase):
             tami, benno = now["call"]["members"]
             self.assertEqual((tami["talking"], tami["volume"], tami["avatar"]), (True, 80, SAID["call"]["members"][0]["avatar"]))
             self.assertEqual((benno["mute"], benno["volume"], benno["avatar"]), (True, 200, ""))
-            self.assertEqual(json.loads((Path(self.dir.name) / "drift/discord-call/status.json").read_text()), {"connected": True})
+            self.assertEqual(json.loads((Path(self.dir.name) / "drift/voicecall/status.json").read_text()), {"connected": True})
             self.tell({"do": "volume", "id": "1", "volume": 50})
             self.assertEqual(self.wish(events), {"do": "volume", "id": "1", "volume": 50})
 
@@ -87,7 +87,7 @@ class DiscordCall(unittest.TestCase):
             self.assertEqual(self.line()["call"]["name"], "Gaming")
         self.assertEqual((self.line()["connected"], self.p.poll()), (False, None))
         self.ask(f"/state?client={me}", DISCORD, json.dumps(SAID).encode()).close()
-        self.assertEqual(json.loads((Path(self.dir.name) / "drift/discord-call/status.json").read_text()), {"connected": False})
+        self.assertEqual(json.loads((Path(self.dir.name) / "drift/voicecall/status.json").read_text()), {"connected": False})
 
     def test_other_pages_are_refused(self):
         for headers in ({"Origin": "https://example.com"}, {}):

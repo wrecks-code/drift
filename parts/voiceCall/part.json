@@ -5,7 +5,8 @@
     "icon": "forum",
     "store": "driftVoiceCall",
     "display": true,
-    "helpers": ["drift-discord-call"],
+    "host": "bar",
+    "helpers": ["drift-voicecall"],
     "needs": ["wl-clipboard"],
     "settings": {
         "faces": {"label": "Faces", "options": [{"value": "everyone", "label": "Everyone"}, {"value": "talking", "label": "Who talks"}]},

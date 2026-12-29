@@ -30,9 +30,9 @@ Drift also starts programs of the system that ask their own servers: every 4 hou
 
 Two things can, and only after you switched them on.
 
-Voice Call's `drift-discord-call`, while its widget is in the bar: 127.0.0.1, port 47816, so nobody outside this machine reaches it. A plugin in your Discord client tells it who is in your call; a web page gets an answer only as Discord's own.
+Voice Call's `drift-voicecall`, while its widget is in the bar: 127.0.0.1, port 47816, so nobody outside this machine reaches it. A plugin in your Discord client tells it who is in your call; a web page gets an answer only as Discord's own.
 
-Who may talk to `drift-discord-call` is told by the page a browser says it is:
+Who may talk to `drift-voicecall` is told by the page a browser says it is:
 
 | Host | What it is |
 |---|---|

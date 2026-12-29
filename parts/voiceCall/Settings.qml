@@ -16,7 +16,7 @@ DriftPage {
     property bool running: false
 
     readonly property RuntimeDir dir: RuntimeDir {
-        name: "discord-call"
+        name: "voicecall"
     }
     readonly property LiveFile status: LiveFile {
         path: page.dir.file("status.json")

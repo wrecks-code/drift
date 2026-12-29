@@ -4,7 +4,7 @@ import Quickshell.Io
 import "../qs"
 import "discordcall.js" as D
 
-// The call in Discord, as drift-discord-call (the Voice Call part) hears it from its plugin there:
+// The call in Discord, as drift-voicecall (the Voice Call part) hears it from its plugin there:
 // who is in it, who talks, whether the user is muted; and the user's wishes back. Runs while Voice
 // Call holds it, one per bar process. `call` is null without a call or a connected client.
 RefCounted {
@@ -46,7 +46,7 @@ RefCounted {
     Watch {
         id: wire
         wanted: root.active
-        command: [Paths.tool("drift-discord-call")]
+        command: [Paths.tool("drift-voicecall")]
         stdinEnabled: true
         stdout: SplitParser {
             onRead: line => root.take(D.read(line))
