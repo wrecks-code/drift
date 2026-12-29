@@ -87,14 +87,17 @@ def skip_warning(what, skips):
 UNIT_PIECES = {"test_hypr.py": 8, "test_update.py": 6, "test_clip_share.py": 4, "test_home_assistant.py": 4, "test_screenshot.py": 3,
                "test_games.py": 3, "test_displays.py": 3, "test_doctor_store.py": 2}
 # Every <n>th test of a file, from the <k>th: the pieces together are the whole file, whatever is in it.
+# A file that skips itself on import is one test: the pieces after the first have none, and that is fine.
 UNIT_PIECE = """import sys, unittest
 folder, name, k, n = *sys.argv[1:3], *map(int, sys.argv[3:])
 def flat(s):
     for t in s:
         yield from flat(t) if isinstance(t, unittest.TestSuite) else (t,)
-tests = sorted(flat(unittest.defaultTestLoader.discover(folder, name)), key=lambda t: t.id())[k::n]
+whole = sorted(flat(unittest.defaultTestLoader.discover(folder, name)), key=lambda t: t.id())
+tests = whole[k::n]
+skipped = [type(t).__name__ for t in whole] == ["ModuleSkipped"]
 r = unittest.TextTestRunner(verbosity=2).run(unittest.TestSuite(tests))
-sys.exit(0 if r.wasSuccessful() and tests else 1)
+sys.exit(0 if r.wasSuccessful() and (tests or skipped) else 1)
 """
 
 

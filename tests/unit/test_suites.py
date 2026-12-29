@@ -35,6 +35,13 @@ class UnitPieces(unittest.TestCase):
         self.assertEqual(len(ran), 5)
         self.assertEqual(codes.count(1), 2, "the failing test, and the piece nothing is left for")
 
+    def test_a_file_that_skips_itself_is_no_failure(self):
+        with tempfile.TemporaryDirectory(prefix="drift-pieces-") as tmp:
+            Path(tmp, "test_x.py").write_text("import unittest\nraise unittest.SkipTest('no libsoup here')\n")
+            runs = [subprocess.run([sys.executable, "-I", "-c", testing.UNIT_PIECE, tmp, "test_x.py", str(k), "3"], capture_output=True, text=True) for k in range(3)]
+        self.assertEqual([r.returncode for r in runs], [0, 0, 0])
+        self.assertEqual([len(testing.python_skips(r.stderr)) for r in runs], [1, 0, 0])
+
     def test_the_long_files_are_there(self):
         files = [p.name for p in (REPO / "tests/unit").glob("test_*.py")]
         self.assertLessEqual(set(testing.UNIT_PIECES), set(files))
