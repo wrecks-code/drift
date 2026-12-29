@@ -28,13 +28,21 @@ function step(ours, apps, rules) {
                 if (kept.indexOf(a.key) === -1)
                     kept.push(a.key);
             }
-        } else if (kept.indexOf(a.key) !== -1) {
-            if (a.muted)
-                unmute.push(a.key);
-            kept = kept.filter(k => k !== a.key);
+        } else if (a.muted && kept.indexOf(a.key) !== -1) {
+            unmute.push(a.key);
         }
     }
     return { ours: kept, mute: mute, unmute: unmute };
+}
+
+// The keys still ours once the apps recording now had SETTLE_MS: an app that is back and not muted
+// is done with. Not at once: a new stream shows unmuted for a moment before WirePlumber puts the
+// mute it remembers back on it.
+var SETTLE_MS = 2000;
+function settled(ours, apps, rules) {
+    if (apps.some(a => roleOf(rules, a.key) === "leads"))
+        return ours;
+    return ours.filter(k => !apps.some(a => a.key === k && !a.muted));
 }
 
 // The apps that recorded lately ([{ key, name }], newest first), so the page can offer one that is

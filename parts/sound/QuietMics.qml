@@ -38,9 +38,22 @@ Scope {
         // Kept before the mute: whatever happens in between, it is known whose mute it is.
         if (Object.keys(changes).length > 0)
             DriftSession.setMany(changes);
+        if (r.ours.length > 0)
+            settle.restart();
         for (const a of Audio.recordingApps) {
             if (r.mute.includes(a.key) || r.unmute.includes(a.key))
                 Audio.setAppMuted(a, r.mute.includes(a.key));
+        }
+    }
+
+    Timer {
+        id: settle
+        interval: Q.SETTLE_MS
+        onTriggered: {
+            const before = DriftSession.value("quietMics", []);
+            const left = Q.settled(before, root.apps, root.conf.whileRecording);
+            if (left.length !== before.length)
+                DriftSession.set("quietMics", left);
         }
     }
 }

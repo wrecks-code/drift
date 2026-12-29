@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
 const ctx = {};
-vm.runInNewContext(readFileSync(new URL("../../parts/sound/quietMics.js", import.meta.url), "utf8").replace(/^\.pragma library\s*$/m, "") + "\nthis.Q = { step, remember, rows, withRole, KEPT };", ctx);
+vm.runInNewContext(readFileSync(new URL("../../parts/sound/quietMics.js", import.meta.url), "utf8").replace(/^\.pragma library\s*$/m, "") + "\nthis.Q = { step, settled, remember, rows, withRole, KEPT };", ctx);
 const Q = ctx.Q;
 const plain = v => JSON.parse(JSON.stringify(v));
 
@@ -25,6 +25,10 @@ function world() {
         r.unmute.forEach(k => w.muted[k] = false);
         return w;
     };
+    w.settle = () => {
+        w.ours = plain(Q.settled(w.ours, w.on.map(k => app(k, !!w.muted[k])), RULES));
+        return w;
+    };
     return w;
 }
 
@@ -35,7 +39,7 @@ test("the call goes silent while the other app records, and comes back", () => {
     assert.ok(w.muted.chat && !w.muted.dictation);
     w.go("chat");
     assert.ok(!w.muted.chat);
-    assert.deepEqual(w.ours, []);
+    assert.deepEqual(w.settle().ours, []);
 });
 
 test("a microphone muted by hand stays muted", () => {
@@ -48,8 +52,18 @@ test("a microphone muted by hand stays muted", () => {
 test("a call left while silent is not silent the next time", () => {
     const w = world().go("chat", "dictation").go("dictation").go();
     assert.ok(w.muted.chat);
+    // The new stream shows unmuted first, then WirePlumber's remembered mute arrives.
+    w.muted.chat = false;
+    w.go("chat");
+    w.muted.chat = true;
     w.go("chat");
     assert.ok(!w.muted.chat);
+    assert.deepEqual(w.settle().ours, []);
+});
+
+test("what is silent right now is still ours after a while", () => {
+    assert.deepEqual(world().go("chat", "dictation").settle().ours, ["chat"]);
+    assert.deepEqual(world().go("chat", "dictation").go().settle().ours, ["chat"]);
 });
 
 test("a call that starts meanwhile goes silent too, other apps never", () => {
@@ -62,7 +76,7 @@ test("without rules nothing is touched", () => {
 });
 
 test("taking the rule out while silent brings the microphone back", () => {
-    assert.deepEqual(plain(Q.step(["chat"], [app("chat", true), app("dictation")], [])), { ours: [], mute: [], unmute: ["chat"] });
+    assert.deepEqual(plain(Q.step(["chat"], [app("chat", true), app("dictation")], [])), { ours: ["chat"], mute: [], unmute: ["chat"] });
 });
 
 test("rows: rules first, then every app seen, once", () => {
