@@ -220,6 +220,41 @@ def run_new_app():
     headless_result("headless app icons (an app installed while a surface runs: svg, png, an icon that comes after its app)", out)
 
 
+def run_entry_lists():
+    """Apps looked up while their .desktop files change (tests/qml/entrylists): no crash, the lists follow."""
+    def entry(i, who):
+        return (f"[Desktop Entry]\nType=Application\nName=App {i} {who}\nExec=app{i} --p={i}\nIcon=i{i}{who}\n"
+                f"Keywords=k{i};{who};\nComment={who}\n")
+    with temp_home({}) as env, tempfile.TemporaryDirectory(prefix="drift-entrylists-") as tmp:
+        home = Path(env[0].split("=", 1)[1])
+        # Half the apps are in two folders, as with a user's own copy of an entry.
+        apps, system = home / ".local/share/applications", home / "sys/applications"
+        apps.mkdir(parents=True, exist_ok=True)
+        system.mkdir(parents=True)
+        for i in range(150):
+            (system / f"zzapp{i}.desktop").write_text(entry(i, "system"))
+        os.symlink(KIT, Path(tmp) / "kit")
+        shutil.copy(TESTS / "qml/entrylists/shell.qml", Path(tmp) / "shell.qml")
+        shutil.copy(TESTS / "qml/TestRun.qml", Path(tmp) / "TestRun.qml")
+        over = threading.Event()
+
+        def rewrite():
+            n = 0
+            while not over.wait(0.35):
+                n += 1
+                for i in range(0, 150, 2):
+                    (apps / f"zzapp{i}.desktop").write_text(entry(i, f"own{n}"))
+        writer = threading.Thread(target=rewrite, daemon=True)
+        writer.start()
+        try:
+            code, out = run(["env", *env, f"XDG_DATA_HOME={home}/.local/share", f"XDG_DATA_DIRS={home}/sys", "QS_DISABLE_CRASH_HANDLER=1",
+                             "qs", "-p", str(Path(tmp) / "shell.qml")], 60)
+        finally:
+            over.set()
+            writer.join()
+    headless_result("headless app entries (looked up while their files change)", out)
+
+
 # A QML file's own names: its root object's properties, functions and signals (four spaces in).
 QML_MEMBER = re.compile(r"^    (?:readonly |required |default )*(?:property \S+|function|signal) (\w+)", re.M)
 STAND_IN_ONLY = re.compile(r"^// Stand-in only: (.+)$", re.M)
@@ -1737,6 +1772,7 @@ SUITES = {
     "barbusy": lambda: run_bar_busy(registry()),
     "barkeys": lambda: run_bar_keys(registry()),
     "newapp": run_new_app,
+    "entrylists": run_entry_lists,
     "services": run_services,
     "wifiprompt": run_wifi_prompt,
     "bluetooth": run_bluetooth,

@@ -174,8 +174,10 @@ ShellRoot {
                     // Two profiles of one program are two apps: the options of the command line say which.
                     const work = { id: "chat-work", command: ["chat", "--store=a", "--user-data-dir=/home/x/.config/Chat-Work", "%U"] };
                     const lab = { id: "chat-lab", command: ["chat", "--store=a", "--user-data-dir=/home/x/.config/Chat"] };
+                    EntryLists.lists = { [work.id]: work, [lab.id]: lab };
                     const profile = line => AppLookup.profileIn([work, lab], ["--store=a"], line)?.id ?? "";
                     t.check("app lookup: a second profile by its command line", profile("/opt/chat --store=a --user-data-dir=/home/x/.config/Chat-Work") === "chat-work" && profile("/opt/chat --store=a --user-data-dir=/home/x/.config/Chat ") === "chat-lab" && profile("/opt/chat --store=a") === "", [profile("/opt/chat --store=a --user-data-dir=/home/x/.config/Chat-Work"), profile("/opt/chat --store=a")]);
+                    EntryLists.read();
                     ProcPaths.paths = {};
                     ProcPaths.starts = {};
                     // Hyprland's screencastv2 as Privacy reads it. A screenshot: one frame, never counts.

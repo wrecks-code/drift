@@ -49,7 +49,7 @@ Singleton {
 
     // The long options with a value in Exec= (`--user-data-dir=/x`).
     function optionsOf(a) {
-        return (a.command ?? []).filter(o => /^--[\w-]+=./.test(o));
+        return EntryLists.command(a).filter(o => /^--[\w-]+=./.test(o));
     }
 
     // `found` is the entry of the window's class. Another entry with the same program and options
@@ -81,7 +81,7 @@ Singleton {
 
     // First token of Exec=, skipping `env VAR=…`.
     function programOf(a) {
-        const c = a.command ?? [];
+        const c = EntryLists.command(a);
         let i = 0;
         if (c[0] === "env")
             for (i = 1; i < c.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(c[i]); i++);

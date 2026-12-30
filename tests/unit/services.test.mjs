@@ -123,7 +123,7 @@ test("procs: nvidia-smi pmon rows by the header's column names, whatever the dri
 test("procs: desktop entry by the program its Exec runs", () => {
     const fx = { name: "Firefox", command: ["/usr/lib/firefox/firefox", "%u"] };
     const shellRun = { name: "Shell", command: ["sh", "run"] };
-    const ix = Pc.execIndex([fx, shellRun, { name: "Broken", command: [] }]);
+    const ix = Pc.execIndex([fx, shellRun, { name: "Broken", command: [] }], e => e.command);
     assert.equal(Pc.execEntry(ix, "/usr/lib/firefox/firefox").name, "Firefox");
     assert.equal(Pc.execEntry(ix, "firefox").name, "Firefox");
     assert.equal(Pc.execEntry(ix, "/opt/other/firefox").name, "Firefox");

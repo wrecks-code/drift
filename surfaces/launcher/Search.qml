@@ -112,7 +112,7 @@ Scope {
         const s = nameScore(e.name, q);
         if (s)
             return s;
-        const kw = (e.keywords ?? []).map(k => k.toLowerCase());
+        const kw = EntryLists.keywords(e).map(k => k.toLowerCase());
         if (kw.includes(q))
             return 700;
         if (q.length >= 3 && kw.some(k => k.startsWith(q)))

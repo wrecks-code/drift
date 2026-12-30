@@ -41,7 +41,7 @@ RefCounted {
             m.set(p.pid, p);
         return m;
     }
-    readonly property var execs: P.execIndex(DesktopEntries.applications.values)
+    readonly property var execs: P.execIndex(DesktopEntries.applications.values, e => EntryLists.command(e))
     readonly property var named: P.nameIndex(DesktopEntries.applications.values)
 
     Process {

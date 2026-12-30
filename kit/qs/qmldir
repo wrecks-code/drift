@@ -17,6 +17,7 @@ DropRow 1.0 DropRow.qml
 DropRows 1.0 DropRows.qml
 Drops 1.0 Drops.qml
 EmptyState 1.0 EmptyState.qml
+singleton EntryLists 1.0 EntryLists.qml
 FocusRing 1.0 FocusRing.qml
 singleton FullscreenMonitors 1.0 FullscreenMonitors.qml
 singleton HyprIpc 1.0 HyprIpc.qml

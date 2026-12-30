@@ -99,10 +99,10 @@ function byApp(groups, keys, score) {
 
 // Desktop entries by the program their Exec= runs (full path and file name), each noting whether
 // it passes a fixed argument ("dms run" is not the plain "dms").
-function execIndex(entries) {
+function execIndex(entries, commandOf) {
     const map = {};
     for (const e of entries) {
-        const argv = e?.command ?? [];
+        const argv = commandOf(e);
         if (!argv[0])
             continue;
         const item = { entry: e, plain: !argv.slice(1).some(a => !String(a).startsWith("%")) };
