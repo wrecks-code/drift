@@ -28,7 +28,7 @@ Other orders to a phone (`command_…`, `request_location_update`, `TTS` …) ar
 
 "Tell it about your Discord call" (`call`, off by default) needs [Voice Call](../voiceCall/README.md) in the bar with its Discord plugin. This machine's device in Home Assistant then has two sensors, "In a call" and "Muted in the call": yes or no, never who with. A mute by Sound's "While an app records" is not your own and doesn't count. Switched off, both are unknown there.
 
-The message `command_mute_call` mutes you in the call and shows nothing. It never unmutes, and without a call it does nothing. An automation can so mute you when the door opens, and a lamp can show that you are muted.
+The message `command_mute_call` mutes you in the call and shows nothing. Without a call it does nothing. `command_unmute_call` takes back a mute that came this way and no other: not your own, and not the one while an app records. An automation can so mute you when the door opens and unmute you when it closes, and a lamp can show that you are muted.
 
 ## Files and units
 

@@ -43,6 +43,7 @@ FILES = {"plugin.json": "application/json", "plugin.js": "text/javascript"}
 PICTURES = "https://cdn.discordapp.com/"
 MAX_BODY = 256 * 1024
 MAX_MEMBERS = 100
+SETTLE_S = 0.5
 NOTHING = {"connected": False, "mute": False, "deaf": False, "call": None}
 log = partial(drift_log, "drift-voicecall")
 
@@ -91,17 +92,28 @@ class Wire:
             self.speaker = client
             if now == self.shown:
                 return
-            muted = self.status["muted"] if self.quiet and self.status else now["mute"] or now["deaf"]
-            status = {"connected": now["connected"], "call": now["call"] is not None, "muted": now["call"] is not None and muted}
-            if status != self.status:
-                self.status = status
-                write_atomic(STATUS, json.dumps(status))
             self.shown = now
+            self.note()
             print(json.dumps(now), file=self.out, flush=True)
+
+    def note(self):
+        now = self.shown
+        muted = self.status["muted"] if self.quiet and self.status else now["mute"] or now["deaf"]
+        status = {"connected": now["connected"], "call": now["call"] is not None, "muted": now["call"] is not None and muted}
+        if status != self.status:
+            self.status = status
+            write_atomic(STATUS, json.dumps(status))
+
+    def settle(self):
+        with self.lock:
+            self.note()
 
     def tell(self, wish):
         with self.lock:
             if "quiet" in wish:
+                if self.quiet and wish["quiet"] is not True:
+                    # Muted by order right after: Discord stays muted and has nothing new to say.
+                    threading.Timer(SETTLE_S, self.settle).start()
                 self.quiet = wish["quiet"] is True
             for c in self.clients.values():
                 c.put(wish)

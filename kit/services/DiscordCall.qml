@@ -17,17 +17,20 @@ RefCounted {
     // Discord's own mute, pressed without a sound while another app records (drift · Sound,
     // "While an app records"); a mute of the user's own is left alone.
     property bool quiet: false
-    // Whether the user was muted when it began, and whether mute() came meanwhile.
+    // Whether the user was muted when it began.
     property bool ownMute: false
-    property bool muteAfter: false
+    // Whether the mute came by order(), and what one asked for while quiet: "" | "mute" | "unmute".
+    property bool ordered: false
+    property string after: ""
     onQuietChanged: {
         if (quiet)
             ownMute = mute || deaf;
         send({ quiet: quiet });
-        if (!quiet && muteAfter)
-            toggleMute();
-        muteAfter = false;
+        if (!quiet)
+            obey(D.afterQuiet(root));
     }
+    onMuteChanged: if (!mute)
+        ordered = false
 
     function send(wish) {
         if (wire.running)
@@ -36,13 +39,15 @@ RefCounted {
     function toggleMute() {
         send({ do: "mute" });
     }
-    // Mutes in a call and never unmutes: for whoever cannot see whether the user already is.
-    function muteNow() {
-        if (!call)
-            return;
-        if (quiet)
-            muteAfter = !ownMute;
-        else if (!mute && !deaf)
+    // For whoever cannot see whether the user is muted: `on` mutes in a call, false takes back only
+    // a mute that came this way.
+    function order(on) {
+        obey(D.order(on, root));
+    }
+    function obey(now) {
+        ordered = now.ordered;
+        after = now.after;
+        if (now.press)
             toggleMute();
     }
     function toggleDeaf() {

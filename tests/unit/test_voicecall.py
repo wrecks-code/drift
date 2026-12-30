@@ -103,6 +103,22 @@ class DiscordCall(unittest.TestCase):
                 self.line()
                 self.assertEqual(status(), want, said)
 
+    def test_muted_by_order_right_after_the_quiet_counts(self):
+        path = Path(self.dir.name) / "drift/voicecall/status.json"
+        with self.ask("/events", DISCORD) as events:
+            self.wish(events)
+            self.tell({"quiet": True})
+            self.wish(events)
+            self.ask("/state?client=1", DISCORD, json.dumps(SAID).encode()).close()
+            self.line()
+            self.assertFalse(json.loads(path.read_text())["muted"])
+            self.tell({"quiet": False})
+            for _ in range(60):
+                if json.loads(path.read_text())["muted"]:
+                    return
+                time.sleep(0.05)
+        self.fail("still said to be open")
+
     def test_other_pages_are_refused(self):
         for headers in ({"Origin": "https://example.com"}, {}):
             self.assertEqual(self.refused("/events", headers), 403)

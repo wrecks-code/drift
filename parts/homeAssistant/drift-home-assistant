@@ -15,7 +15,7 @@ Address, access token and the registration are one entry in the keyring (libsecr
 file and never printed.
 
 With `call` on (driftHomeAssistant) the device has two sensors, "In a call" and "Muted in the call",
-from what drift-voicecall says, and the message command_mute_call mutes the user there. ~/.local/state/drift/home-assistant/connection.json only says that there is
+from what drift-voicecall says, and the messages command_mute_call and command_unmute_call mute the user there and take that mute back. ~/.local/state/drift/home-assistant/connection.json only says that there is
 one, for the unit's condition.
 
 System Python on purpose (the shebang): PyGObject and the libraries it loads are the distro's.
@@ -64,7 +64,7 @@ LIMIT = 1 << 20
 NOTIFY = ("org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications")
 ACTION_EVENT = "mobile_app_notification_action"
 CLEAR = "clear_notification"
-MUTE = "command_mute_call"
+CALL_ORDERS = {"command_mute_call": "mute", "command_unmute_call": "unmute"}
 # unique_id: name and icon there, and the field of drift-voicecall's status.json
 SENSORS = {"in_call": ("In a call", "mdi:headset", "call"), "call_muted": ("Muted in the call", "mdi:microphone-off", "muted")}
 # What Home Assistant's phone apps take as an order, not as text to show.
@@ -426,9 +426,9 @@ class Call:
         self.told = None
         self.look()
 
-    def mute(self):
+    def order(self, what):
         if self.on:
-            Gio.Subprocess.new(["qs", "-c", "bar", "ipc", "call", "bar", "mute"], Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE)
+            Gio.Subprocess.new(["qs", "-c", "bar", "ipc", "call", "bar", what], Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE)
 
 
 # ---- the connection ---------------------------------------------------------------------------
@@ -593,8 +593,8 @@ class Link:
 
     def push(self, event):
         try:
-            if event.get("message") == MUTE:
-                self.call.mute()
+            if event.get("message") in CALL_ORDERS:
+                self.call.order(CALL_ORDERS[event["message"]])
             else:
                 self.notes.take(event)
         except GLib.Error as e:

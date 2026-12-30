@@ -316,6 +316,8 @@ class Program(Desktop):
         w.push("command_mute_call")
         self.assertTrue(wait_for(lambda: (self.home / "muted").exists()))
         self.assertEqual((self.home / "muted").read_text(), "-c bar ipc call bar mute\n")
+        w.push("command_unmute_call")
+        self.assertTrue(wait_for(lambda: (self.home / "muted").read_text().endswith("bar unmute\n")))
         write(call, {"connected": True, "call": True, "muted": True})
         self.assertTrue(wait_for(lambda: told()[-1] == [True, True]))
         call.unlink()

@@ -13,7 +13,7 @@ const load = (path, names) => {
     return ctx.X;
 };
 const V = load("parts/voiceCall/voicecall.js", "people, faces, silence, snap");
-const D = load("kit/services/discordcall.js", "read, isDiscord, NOTHING");
+const D = load("kit/services/discordcall.js", "read, isDiscord, NOTHING, order, afterQuiet");
 const plain = v => JSON.parse(JSON.stringify(v));
 
 const person = (id, talking = false, me = false) => ({ id, name: id, talking, me, mute: false, deaf: false, volume: 100 });
@@ -44,6 +44,55 @@ test("discordcall: a broken line is nothing, clients by name", () => {
     assert.deepEqual(plain(D.read("{")), plain(D.NOTHING));
     assert.equal(D.read('{"connected": true}').connected, true);
     assert.deepEqual(["legcord", "Discord", "vesktop", "firefox", ""].map(D.isDiscord), [true, true, true, false, false]);
+});
+
+test("discordcall: an order mutes, and takes only its own mute back", () => {
+    // Each story: what happens, and whether the user is muted in the end. The door orders, "dictate" is quiet.
+    const muted = story => {
+        const s = { call: {}, mute: false, deaf: false, quiet: false, ownMute: false, ordered: false, after: "" };
+        let ours = false;
+        const set = on => {
+            s.mute = on;
+            if (!on)
+                s.ordered = false;
+        };
+        const obey = r => {
+            Object.assign(s, { ordered: r.ordered, after: r.after });
+            if (r.press)
+                set(!s.mute);
+        };
+        const steps = {
+            open: () => obey(D.order(true, s)),
+            close: () => obey(D.order(false, s)),
+            press: () => set(!s.mute),
+            deafen: () => s.deaf = !s.deaf,
+            leave: () => s.call = null,
+            dictate: () => {
+                s.ownMute = s.mute || s.deaf;
+                s.quiet = true;
+                if (ours = !s.ownMute)
+                    set(true);
+            },
+            done: () => {
+                s.quiet = false;
+                if (ours && s.mute)
+                    s.mute = false;
+                obey(D.afterQuiet(s));
+            }
+        };
+        story.split(" ").forEach(step => steps[step]());
+        return s.mute;
+    };
+    for (const [story, want] of Object.entries({
+        "open": true, "open close": false, "open close open": true, "close": false,
+        "press open close": true, "open press press close": true, "open press close": false,
+        "open leave close": false, "leave open": false, "open deafen close": true,
+        "dictate done": false, "dictate open": true, "dictate open done": true, "dictate open done close": false,
+        "dictate open close": true, "dictate open close done": false, "open dictate done": true,
+        "open dictate close": true, "open dictate close done": false, "open dictate close open done": true,
+        "open dictate done close": false, "press dictate open close done": true
+    }))
+        assert.equal(muted(story), want, story);
 });
 
 // Discord with the plugin in it: `sent` what it posted, `did` what it dispatched.
