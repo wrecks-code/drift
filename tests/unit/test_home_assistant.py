@@ -289,6 +289,43 @@ class Program(Desktop):
         self.assertTrue(wait_for(lambda: not w.shown), w.shown)
         self.assertEqual(self.said(), "")
 
+    def test_the_call(self):
+        w = self.world
+        stub = self.home / "stubs/qs"
+        stub.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >>"$HOME/muted"\n')
+        stub.chmod(0o755)
+        call, store = self.home / "drift/voicecall/status.json", self.home / ".config/drift/settings.json"
+        call.parent.mkdir(parents=True)
+        store.parent.mkdir(parents=True)
+
+        def write(path, value):
+            path.with_suffix(".new").write_text(json.dumps(value))
+            path.with_suffix(".new").replace(path)
+
+        def told():
+            return [[s["state"] for s in e["data"]] for _p, e in w.events if e["type"] == "update_sensor_states"]
+        write(call, {"connected": True, "call": True, "muted": False})
+        self.connect()
+        self.start()
+        w.push("command_mute_call")
+        time.sleep(0.5)
+        self.assertEqual((w.events, (self.home / "muted").exists()), ([], False), "switched off")
+        write(store, {"driftHomeAssistant": {"call": True}})
+        self.assertTrue(wait_for(lambda: told() == [[True, False]]), (w.events, self.said()))
+        self.assertEqual([e["data"]["unique_id"] for _p, e in w.events if e["type"] == "register_sensor"], ["in_call", "call_muted"])
+        w.push("command_mute_call")
+        self.assertTrue(wait_for(lambda: (self.home / "muted").exists()))
+        self.assertEqual((self.home / "muted").read_text(), "-c bar ipc call bar mute\n")
+        write(call, {"connected": True, "call": True, "muted": True})
+        self.assertTrue(wait_for(lambda: told()[-1] == [True, True]))
+        call.unlink()
+        self.assertTrue(wait_for(lambda: told()[-1] == [False, False]))
+        w.do(lambda: w.connection.close(1001, None))
+        self.assertTrue(wait_for(lambda: len(told()) == 4), told())
+        write(store, {"driftHomeAssistant": {"call": False}})
+        self.assertTrue(wait_for(lambda: told()[-1] == [None, None]), told())
+        self.assertEqual(w.shown, {})
+
     def test_the_connection_comes_back(self):
         w = self.world
         self.connect()

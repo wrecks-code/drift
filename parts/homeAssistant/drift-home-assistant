@@ -12,7 +12,10 @@ Drift is a device of Home Assistant's own Mobile App integration, as the phone a
 push server is asked. What is understood of a message is in the README beside this file.
 
 Address, access token and the registration are one entry in the keyring (libsecret), never in a
-file and never printed. ~/.local/state/drift/home-assistant/connection.json only says that there is
+file and never printed.
+
+With `call` on (driftHomeAssistant) the device has two sensors, "In a call" and "Muted in the call",
+from what drift-voicecall says, and the message command_mute_call mutes the user there. ~/.local/state/drift/home-assistant/connection.json only says that there is
 one, for the unit's condition.
 
 System Python on purpose (the shebang): PyGObject and the libraries it loads are the distro's.
@@ -36,8 +39,8 @@ gi.require_version("Soup", "3.0")
 from gi.repository import Gio, GLib, GLibUnix, Secret, Soup  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "bin"))
-from drift_lib import helpers  # noqa: E402
-from drift_lib.paths import DRIFT_STATE, LIVE, RUNTIME  # noqa: E402
+from drift_lib import helpers, settings  # noqa: E402
+from drift_lib.paths import DRIFT_SETTINGS, DRIFT_STATE, LIVE, RUNTIME  # noqa: E402
 
 NAME = "drift-home-assistant"
 UNIT = f"{NAME}.service"
@@ -46,6 +49,7 @@ MARK = DRIFT_STATE / "home-assistant/connection.json"
 HERE = RUNTIME / "drift/home-assistant"
 STATUS = HERE / "status.json"
 OPEN = HERE / "open.json"
+CALL = RUNTIME / "drift/voicecall/status.json"
 
 SCHEMA = Secret.Schema.new("drift.HomeAssistant", Secret.SchemaFlags.NONE, {"part": Secret.SchemaAttributeType.STRING})
 WHICH = {"part": "homeAssistant"}
@@ -60,6 +64,9 @@ LIMIT = 1 << 20
 NOTIFY = ("org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications")
 ACTION_EVENT = "mobile_app_notification_action"
 CLEAR = "clear_notification"
+MUTE = "command_mute_call"
+# unique_id: name and icon there, and the field of drift-voicecall's status.json
+SENSORS = {"in_call": ("In a call", "mdi:headset", "call"), "call_muted": ("Muted in the call", "mdi:microphone-off", "muted")}
 # What Home Assistant's phone apps take as an order, not as text to show.
 ORDERS = {"request_location_update", "clear_badge", "delete_alert", "remove_channel", "update_widgets", "update_complications", "TTS"}
 
@@ -369,6 +376,61 @@ def browse(url):
                             "xdg-open", url.replace("$", "%24")], Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE)
 
 
+# ---- the call ---------------------------------------------------------------------------------
+
+
+class Call:
+    """The Discord call for Home Assistant: `say(messages)` gets what goes to the device's address."""
+
+    def __init__(self, say):
+        self.say = say
+        self.on = False
+        self.told = None
+        self.files = []
+        for path, heard in ((CALL, self.look), (DRIFT_SETTINGS, self.read)):
+            monitor = Gio.File.new_for_path(str(path)).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
+            monitor.connect("changed", lambda *_a, heard=heard: heard())
+            self.files.append(monitor)
+        self.read()
+
+    def read(self):
+        on = settings.conf("driftHomeAssistant")["call"]
+        if on != self.on:
+            self.on = on
+            self.told = None
+            self.look() if on else self.say([self.states(None)])
+
+    def states(self, now):
+        """None: not known, the switch is off."""
+        return {"type": "update_sensor_states", "data": [
+            {"type": "binary_sensor", "unique_id": u, "state": now and now[field], "icon": icon} for u, (_n, icon, field) in SENSORS.items()]}
+
+    def look(self):
+        if not self.on:
+            return
+        try:
+            said = json.loads(CALL.read_text())
+            now = {field: said.get(field) is True for _n, _i, field in SENSORS.values()}
+        except (OSError, ValueError, AttributeError):
+            now = {field: False for _n, _i, field in SENSORS.values()}
+        if now == self.told:
+            return
+        # Home Assistant takes a sensor it knows again, so nobody has to remember whether it does.
+        new = [{"type": "register_sensor", "data": {"type": "binary_sensor", "unique_id": u, "name": name, "icon": icon, "state": now[field]}}
+               for u, (name, icon, field) in SENSORS.items()] if self.told is None else []
+        self.told = now
+        self.say([*new, self.states(now)])
+
+    def again(self):
+        """Connected (again): it may have missed something."""
+        self.told = None
+        self.look()
+
+    def mute(self):
+        if self.on:
+            Gio.Subprocess.new(["qs", "-c", "bar", "ipc", "call", "bar", "mute"], Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE)
+
+
 # ---- the connection ---------------------------------------------------------------------------
 
 
@@ -389,6 +451,9 @@ class Link:
         self.channel = 0  # the number of the subscription
         self.connected = False
         self.over = False  # the token was refused: no more attempts
+        self.queue = []  # what goes to the device's address next
+        self.telling = False
+        self.call = Call(self.tell_call)
         self.problem = None
 
     def tell(self, connected, problem=""):
@@ -516,6 +581,7 @@ class Link:
                     GLib.source_remove(self.timer)
                 self.timer = self.tries = 0
                 self.tell(True)
+                self.call.again()
             else:
                 # Right after its own start it does not know its devices yet; one removed there stays unknown.
                 self.failed("Home Assistant does not know this device")
@@ -527,27 +593,46 @@ class Link:
 
     def push(self, event):
         try:
-            self.notes.take(event)
+            if event.get("message") == MUTE:
+                self.call.mute()
+            else:
+                self.notes.take(event)
         except GLib.Error as e:
-            log("the notification server did not answer:", e.message)
+            log("a message was not carried out:", e.message)
         # Shown or not: unconfirmed, Home Assistant closes the channel after 10 s and has no other way here.
         if self.conn and "hass_confirm_id" in event:
             self.send(type="mobile_app/push_notification_confirm", webhook_id=self.known["webhook"], confirm_id=event["hass_confirm_id"])
 
-    def fire(self, title, data):
-        """A pressed button, by the registration's own address: it works while the WebSocket is down."""
-        msg = post(f"{self.known['url']}/api/webhook/{self.known['webhook']}",
-                   {"type": "fire_event", "data": {"event_type": ACTION_EVENT, "event_data": data}})
+    def hook(self, body, heard):
+        """To the registration's own address: it works while the WebSocket is down."""
+        msg = post(f"{self.known['url']}/api/webhook/{self.known['webhook']}", body)
 
         def done(http, result):
             try:
                 http.send_and_read_finish(result)
-                ok = int(msg.get_status()) == 200
+                heard(int(msg.get_status()) in (200, 201))
             except GLib.Error:
-                ok = False
-            if not ok:
-                self.notes.failed(title)
+                heard(False)
         self.http.send_and_read_async(msg, GLib.PRIORITY_DEFAULT, None, done)
+
+    def fire(self, title, data):
+        """A pressed button."""
+        self.hook({"type": "fire_event", "data": {"event_type": ACTION_EVENT, "event_data": data}}, lambda ok: ok or self.notes.failed(title))
+
+    def tell_call(self, messages):
+        """One after the other, so the last state is the last to arrive. What does not arrive is said
+        again a little later, or with the next connection."""
+        if self.connected:
+            self.queue += messages
+            self.telling or self.next_call(True)
+
+    def next_call(self, ok):
+        if not ok:
+            self.queue = []
+            GLib.timeout_add_seconds(RETRY_S[2], self.call.again)
+        self.telling = bool(self.queue)
+        if self.telling:
+            self.hook(self.queue.pop(0), self.next_call)
 
     def run(self):
         for s in (signal.SIGTERM, signal.SIGINT):

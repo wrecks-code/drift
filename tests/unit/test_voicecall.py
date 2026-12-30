@@ -73,7 +73,7 @@ class DiscordCall(unittest.TestCase):
             tami, benno = now["call"]["members"]
             self.assertEqual((tami["talking"], tami["volume"], tami["avatar"]), (True, 80, SAID["call"]["members"][0]["avatar"]))
             self.assertEqual((benno["mute"], benno["volume"], benno["avatar"]), (True, 200, ""))
-            self.assertEqual(json.loads((Path(self.dir.name) / "drift/voicecall/status.json").read_text()), {"connected": True})
+            self.assertEqual(json.loads((Path(self.dir.name) / "drift/voicecall/status.json").read_text()), {"connected": True, "call": True, "muted": False})
             self.tell({"do": "volume", "id": "1", "volume": 50})
             self.assertEqual(self.wish(events), {"do": "volume", "id": "1", "volume": 50})
 
@@ -87,7 +87,21 @@ class DiscordCall(unittest.TestCase):
             self.assertEqual(self.line()["call"]["name"], "Gaming")
         self.assertEqual((self.line()["connected"], self.p.poll()), (False, None))
         self.ask(f"/state?client={me}", DISCORD, json.dumps(SAID).encode()).close()
-        self.assertEqual(json.loads((Path(self.dir.name) / "drift/voicecall/status.json").read_text()), {"connected": False})
+        self.assertEqual(json.loads((Path(self.dir.name) / "drift/voicecall/status.json").read_text()), {"connected": False, "call": False, "muted": False})
+
+    def test_only_a_mute_of_ones_own_counts(self):
+        def status():
+            return json.loads((Path(self.dir.name) / "drift/voicecall/status.json").read_text())["muted"]
+        with self.ask("/events", DISCORD) as events:
+            self.wish(events)
+            for said, quiet, want in (({"mute": False}, None, False), ({"mute": True}, True, False), ({"mute": False}, False, False), ({"mute": True}, None, True),
+                                      ({"mute": False, "deaf": True}, None, True), ({"mute": False, "deaf": True, "call": None}, None, False)):
+                if quiet is not None:
+                    self.tell({"quiet": quiet})
+                    self.wish(events)
+                self.ask("/state?client=1", DISCORD, json.dumps({**SAID, "deaf": False, **said}).encode()).close()
+                self.line()
+                self.assertEqual(status(), want, said)
 
     def test_other_pages_are_refused(self):
         for headers in ({"Origin": "https://example.com"}, {}):

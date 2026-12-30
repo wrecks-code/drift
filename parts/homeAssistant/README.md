@@ -20,9 +20,15 @@ Off until an address and a long-lived access token are entered (in Home Assistan
 | `data.timeout` | closes it after so many seconds |
 | `data.channel: alarm_stream`, `data.push.interruption-level: critical` | critical; `importance: low` or `min` is low |
 
-Orders to a phone (`command_…`, `request_location_update`, `TTS` …) are ignored. Pictures and sounds of a message are not fetched.
+Other orders to a phone (`command_…`, `request_location_update`, `TTS` …) are ignored. Pictures and sounds of a message are not fetched.
 
 **While this machine is off or asleep** Home Assistant has nowhere to send to: the action fails ("not connected to local push notifications") and the message is not kept. In an automation give this machine's step `continue_on_error: true` and put it after the others.
+
+### Your Discord call
+
+"Tell it about your Discord call" (`call`, off by default) needs [Voice Call](../voiceCall/README.md) in the bar with its Discord plugin. This machine's device in Home Assistant then has two sensors, "In a call" and "Muted in the call": yes or no, never who with. A mute by Sound's "While an app records" is not your own and doesn't count. Switched off, both are unknown there.
+
+The message `command_mute_call` mutes you in the call and shows nothing. It never unmutes, and without a call it does nothing. An automation can so mute you when the door opens, and a lamp can show that you are muted.
 
 ## Files and units
 

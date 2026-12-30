@@ -15,8 +15,9 @@ says who is in the call; this program prints that for the bar, and hands the bar
        {"do": "volume", "id": "…", "volume": 80}   how loud one person is here, 0 to 200
 
 Listens on 127.0.0.1 only and answers no web page but Discord's (the Origin every browser sends).
-It exits when stdin closes. $XDG_RUNTIME_DIR/drift/voicecall/status.json says whether a client is
-connected, for the settings page.
+It exits when stdin closes. $XDG_RUNTIME_DIR/drift/voicecall/status.json is {"connected", "call",
+"muted"}, for the settings page and for Home Assistant: whether a client is there, whether the user
+is in a call, and whether they muted themselves (a mute by `quiet` does not count).
 """
 from functools import partial
 import json
@@ -80,6 +81,7 @@ class Wire:
         self.speaker = None  # whose call is shown
         self.quiet = False
         self.shown = None
+        self.status = None
 
     def show(self, now, client=None):
         """`client`: who says so. One that does not listen (any more) says nothing."""
@@ -89,8 +91,11 @@ class Wire:
             self.speaker = client
             if now == self.shown:
                 return
-            if self.shown is None or now["connected"] != self.shown["connected"]:
-                write_atomic(STATUS, json.dumps({"connected": now["connected"]}))
+            muted = self.status["muted"] if self.quiet and self.status else now["mute"] or now["deaf"]
+            status = {"connected": now["connected"], "call": now["call"] is not None, "muted": now["call"] is not None and muted}
+            if status != self.status:
+                self.status = status
+                write_atomic(STATUS, json.dumps(status))
             self.shown = now
             print(json.dumps(now), file=self.out, flush=True)
 

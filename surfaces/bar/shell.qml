@@ -43,6 +43,11 @@ SurfaceShell {
         function deafen(): void {
             DiscordCall.toggleDeaf();
         }
+        // Mutes you in the Discord call, never unmutes (Voice Call, needs the widget in the bar): for
+        // Home Assistant and scripts.
+        function mute(): void {
+            DiscordCall.muteNow();
+        }
         // Closes the popout that is open, on whatever monitor.
         function close(): void {
             surface.popoutOpened(null);

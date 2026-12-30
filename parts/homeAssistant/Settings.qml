@@ -80,6 +80,13 @@ DriftPage {
                 onConfirmed: page.known.change([page.tool, "disconnect"])
             }
         }
+        DriftToggle {
+            objectName: "haCall"
+            page: page
+            key: "call"
+            visible: page.name !== ""
+            description: "In one or not, muted or not; automations can mute you"
+        }
         DriftFieldRow {
             id: address
             objectName: "haAddress"
