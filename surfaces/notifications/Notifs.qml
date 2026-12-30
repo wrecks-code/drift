@@ -10,6 +10,7 @@ import "kit/services/notifications.js" as N
 import "kit/bar/clock.js" as Clock
 import "kit/qs/monitors.js" as Mon
 import "kit/qs/hypr.js" as Hypr
+import "kit/qs/plain.js" as Plain
 import "popups.js" as P
 import "quiet.js" as Q
 import "parts/notifications"
@@ -165,7 +166,8 @@ Singleton {
             n.dismiss();
             return;
         }
-        const tag = N.stackTag(n.hints);
+        const hints = Plain.copy(n, "hints") ?? {};
+        const tag = N.stackTag(hints);
         const old = tag ? entries(list).concat(entries(popups)).find(e => e.live && e.tag === tag && e.appName === n.appName) : null;
         if (old)
             remove(old.key);
@@ -176,7 +178,7 @@ Singleton {
             inList: inList,
             kept: inList && p.history,
             tag: tag,
-            withdraws: n.hints["x-drift-withdraw"] === true,
+            withdraws: hints["x-drift-withdraw"] === true,
             n: n
         });
         fill(e);
@@ -203,7 +205,7 @@ Singleton {
         e.actions = N.actions(n.actions);
         e.canReply = !!n.hasInlineReply;
         e.replyHint = n.inlineReplyPlaceholder || "";
-        e.progress = N.progress(n.hints);
+        e.progress = N.progress(Plain.copy(n, "hints"));
         e.timeoutMs = N.timeoutMs([P.lowTimeout(conf.timeoutNormalSeconds), conf.timeoutNormalSeconds, conf.timeoutCriticalSeconds], e.urgency, n.expireTimeout, conf.appTimeouts);
         const themed = N.imageIconName(n.image);
         e.appIcon = N.appIconUrl(n.appIcon) || (themed ? IconFiles.path(themed) : "") || (n.appIcon ? IconFiles.path(n.appIcon) : "") || apps.app(n.desktopEntry || n.appName).icon;
@@ -509,7 +511,7 @@ Singleton {
     // ---- sound ----
 
     function playSound(n, urgency) {
-        const h = n.hints ?? {};
+        const h = Plain.copy(n, "hints") ?? {};
         if (!conf.sound || h["suppress-sound"])
             return;
         if (conf.quietWhileMedia && K.Media.players.some(p => p.isPlaying))

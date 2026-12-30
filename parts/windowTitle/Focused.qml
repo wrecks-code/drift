@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell.Hyprland
 import "../../kit/qs"
 import "../../kit/motion"
+import "../../kit/qs/plain.js" as Plain
 
 // drift · Window Title's data: the window a monitor's bar names (the focused one, else the one
 // last focused on that monitor's workspace), its app and title. Host-free; `apps` resolves app
@@ -32,7 +33,7 @@ Item {
     // Hyprland's JSON of a window: Quickshell's copy, else the one from `hypr`. A toplevel
     // Quickshell made from an activewindowv2 event alone has neither title nor workspace.
     function ipcOf(t) {
-        const own = t?.lastIpcObject;
+        const own = Plain.copy(t, "lastIpcObject");
         return own && own.address ? own : (clientOf(t) ?? own ?? {});
     }
 
@@ -58,7 +59,7 @@ Item {
         const all = Array.from(allToplevels);
         let own = Array.from(ws?.toplevels?.values || []);
         if (!own.length)
-            own = all.filter(t => (t.workspace?.name ?? clientOf(t)?.workspace?.name ?? t.lastIpcObject?.workspace?.name) === wsName);
+            own = all.filter(t => (t.workspace?.name ?? clientOf(t)?.workspace?.name ?? Plain.copy(t, "lastIpcObject")?.workspace?.name) === wsName);
         if (!own.length)
             own = hyprClients.filter(c => c.workspace?.name === wsName && c.mapped !== false && !c.hidden).map(c => all.find(t => AppLookup.bare(t.address) === AppLookup.bare(c.address)) ?? {
                     address: AppLookup.bare(c.address),

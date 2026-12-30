@@ -2402,6 +2402,7 @@ KIT_OWNED = [
     (r'"/proc/net/dev"|"nethogs"', "the Traffic service (kit/services; modules: [\"apps\"] for nethogs)"),
     (r'celestrak\.org/NORAD', "the IssOrbit service (kit/services)"),
     (r'"nvidia-smi"', "the SystemLoad service (kit/services; Procs with modules: [\"gpu\"] per process)"),
+    (r"\.(lastIpcObject|hints)\b", "Plain.copy(holder, \"lastIpcObject\") (kit/qs/plain.js): Qt can crash on the value itself"),
     (r"Hyprland\.activeToplevel", "ActiveWindow.toplevel (kit/qs), null on an empty workspace"),
 ]
 DUP_LINES = 10

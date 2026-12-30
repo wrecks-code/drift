@@ -1,33 +1,32 @@
 pragma Singleton
 import QtQuick
 import Quickshell
+import "plain.js" as Plain
 
-// The list properties of the desktop entries (keywords, command) as plain arrays, by id. Never read
-// them from an entry in a binding: Quickshell changes an entry's properties in one update group, and
-// Qt 6.12 calls freed memory when the engine collects such a list while the group is being told
-// (QTBUG-153365, a segfault at some rescan of the .desktop files). They are copied here after a scan,
-// outside any binding, and the lists read for it are collected at once.
+// The keywords and the command of the desktop entries as plain arrays, by id, copied once after each
+// scan (plain.js says why never from the entry itself). A scan changes entries one property at a time,
+// so a binding that copied them itself would run again for every app; with these it follows once. An
+// entry that is not in the list (a hidden one, or before the first scan ends) is read on the spot.
 Singleton {
     id: root
 
     property var lists: ({})
 
     function keywords(entry) {
-        return lists[entry?.id]?.keywords ?? [];
+        return lists[entry?.id]?.keywords ?? Plain.copy(entry, "keywords") ?? [];
     }
     function command(entry) {
-        return lists[entry?.id]?.command ?? [];
+        return lists[entry?.id]?.command ?? Plain.copy(entry, "command") ?? [];
     }
 
     function read() {
         const out = {};
         for (const e of DesktopEntries.applications.values)
             out[e.id] = {
-                keywords: Array.from(e.keywords ?? []),
-                command: Array.from(e.command ?? [])
+                keywords: Plain.copy(e, "keywords"),
+                command: Plain.copy(e, "command")
             };
         lists = out;
-        Qt.callLater(gc);
     }
 
     Component.onCompleted: read()

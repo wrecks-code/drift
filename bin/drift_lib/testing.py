@@ -233,6 +233,7 @@ def run_entry_lists():
         system.mkdir(parents=True)
         for i in range(150):
             (system / f"zzapp{i}.desktop").write_text(entry(i, "system"))
+        (system / "zzhidden.desktop").write_text("[Desktop Entry]\nType=Application\nName=Hidden\nExec=hidden --p=1\nNoDisplay=true\n")
         os.symlink(KIT, Path(tmp) / "kit")
         shutil.copy(TESTS / "qml/entrylists/shell.qml", Path(tmp) / "shell.qml")
         shutil.copy(TESTS / "qml/TestRun.qml", Path(tmp) / "TestRun.qml")

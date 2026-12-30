@@ -6,6 +6,7 @@ import Quickshell.Wayland
 import "kit/motion"
 import "kit/qs"
 import "kit/qs/hypr.js" as Hypr
+import "kit/qs/plain.js" as Plain
 import "parts/dock/geometry.js" as Geo
 import "watch.js" as Watch
 import "show.js" as Show
@@ -36,7 +37,7 @@ Scope {
     property int monitorId: -1
     // Workspace id from the window's own IPC data; Quickshell's workspace objects are incomplete too.
     function wsOf(t) {
-        return t.lastIpcObject?.workspace?.id ?? -1;
+        return Plain.copy(t, "lastIpcObject")?.workspace?.id ?? -1;
     }
     property int activeWsId: -1
     HyprQuery {
@@ -63,7 +64,10 @@ Scope {
     }
 
     // Grouped by the monitor Hyprland reports, so a window never shows on the wrong dock.
-    readonly property var windows: Hyprland.toplevels.values.filter(t => Hypr.isRealWindow(t.lastIpcObject ?? {}) && Watch.onDock(t.lastIpcObject, dock.monitorId, dock.activeWsId, Config.conf.windowScope))
+    readonly property var windows: Hyprland.toplevels.values.filter(t => {
+        const c = Plain.copy(t, "lastIpcObject");
+        return Hypr.isRealWindow(c ?? {}) && Watch.onDock(c, dock.monitorId, dock.activeWsId, Config.conf.windowScope);
+    })
 
     readonly property var groups: {
         DesktopEntries.applications.values.length;
@@ -121,9 +125,9 @@ Scope {
     }
 
     // Hyprland fullscreen modes: 1 = maximized (dock still allowed), 2 = fullscreen, 3 = both.
-    readonly property bool fullscreenHere: windows.some(t => wsOf(t) === activeWsId && (t.lastIpcObject?.fullscreen ?? 0) >= 2)
+    readonly property bool fullscreenHere: windows.some(t => wsOf(t) === activeWsId && (Plain.copy(t, "lastIpcObject")?.fullscreen ?? 0) >= 2)
     // shell.qml polls window geometry only while this is true for some dock.
-    readonly property bool followsGeometry: Config.hideMode === "smart" && Hypr.floatingOn(windows.map(t => t.lastIpcObject), [activeWsId])
+    readonly property bool followsGeometry: Config.hideMode === "smart" && Hypr.floatingOn(windows.map(t => Plain.copy(t, "lastIpcObject")), [activeWsId])
     readonly property bool overlapped: {
         // The screen object is briefly null while a monitor power-cycles (Super+F5 / Ctrl+F6).
         if (!screen)
@@ -131,7 +135,7 @@ Scope {
         const zh = iconSize + indicatorHeight + Config.bottomGap;
         const zx = screen.x + (screen.width - baseWidth) / 2;
         const zy = screen.y + screen.height - zh;
-        return windows.some(t => wsOf(t) === activeWsId && Hypr.overlaps(t.lastIpcObject, zx, zy, baseWidth, zh));
+        return windows.some(t => wsOf(t) === activeWsId && Hypr.overlaps(Plain.copy(t, "lastIpcObject"), zx, zy, baseWidth, zh));
     }
     property bool held: false
     // App key whose right-click menu is open, "" when closed.
@@ -291,8 +295,9 @@ Scope {
     }
 
     function keyOf(t) {
-        const id = t.wayland?.appId || t.lastIpcObject?.class || "unknown";
-        const e = AppLookup.resolveEntry(id, t.title, t.lastIpcObject?.pid);
+        const c = Plain.copy(t, "lastIpcObject");
+        const id = t.wayland?.appId || c?.class || "unknown";
+        const e = AppLookup.resolveEntry(id, t.title, c?.pid);
         return e ? e.id : id;
     }
 

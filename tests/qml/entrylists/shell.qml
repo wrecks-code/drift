@@ -37,6 +37,8 @@ ShellRoot {
     Component.onCompleted: run.steps([
         [() => t.scans >= 15 && t.now(0) && t.now(149), () => {
             run.check("alive after 15 rescans", t.scans >= 15, t.scans);
+            const hidden = DesktopEntries.byId("zzhidden");
+            run.check("a hidden app's command too", AppLookup.programOf(hidden) === "hidden" && AppLookup.optionsOf(hidden).length === 1, EntryLists.command(hidden));
             run.check("an app's program, options and keywords are there", t.now(0) && t.now(149), t.found.length);
         }]
     ])

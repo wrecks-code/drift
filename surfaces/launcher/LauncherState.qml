@@ -5,6 +5,7 @@ import "kit/qs"
 import "kit/launch"
 import "kit/launch/paste.js" as Paste
 import "kit/qs/power.js" as P
+import "kit/qs/plain.js" as Plain
 import "kit/motion/motion.js" as M
 import "kit/qs/listkeys.js" as ListKeys
 import "kit/qs/monitors.js" as Mon
@@ -357,7 +358,7 @@ SurfaceState {
             Hyprland.dispatch(`hl.dsp.focus({ window = "address:${a.startsWith("0x") ? a : "0x" + a}" })`);
             // The pointer follows: centre of that window's monitor. Explicit move,
             // cursor.no_warps (Settings → Keyboard & Mouse), when on, holds for everything else.
-            const m = root.monitors[t.lastIpcObject?.monitor];
+            const m = root.monitors[Plain.copy(t, "lastIpcObject")?.monitor];
             if (m && m.width > 0) {
                 const cx = Math.round(m.x + m.width / m.scale / 2);
                 const cy = Math.round(m.y + m.height / m.scale / 2);

@@ -6,6 +6,7 @@ import "kit/motion"
 import "kit/qs"
 import "kit/launch"
 import "kit/motion/motion.js" as M
+import "kit/qs/plain.js" as Plain
 import "parts/dock/geometry.js" as Geo
 
 Item {
@@ -92,7 +93,7 @@ Item {
     }
 
     function mostRecent() {
-        return liveWins.slice().sort((a, b) => (a.lastIpcObject?.focusHistoryID ?? 999) - (b.lastIpcObject?.focusHistoryID ?? 999))[0];
+        return liveWins.slice().sort((a, b) => (Plain.copy(a, "lastIpcObject")?.focusHistoryID ?? 999) - (Plain.copy(b, "lastIpcObject")?.focusHistoryID ?? 999))[0];
     }
 
     // Asks every window to close; one without a Wayland handle (not mapped through the toplevel

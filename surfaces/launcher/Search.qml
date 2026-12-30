@@ -7,6 +7,7 @@ import "kit/qs/power.js" as P
 import "kit/launch"
 import "kit/launch/paste.js" as Paste
 import "kit/qs/hypr.js" as Hypr
+import "kit/qs/plain.js" as Plain
 import "calc.js" as Calc
 import "emoji.js" as Emoji
 import "files.js" as Files
@@ -183,10 +184,11 @@ Scope {
         DesktopEntries.applications.values.length;
         const out = [];
         for (const t of Hyprland.toplevels.values) {
-            if (!Hypr.isRealWindow(t.lastIpcObject ?? {}))
+            const c = Plain.copy(t, "lastIpcObject") ?? {};
+            if (!Hypr.isRealWindow(c))
                 continue;
-            const appId = t.wayland?.appId || t.lastIpcObject?.class || "";
-            const e = AppLookup.resolveEntry(appId, t.title, t.lastIpcObject?.pid);
+            const appId = t.wayland?.appId || c.class || "";
+            const e = AppLookup.resolveEntry(appId, t.title, c.pid);
             const s = Math.max(e ? match(e, ql) : nameScore(appId, ql), nameScore(t.title, ql));
             if (s <= 0)
                 continue;
@@ -196,7 +198,7 @@ Scope {
                 appId: appId,
                 main: apps.length > 0 ? [e?.name, t.title].includes(apps[0].name) : !e && nameScore(appId, ql) > 0,
                 score: s,
-                recent: t.lastIpcObject?.focusHistoryID ?? 999
+                recent: c.focusHistoryID ?? 999
             });
         }
         out.sort((a, b) => b.main - a.main || b.score - a.score || a.recent - b.recent);
@@ -393,9 +395,11 @@ Scope {
     }
 
     function windowItem(w) {
+        const c = Plain.copy(w.t, "lastIpcObject");
+        const monitor = l.monitors[c?.monitor];
         return {
             title: w.t.title || w.e?.name || w.appId,
-            sub: (w.e?.name ?? w.appId) + "  ·  workspace " + (w.t.lastIpcObject?.workspace?.name ?? "?") + (l.monitors[w.t.lastIpcObject?.monitor] ? "  ·  " + l.monitors[w.t.lastIpcObject.monitor].name : ""),
+            sub: (w.e?.name ?? w.appId) + "  ·  workspace " + (c?.workspace?.name ?? "?") + (monitor ? "  ·  " + monitor.name : ""),
             icon: w.e?.icon ?? w.appId,
             run: () => l.focusLater(w.t)
         };
