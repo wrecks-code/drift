@@ -36,6 +36,8 @@ XML = """<node><interface name="org.freedesktop.Notifications">
 <signal name="NotificationReplied"><arg type="u"/><arg type="s"/></signal>
 <signal name="NotificationClosed"><arg type="u"/><arg type="u"/></signal>
 </interface></node>"""
+PLAYER = """<node><interface name="org.mpris.MediaPlayer2.Player"><method name="Play"/><method name="Pause"/>
+<property name="PlaybackStatus" type="s" access="read"/></interface></node>"""
 NOTIFY = ("/org/freedesktop/Notifications", "org.freedesktop.Notifications")
 TOKEN = "a-test-token"
 
@@ -151,6 +153,31 @@ class World(threading.Thread):
 
     def press(self, ident, key):
         self.do(lambda: self.emit("ActionInvoked", "(us)", ident, key))
+
+
+class Player:
+    """A stand-in media player on a connection of its own, in the World's loop."""
+
+    def __init__(self, world, name, status):
+        self.name, self.status, self.asked = name, status, []
+        world.do(lambda: self.appear(world.bus_address))
+
+    def appear(self, address):
+        self.bus = Gio.DBusConnection.new_for_address_sync(
+            address, Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION, None, None)
+        register = getattr(self.bus, "register_object_with_closures2", None) or self.bus.register_object
+        register("/org/mpris/MediaPlayer2", Gio.DBusNodeInfo.new_for_xml(PLAYER).interfaces[0], self.called, lambda *_a: GLib.Variant("s", self.status), None)
+        self.bus.call_sync("org.freedesktop.DBus", "/", "org.freedesktop.DBus", "RequestName", GLib.Variant("(su)", (f"org.mpris.MediaPlayer2.{self.name}", 0)), None, 0, 5000, None)
+
+    def called(self, _conn, _sender, _path, _iface, method, _args, inv):
+        self.asked.append(method)
+        self.turn("Playing" if method == "Play" else "Paused")
+        inv.return_value(None)
+
+    def turn(self, status):
+        self.status = status
+        self.bus.emit_signal(None, "/org/mpris/MediaPlayer2", "org.freedesktop.DBus.Properties", "PropertiesChanged",
+                             GLib.Variant("(sa{sv}as)", ("org.mpris.MediaPlayer2.Player", {"PlaybackStatus": GLib.Variant("s", status)}, [])))
 
 
 def wait_for(check, seconds=15):
@@ -327,6 +354,38 @@ class Program(Desktop):
         write(store, {"driftHomeAssistant": {"call": False}})
         self.assertTrue(wait_for(lambda: told()[-1] == [None, None]), told())
         self.assertEqual(w.shown, {})
+
+    def test_what_plays_here(self):
+        w = self.world
+        video, music, idle = Player(w, "brave.instance1", "Playing"), Player(w, "mpv", "Playing"), Player(w, "other", "Paused")
+        twin = Player(w, "playerctld", "Playing")
+        self.connect()
+        self.start()
+
+        def order(what):
+            before = len(w.confirmed)
+            w.push(what)
+            self.assertTrue(wait_for(lambda: len(w.confirmed) > before), self.said())
+
+        def now():
+            return [p.status for p in (video, music, idle)]
+        order("command_resume_media")
+        self.assertEqual(now(), ["Playing", "Playing", "Paused"], "nothing was paused here")
+        order("command_pause_media")
+        self.assertEqual(now(), ["Paused"] * 3)
+        order("command_pause_media")
+        order("command_resume_media")
+        self.assertEqual(now(), ["Playing", "Playing", "Paused"], "a second pause forgets nothing, the third was the user's")
+        order("command_pause_media")
+        w.do(lambda: (music.turn("Playing"), music.turn("Paused")))
+        order("command_resume_media")
+        self.assertEqual(now(), ["Playing", "Paused", "Paused"], "the user went on and paused by hand")
+        order("command_resume_media")
+        self.assertEqual(now(), ["Playing", "Paused", "Paused"])
+        order("command_pause_media")
+        w.do(lambda: video.bus.close_sync(None))
+        order("command_resume_media")
+        self.assertEqual((video.status, idle.asked, twin.asked, w.shown), ("Paused", [], [], {}), "closed meanwhile")
 
     def test_the_connection_comes_back(self):
         w = self.world

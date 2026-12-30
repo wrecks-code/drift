@@ -30,6 +30,10 @@ Other orders to a phone (`command_…`, `request_location_update`, `TTS` …) ar
 
 The message `command_mute_call` mutes you in the call and shows nothing. Without a call it does nothing. `command_unmute_call` takes back a mute that came this way and no other: not your own, and not the one while an app records. An automation can so mute you when the door opens and unmute you when it closes, and a lamp can show that you are muted.
 
+### What plays here
+
+`command_pause_media` pauses every player that is playing on this machine (a video in the browser, mpv, music), `command_resume_media` lets go on what was paused this way. It leaves alone what you paused yourself, what you started again in between, and what has been paused for more than ten minutes. A video in a browser counts as the browser shows it to the desktop: one per browser. Both show nothing and need no switch.
+
 ## Files and units
 
 - `drift-home-assistant.service` runs `drift-home-assistant`, only while `~/.local/state/drift/home-assistant/connection.json` exists (this machine's name there, nothing secret).

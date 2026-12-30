@@ -15,8 +15,10 @@ Address, access token and the registration are one entry in the keyring (libsecr
 file and never printed.
 
 With `call` on (driftHomeAssistant) the device has two sensors, "In a call" and "Muted in the call",
-from what drift-voicecall says, and the messages command_mute_call and command_unmute_call mute the user there and take that mute back. ~/.local/state/drift/home-assistant/connection.json only says that there is
-one, for the unit's condition.
+from what drift-voicecall says, and the messages command_mute_call and command_unmute_call mute the
+user there and take that mute back. command_pause_media and command_resume_media do the same with
+what plays here (MPRIS). ~/.local/state/drift/home-assistant/connection.json only says that there
+is a connection, for the unit's condition.
 
 System Python on purpose (the shebang): PyGObject and the libraries it loads are the distro's.
 """
@@ -65,6 +67,11 @@ NOTIFY = ("org.freedesktop.Notifications", "/org/freedesktop/Notifications", "or
 ACTION_EVENT = "mobile_app_notification_action"
 CLEAR = "clear_notification"
 CALL_ORDERS = {"command_mute_call": "mute", "command_unmute_call": "unmute"}
+PAUSE, RESUME = "command_pause_media", "command_resume_media"
+RESUME_S = 600  # paused longer ago, nothing starts by itself any more
+PLAYER, PLAYER_PATH = "org.mpris.MediaPlayer2", "/org/mpris/MediaPlayer2"
+BUS = ("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus")
+PROPERTIES = "org.freedesktop.DBus.Properties"
 # unique_id: name and icon there, and the field of drift-voicecall's status.json
 SENSORS = {"in_call": ("In a call", "mdi:headset", "call"), "call_muted": ("Muted in the call", "mdi:microphone-off", "muted")}
 # What Home Assistant's phone apps take as an order, not as text to show.
@@ -431,6 +438,61 @@ class Call:
             Gio.Subprocess.new(["qs", "-c", "bar", "ipc", "call", "bar", what], Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE)
 
 
+class Media:
+    """What plays here: pauses it, and lets go on only what it paused and nobody touched since."""
+
+    def __init__(self):
+        self.bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        self.held = {}  # the player's own name on the bus: (when, the subscription)
+
+    def call(self, name, path, interface, method, args=None):
+        answer = self.bus.call_sync(name, path, interface, method, args, None, Gio.DBusCallFlags.NO_AUTO_START, 1000, None)
+        return answer.unpack()
+
+    def status(self, player):
+        return self.call(player, PLAYER_PATH, PROPERTIES, "Get", GLib.Variant("(ss)", (f"{PLAYER}.Player", "PlaybackStatus")))[0]
+
+    def each(self, players, act):
+        for player in players:
+            try:
+                act(player)
+            except GLib.Error as e:
+                log("a player did not answer:", e.message)
+
+    def order(self, what):
+        if what == PAUSE:
+            # playerctld only stands for another player.
+            names = [n for n in self.call(*BUS, "ListNames")[0] if n.startswith(f"{PLAYER}.") and n != f"{PLAYER}.playerctld"]
+            self.each(names, self.pause)
+        else:
+            held, self.held = self.held, {}
+            for _when, heard in held.values():
+                self.bus.signal_unsubscribe(heard)
+            self.each([p for p, (when, _h) in held.items() if GLib.get_monotonic_time() - when < RESUME_S * 1e6], self.resume)
+
+    def pause(self, name):
+        if self.status(name) != "Playing":
+            return
+        player = self.call(*BUS, "GetNameOwner", GLib.Variant("(s)", (name,)))[0]
+        self.call(player, PLAYER_PATH, f"{PLAYER}.Player", "Pause")
+        self.forget(player)
+        self.held[player] = (GLib.get_monotonic_time(), self.bus.signal_subscribe(
+            player, PROPERTIES, "PropertiesChanged", PLAYER_PATH, None, Gio.DBusSignalFlags.NONE,
+            lambda _c, _s, _p, _i, _n, args: self.changed(player, args.unpack()[1])))
+
+    def resume(self, player):
+        if self.status(player) == "Paused":
+            self.call(player, PLAYER_PATH, f"{PLAYER}.Player", "Play")
+
+    def changed(self, player, now):
+        if now.get("PlaybackStatus", "Paused") != "Paused":
+            self.forget(player)
+
+    def forget(self, player):
+        if player in self.held:
+            self.bus.signal_unsubscribe(self.held.pop(player)[1])
+
+
 # ---- the connection ---------------------------------------------------------------------------
 
 
@@ -454,6 +516,7 @@ class Link:
         self.queue = []  # what goes to the device's address next
         self.telling = False
         self.call = Call(self.tell_call)
+        self.media = Media()
         self.problem = None
 
     def tell(self, connected, problem=""):
@@ -595,6 +658,8 @@ class Link:
         try:
             if event.get("message") in CALL_ORDERS:
                 self.call.order(CALL_ORDERS[event["message"]])
+            elif event.get("message") in (PAUSE, RESUME):
+                self.media.order(event["message"])
             else:
                 self.notes.take(event)
         except GLib.Error as e:

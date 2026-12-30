@@ -4,7 +4,7 @@
     "pageOn": "driftNotifications",
     "what": "Notifications of your Home Assistant on this desktop, with their buttons, and your call for its automations",
     "keywords": ["smart home", "hass", "automation"],
-    "doc": "Notifications of your Home Assistant, as a phone gets them: this machine becomes a device of its Mobile App integration (`notify.mobile_app_<name>`), over one connection of its own, no push server; buttons and clicks go back; if you want, also whether you are in a Discord call and muted",
+    "doc": "Notifications of your Home Assistant, as a phone gets them: this machine becomes a device of its Mobile App integration (`notify.mobile_app_<name>`), over one connection of its own, no push server; buttons and clicks go back; an automation can pause what plays here; if you want, also whether you are in a Discord call and muted",
     "icon": "home",
     "store": "driftHomeAssistant",
     "service": "drift-home-assistant",
