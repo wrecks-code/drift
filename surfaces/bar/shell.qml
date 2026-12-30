@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import qs.bar
 import "kit/qs"
+import "kit/services"
 import "parts/wifi" as Wifi
 import "parts/bluetooth" as Bt
 import "parts/sound" as Sound
@@ -37,6 +38,10 @@ SurfaceShell {
         // Super+N's fallback when no monitor is under the pointer (core.lua `shortcut`): the list.
         function notifications(): void {
             surface.popout("notifications");
+        }
+        // Deafens you in the Discord call and back (Voice Call, needs the widget in the bar): for a key.
+        function deafen(): void {
+            DiscordCall.toggleDeaf();
         }
         // Closes the popout that is open, on whatever monitor.
         function close(): void {

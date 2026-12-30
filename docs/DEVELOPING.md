@@ -108,7 +108,7 @@ Every surface answers `qs -c <surface> ipc call <surface> <verb>` through `Surfa
 
 | Target | Verbs |
 |---|---|
-| `bar` | `close`, `state`, `popout`, `notifications` |
+| `bar` | `close`, `state`, `popout`, `notifications`, `deafen` |
 | `clipboard` | `toggle`, `open`, `close`, `state`, `openOnMonitor` |
 | `desktop` | `toggle`, `open`, `close`, `state` |
 | `dock` | `state`, `hold`, `release` |

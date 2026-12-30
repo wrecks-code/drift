@@ -2,7 +2,7 @@
 
 Reference for `parts/voiceCall/`.
 
-The Discord call you are in. **Pill**, only during a call: everybody's face, yours first; who talks is bright and has a ring. While you are muted a struck-out microphone stands before them, while deafened struck-out headphones. A middle click mutes. **Popout**, in the shape of the volume icon's: on top your picture, the channel and round buttons for Mute, Deafen and Leave, under it a pill per person that is how loud they are here. The ring says who talks, a mark on the picture who is silent; a click on the picture silences that person for you alone, another brings the volume back.
+The Discord call you are in. **Pill**, only during a call: everybody's face, yours first; who talks is bright and has a ring. While you are muted a struck-out microphone stands before them, while deafened struck-out headphones. A middle click mutes. `qs -c bar ipc call bar deafen` deafens and back, for a key of your own. **Popout**, in the shape of the volume icon's: on top your picture, the channel and round buttons for Mute, Deafen and Leave, under it a pill per person that is how loud they are here. The ring says who talks, a mark on the picture who is silent; a click on the picture silences that person for you alone, another brings the volume back.
 
 ## Settings
 
