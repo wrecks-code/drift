@@ -1,6 +1,6 @@
 # Third-party notices
 
-Drift's own code is under the licence in [LICENSE](LICENSE). This page names what comes from other projects,
+Drift's own code is under the [GPL-3.0](LICENSE). This page names what comes from other projects,
 file by file, and where the pictures and sounds are from. `drift lint` fails on a file with somebody else's
 copyright line, on a file in a folder named lib and on a picture or sound that this page does not name.
 

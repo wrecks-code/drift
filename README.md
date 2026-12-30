@@ -153,4 +153,4 @@ Something is wrong: [HELP.md](docs/HELP.md) goes by what you see and has the way
 
 ## Licence
 
-[MIT](LICENSE). What comes from other projects, and whose data Drift shows: [NOTICE.md](NOTICE.md).
+© 2026 wrecks-code, [GPL-3.0](LICENSE). You may use, change and share it; what you share has to stay under the same licence. What comes from other projects, and whose data Drift shows: [NOTICE.md](NOTICE.md).

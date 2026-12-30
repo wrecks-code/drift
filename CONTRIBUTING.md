@@ -48,4 +48,4 @@ An issue and a pull request stay readable for everybody, also after an edit. Loo
 
 ## Licence
 
-What you contribute is under the [MIT licence](LICENSE) of the project. Code, a picture or a sound from somebody else needs a licence that allows it and a line in [NOTICE.md](NOTICE.md).
+What you contribute is under the [GPL-3.0](LICENSE), the licence of the project. Code, a picture or a sound from somebody else needs a licence that allows it and a line in [NOTICE.md](NOTICE.md).
