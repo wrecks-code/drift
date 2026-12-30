@@ -779,6 +779,11 @@ class Repo(unittest.TestCase):
         self.assertEqual(update.kept_at(self.up, "HEAD", parts),
                          {"drift-bar": {"drift-nm-agent": {"parts/wifi/drift-nm-agent", "bin/drift_lib/__init__.py", "bin/drift_lib/common.py"}}})
         self.assertEqual(update.programs_at(self.up, "HEAD")[0]["drift-night-light"], {"parts/nightLight/drift-night-light"})
+        changes = [("M", "parts/nightLight/drift-night-light")]
+        programs = update.programs_for(changes, self.up, "HEAD")[0]
+        self.assertEqual(update.restarts(changes, {}, {}, programs), {"drift-night-light": ["parts/nightLight/drift-night-light"]},
+                         "a change in the part alone restarts its service")
+        self.assertEqual(update.programs_for([("M", "docs/X.md")], self.up, "HEAD"), ({}, {}))
 
     def test_loads_at_reads_which_parts_a_file_names(self):
         self.write(self.up, "surfaces/launcher/Grid.qml", 'import "parts/dock/geometry.js" as G\n')

@@ -48,7 +48,7 @@ def careful(commit):
 def steps_to(desk, frm, to):
     changes = U.name_status(U.out(desk, "diff", "--name-status", "-M", frm, to))
     parts = U.parts_at(desk, to)
-    programs, login = U.programs_at(desk, to) if any(p.startswith("bin/") for _, p in changes) else ({}, {})
+    programs, login = U.programs_for(changes, desk, to)
     steps = U.derive(changes, parts, U.loads_at(desk, to), programs, login, U.kept_at(desk, to, parts), U.session_here())
     return [s for s in steps if s["id"] not in LEFT_OUT], [s["id"] for s in steps if s["id"] in ("deps", "session")], parts
 

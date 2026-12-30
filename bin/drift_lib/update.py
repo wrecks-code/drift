@@ -423,6 +423,11 @@ def programs_at(repo, ref):
     return units, login
 
 
+def programs_for(changes, repo, ref):
+    """programs_at, asked only when a change can be one of those programs or what they read."""
+    return programs_at(repo, ref) if any(p.startswith(("bin/", "parts/")) for _, p in changes) else ({}, {})
+
+
 def helpers_by_unit(parts):
     """{surface service: [(part id, helper)]}: the programs part.json `helpers` names, under the
     unit they run in. A surface's own run in its unit; a part hosted by a surface (`host`: the
@@ -779,7 +784,7 @@ def status(repo=REPO, fetch=True, to="", force=False, main=False, stash=False):
     info["commits"] = [dict(zip(("hash", "subject"), l.split("\x1f", 1)))
                        for l in out(repo, "log", "--no-merges", "--format=%h\x1f%s", f"HEAD..{target}").splitlines()]
     changes = name_status(out(repo, "diff", "--name-status", "-M", "HEAD", target))
-    programs, login = programs_at(repo, target) if any(p.startswith("bin/") for _, p in changes) else ({}, {})
+    programs, login = programs_for(changes, repo, target)
     parts = parts_at(repo, target)
     kept = kept_at(repo, target, parts) if any(p.startswith(("bin/", "parts/")) for _, p in changes) else {}
     info["steps"] = [{**s, "title": STEP_TITLES[s["id"]]}
@@ -1316,7 +1321,7 @@ def go_back(repo, frm, json_mode, down=()):
         return 1
     save_pending(repo, frm, [])
     changes = name_status(out(repo, "diff", "--name-status", "-M", here, frm))
-    programs, login = programs_at(repo, frm) if any(p.startswith("bin/") for _, p in changes) else ({}, {})
+    programs, login = programs_for(changes, repo, frm)
     parts = parts_at(repo, frm)
     kept = kept_at(repo, frm, parts) if any(p.startswith(("bin/", "parts/")) for _, p in changes) else {}
     steps = [s for s in derive(changes, parts, loads_at(repo, frm), programs, login, kept, session_here()) if s["id"] not in ("deps", "migrate")]
