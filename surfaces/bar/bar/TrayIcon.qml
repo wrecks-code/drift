@@ -1,12 +1,15 @@
 import QtQuick
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Widgets
 import "../kit/qs"
 import "../kit/bar/tray.js" as Tray
+import "../kit/qs/hypr.js" as Hypr
 import qs
 
-// One tray item's icon. Left click activates it (or opens its menu when it only has one),
+// One tray item's icon. Left click activates it (or opens its menu when it only has one), or closes its
+// window when the app lives in the tray and the window is in view,
 // middle click is its secondary action, right click opens its menu, the wheel scrolls it. Resting on it shows its name.
 Item {
     id: icon
@@ -55,6 +58,26 @@ Item {
         ownMenu.running = true;
     }
 
+    // Left click: Hyprland says whether the app's window is open and in view (tray.js).
+    function press() {
+        windows.run();
+    }
+    HyprQuery {
+        id: windows
+        what: ["clients", "monitors"]
+        onDone: r => {
+            const app = Tray.appId(icon.item);
+            const known = DriftSession.value("trayApps", []);
+            const does = Tray.click(app, r?.clients, [].concat(...(r?.monitors ?? []).map(m => Hypr.shownWorkspaces(m))), known);
+            if (r && does.lives && !known.includes(app))
+                DriftSession.set("trayApps", known.concat([app]));
+            if (does.close.length === 0)
+                icon.item?.activate();
+            for (const address of does.close)
+                Hyprland.dispatch(`hl.dsp.window.close({ window = "address:${address}" })`);
+        }
+    }
+
     MouseArea {
         anchors.fill: parent
         acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
@@ -73,7 +96,7 @@ Item {
             else if (mouse.button === Qt.RightButton || (it.onlyMenu && it.hasMenu))
                 icon.menuRequested(it, icon);
             else
-                it.activate();
+                icon.press();
         }
         // A long press (a touchscreen has no right button) opens the menu like the right click.
         onPressAndHold: {
