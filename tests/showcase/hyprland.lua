@@ -24,8 +24,6 @@ hl.config({
 hl.monitor({ output = "WAYLAND-1", disabled = true })
 if os.getenv("DRIFT_SHOWCASE_MODE") == "pictures" then
 	hl.monitor({ output = "DEMO-CENTRE", mode = "2560x1440@60", position = "0x0", scale = 1 })
-	hl.window_rule({ match = { class = [[^com\.mitchellh\.ghostty$]] }, float = true, size = "1120 700", center = true })
-	hl.window_rule({ match = { class = [[^nemo$]] }, float = true, size = "1400 860", center = true })
 	return
 end
 -- The checks' clicks and pixels count on 1920 × 1200.

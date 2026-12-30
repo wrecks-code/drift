@@ -14,7 +14,7 @@ A desktop for <a href="https://hyprland.org">Hyprland</a>, made with <a href="ht
 <a href="#a-bug-or-an-idea">Report a bug</a>
 </p>
 
-<img width="100%" alt="A mountain lake as the wallpaper, a see-through bar on top and large icons at the bottom. The icons grow under the pointer, the launcher opens a terminal, then Quick Settings, the overview and a notification come and go" src="docs/media/showcase/hero.webp">
+<img width="100%" alt="A mountain lake as the wallpaper, a see-through bar on top and large icons at the bottom. The launcher opens a terminal; a folder and a second terminal tile beside it and two windows change places, while the bar names the focused one. A notification runs out, the overview opens, and the windows close again" src="docs/media/showcase/hero.webp">
 
 Drift is the bar, the dock, the launcher, the notifications and what else is around the windows. Each monitor has a dock, whose icons grow under the pointer; `Super+Tab` opens the overview of the workspaces. Everything is set in one app, with a page for every part.
 

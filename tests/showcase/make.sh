@@ -162,7 +162,7 @@ done
 OUT=${DRIFT_SHOWCASE_OUT:-$TREE/docs/media/showcase}
 TOOLS="Hyprland hyprctl sway prlimit qs grim ffmpeg wtype node dbus-run-session dbus-daemon pipewire pw-cli pw-metadata wireplumber
 	flock awww-daemon jq ghostty notify-send gdbus wf-recorder cliphist cc wayland-scanner pkg-config"
-if [ $MODE = check ]; then TOOLS="$TOOLS hyprlock mpv pw-record socat"; else TOOLS="$TOOLS nemo eza magick ffprobe webpmux"; fi
+if [ $MODE = check ]; then TOOLS="$TOOLS hyprlock mpv pw-record socat"; else TOOLS="$TOOLS nemo eza bat magick ffprobe webpmux"; fi
 missing=""
 for tool in $TOOLS; do
 	command -v "$tool" >/dev/null || missing="$missing $tool"
@@ -252,16 +252,17 @@ if [ $MODE = pictures ]; then
 	printf '{"wallpaperPath": "%s"}\n' "$WALLPAPER" >"$H/.local/state/drift/session.json"
 	printf '["firefox", "com.mitchellh.ghostty", "nemo", "org.gnome.Calendar", "org.gnome.Maps", "org.gnome.Showtime", "drift-settings"]\n' >"$H/.local/state/drift/dock/pins.json"
 	printf '{"firefox": {"usageCount": 40}, "com.mitchellh.ghostty": {"usageCount": 36}, "nemo": {"usageCount": 24}, "org.gnome.Calendar": {"usageCount": 20}, "org.gnome.Maps": {"usageCount": 16}, "org.gnome.Showtime": {"usageCount": 12}}\n' >"$H/.local/state/drift/launcher/seed.json"
-	mkdir -p "$H/field-notes/walks" "$H/field-notes/photos" "$H/field-notes/maps" "$H/.config/glib-2.0/settings"
-	(cd "$H/field-notes" && touch walks/along-the-river.md walks/beech-woods.md walks/ridge-path.md maps/valley.geojson build.py README.md)
+	mkdir -p "$H/field-notes/walks" "$H/field-notes/photos" "$H/.config/glib-2.0/settings"
+	(cd "$H/field-notes" && touch walks/along-the-river.md walks/beech-woods.md walks/ridge-path.md README.md)
+	cp "$HERE/walks.py" "$H/field-notes/build.py"
 	n=0
-	for photo in west-ridge snow-peak pine-slope still-water boulder rocky-bank pebbles shallows flat-rocks; do
+	for photo in west-ridge snow-peak pine-slope still-water boulder rocky-bank pebbles shallows; do
 		ffmpeg -nostdin -loglevel error -y -i "$WALLPAPER" -vf "crop=iw/3:ih/3:iw/3*$((n % 3)):ih/3*$((n / 3)),scale=1280:-2" -frames:v 1 -update 1 "$H/field-notes/photos/$photo.jpg"
 		n=$((n + 1))
 	done
 	python3 "$HERE/thumbs.py" "$H/field-notes/photos" "$H/.cache/thumbnails"
 	printf '[org/gnome/desktop/interface]\nicon-theme='"'Papirus-Dark'"'\nfont-name='"'Manrope 11'"'\ngtk-theme='"'adw-gtk3-dark'"'\ncolor-scheme='"'prefer-dark'"'\ncursor-theme='"'Bibata-Modern-Classic'"'\n\n[org/nemo/window-state]\nstart-with-sidebar=false\nstart-with-status-bar=false\n\n[org/nemo/icon-view]\ndefault-zoom-level='"'larger'"'\n' >"$H/.config/glib-2.0/settings/keyfile"
-	printf 'theme = drift\nfont-family = JetBrainsMono Nerd Font\nfont-size = 12\nwindow-padding-x = 12\nwindow-padding-y = 12\nwindow-decoration = none\nconfirm-close-surface = false\ngtk-single-instance = false\ncursor-style = block\ncursor-style-blink = false\nshell-integration = none\napp-notifications = false\ncommand = sh %s\n' "$HERE/terminal.sh" >"$H/.config/ghostty/config"
+	printf 'theme = drift\nfont-family = JetBrainsMono Nerd Font\nfont-size = 11\nwindow-padding-x = 12\nwindow-padding-y = 12\nwindow-decoration = none\nconfirm-close-surface = false\ngtk-single-instance = false\ncursor-style = block\ncursor-style-blink = false\nshell-integration = none\nresize-overlay = never\nbackground-opacity = 0.82\napp-notifications = false\ncommand = sh %s\n' "$HERE/terminal.sh" >"$H/.config/ghostty/config"
 fi
 # The made-up day: the calendar feed (read by the real drift-calendar, linked where `drift
 # install` puts it), the work file, the update news and the system's pending updates (demo.py).

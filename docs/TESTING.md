@@ -133,7 +133,7 @@ on them and check the same for all: no text cut, no text outside its box, no row
 **The README's pictures** come from that session too: `tests/showcase/make.sh --pictures [name …]` records
 them into `docs/media/showcase/` (`pictures.sh` has a function for each, `pictures.json` the settings,
 `animate.py` makes the animated WebP; `wallpaper.txt` names the photo's source). It says which programs,
-icons and cursors it misses (Nemo, `eza`, ImageMagick, Papirus, …). Look at every frame before a commit:
+icons and cursors it misses (Nemo, `eza`, `bat`, ImageMagick, Papirus, …). Look at every frame before a commit:
 the pictures are public.
 
 **Checks in that session**: `tests/showcase/make.sh --check [name …]` runs what only a real Hyprland shows

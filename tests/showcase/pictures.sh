@@ -29,33 +29,57 @@ glide() {
 volume() { timeout 3 pw-cli s "$(pw_node demo-speakers)" Props "{ channelVolumes: [ $1, $1 ] }" >/dev/null; }
 notification() { notify-send -a "$1" -i "$2" "$3" "$4" -t "$5"; }
 
-# The dock under the pointer, the launcher opens a terminal, Quick Settings, the overview, a notification.
+# The film's screen: 1600 × 900 at scale 2, so the bar and the titles can be read where the film is
+# small. The dock starts again, or its icons stay as large as they were loaded.
+screen() {
+	hyprctl eval "hl.monitor({ output = \"$MON\", mode = \"$1@60\", position = \"0x0\", scale = $2 })" >/dev/null
+	sleep 1
+	qs kill -p "$TREE/surfaces/dock/shell.qml" >/dev/null 2>&1
+	sleep 0.5
+	surface dock
+	sleep 3
+}
+focus() { hy "hl.dsp.focus({ direction = \"$1\" })"; }
+
+# The launcher opens a terminal, a folder and a second terminal tile beside it, two windows change
+# places, a notification runs out, the overview, and the windows close one after the other.
 hero() {
-	clip hero 14.8 full
-	glide 1000 1190 880 1350 0.35
-	glide 880 1350 1700 1350 1.5
-	glide 1700 1350 1500 1130 0.35
-	sleep 0.3
+	screen 3200x1800 2
+	export DRIFT_SHOWCASE_LAYOUT=1600x900
+	clip hero 25.4 "1600:900:0:0"
+	glide 700 700 560 850 0.3
+	glide 560 850 1040 850 1.0
+	glide 1040 850 1000 690 0.3
 	ipc launcher launcher open
 	sleep 0.6
-	wtype -d 130 "ghos"
-	sleep 0.5
+	wtype -d 120 "ghos"
+	sleep 0.4
 	wtype -k Return
 	window com.mitchellh.ghostty 1
-	sleep 1.4
-	ipc bar bar popout quickSettings
-	sleep 1.3
-	ipc bar bar popout quickSettings
-	sleep 0.5
+	sleep 1.9
+	nemo "$HOME/field-notes/photos" >"$WORK/nemo-film.log" 2>&1 &
+	window nemo 2
+	sleep 2
+	ghostty >"$WORK/ghostty-film.log" 2>&1 &
+	window com.mitchellh.ghostty 2
+	sleep 2
+	focus left
+	sleep 1.1
+	hy 'hl.dsp.window.move({ direction = "right" })'
+	sleep 1.8
+	notification Calendar org.gnome.Calendar "Walk along the river" "Tomorrow at 10:00" 5000
+	sleep 6
 	ipc overview overview toggle
-	sleep 1.3
-	ipc overview overview close
-	sleep 0.5
-	notification Calendar org.gnome.Calendar "Walk along the river" "Tomorrow at 10:00" 2200
 	sleep 1.2
-	hy 'hl.dsp.window.close({ window = "class:^com.mitchellh.ghostty$" })'
+	ipc overview overview close
+	sleep 0.8
+	for _ in 1 2 3; do
+		hy 'hl.dsp.window.close()'
+		sleep 0.8
+	done
 	wait "$CLIP"
-	window com.mitchellh.ghostty 0
+	screen 2560x1440 1
+	export DRIFT_SHOWCASE_LAYOUT=2560x1440
 }
 
 launcher() {
