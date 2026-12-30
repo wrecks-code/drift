@@ -249,9 +249,9 @@ ShellRoot {
             // Segments, hidden rows too: four at most, more are a dropdown.
             for (const g of find(page, c => c.selectionChanged !== undefined && c.naturalWidth !== undefined && Array.isArray(c.model) && c.model.length > 4))
                 note("more than four segments", where + " " + g.model.join("/"));
-            // Dropdowns, segments and a slider's value end on their row's right edge.
+            // Dropdowns, segments and a slider's value end on their row's right edge, or the button after them does.
             for (const r of settingsRows.filter(r => r.edited !== undefined && (r.options !== undefined || r.values !== undefined || r.nudge !== undefined))) {
-                const ends = find(r, c => shown(c, r) && (c.objectName === "selectButton" || c.selectionChanged !== undefined && c.naturalWidth !== undefined || c.objectName === "sliderValue")).map(c => c.mapToItem(r, c.width, 0).x);
+                const ends = find(r, c => shown(c, r) && (c.objectName === "selectButton" || c.selectionChanged !== undefined && c.naturalWidth !== undefined || c.objectName === "sliderValue")).map(c => Math.max(...[c].concat(Array.from(c.parent.children).filter(b => b.iconName !== undefined && shown(b, r))).map(e => e.mapToItem(r, e.width, 0).x)));
                 if (ends.length > 0)
                     edges++;
                 if (ends.some(x => Math.abs(x - (r.width - r.paddingH)) > 1))
