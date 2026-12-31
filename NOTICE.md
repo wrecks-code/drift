@@ -22,8 +22,9 @@ All of it is under the MIT licence, whose text is [below](#the-mit-licence).
 
 - `docs/media/logo/`: Drift's logo, drawn for Drift, under Drift's licence.
 - `parts/style/wallpaper.svg`: the wallpaper of a new install, drawn for Drift, under Drift's licence.
-- `docs/media/showcase/`: recordings of Drift, over the photo below. The app icons in them belong to their projects
-  (mostly [Papirus](https://github.com/PapirusDevelopmentTeam/papirus-icon-theme)); none of them is in this repository.
+- `docs/media/showcase/`: recordings of Drift, over the photo below; `hero.webp` over
+  [a photo by Luca Micheli](https://unsplash.com/photos/ruWkmt3nU58), [Unsplash License](https://unsplash.com/license).
+  The app icons in them belong to their projects (mostly [Papirus](https://github.com/PapirusDevelopmentTeam/papirus-icon-theme)); none of them is in this repository.
 - `tests/showcase/wallpaper.jpg`:
   [Morning Reflections at Lake McDonald](https://commons.wikimedia.org/wiki/File:Morning_Reflections_at_Lake_McDonald_(18750990873).jpg)
   by NPS / Jacob W. Frank, public domain, scaled and cropped.

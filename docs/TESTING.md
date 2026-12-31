@@ -130,8 +130,8 @@ on them and check the same for all: no text cut, no text outside its box, no row
   session, its pid remembered and its process group ended after the check. Never start another desktop shell or compositor on a desktop in
   use, and never Hyprland with `LIBSEAT_BACKEND=noop`: it opens the real keyboard and mouse.
 
-**The README's pictures** come from that session too: `tests/showcase/make.sh --pictures [name …]` records
-them into `docs/media/showcase/` (`pictures.sh` has a function for each, `pictures.json` the settings,
+**The README's pictures** come from that session too, except the film on top (`hero.webp`), which is recorded
+separately with a browser and an editor: `tests/showcase/make.sh --pictures [name …]` records them into `docs/media/showcase/` (`pictures.sh` has a function for each, `pictures.json` the settings,
 `animate.py` makes the animated WebP; `wallpaper.txt` names the photo's source). It says which programs,
 icons and cursors it misses (Nemo, `eza`, `bat`, ImageMagick, Papirus, …). Look at every frame before a commit:
 the pictures are public.
