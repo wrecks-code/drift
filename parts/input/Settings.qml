@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell
 import Quickshell.Io
 import "../../kit"
 import "../../kit/qs"
@@ -194,12 +195,23 @@ DriftPage {
             key: "mouseScrollPercent"
         }
         DriftToggle { page: page; key: "leftHanded"; description: "The right button clicks, the left opens menus" }
+    }
+
+    DriftCard {
+        title: "Pointer"
+
         DriftSegments {
             page: page
             key: "followMouse"
             description: "Which window gets the keyboard"
         }
         DriftToggle { page: page; key: "noWarps"; description: "It stays put when a key moves you to another window" }
+        DriftToggle {
+            page: page
+            key: "wrapPointer"
+            visible: Quickshell.screens.length > 1
+            description: "Leave on the left and come back on the right"
+        }
     }
 
     DriftCard {

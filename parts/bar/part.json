@@ -8,7 +8,7 @@
     "keywords": ["widgets", "widget", "top bar", "taskbar", "auto-hide"],
     "store": "driftBar",
     "machineKeys": ["leftItems", "centerItems", "rightItems", "monitors", "autoHideMonitors", "pixelShiftMonitors", "dimIdleMonitors"],
-    "uses": ["bluetooth", "hypr", "notifications", "sound", "wifi"],
+    "uses": ["bluetooth", "hypr", "input", "notifications", "sound", "wifi"],
     "pageAfter": "driftWallpaper",
     "group": "Desktop",
     "qs": "bar",

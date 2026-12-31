@@ -17,6 +17,8 @@ var defaults = {
     mouseSpeed: 0,
     accelProfile: "",
     noWarps: false,
+    // Leaving the layout on the left comes back on the right, and the other way round (PointerWrap.qml).
+    wrapPointer: false,
     leftHanded: false,
     mouseScrollPercent: 100,
     // Both mouse buttons at once click the middle (Hyprland's touchpad:middle_button_emulation, which

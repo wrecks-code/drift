@@ -6,6 +6,7 @@ import "kit/services"
 import "parts/wifi" as Wifi
 import "parts/bluetooth" as Bt
 import "parts/sound" as Sound
+import "parts/input" as Input
 
 SurfaceShell {
     Bar {
@@ -20,6 +21,8 @@ SurfaceShell {
     Sound.BluetoothSwitch {}
     // The picked apps go silent while another one records (drift · Sound).
     Sound.QuietMics {}
+    // The pointer leaves on one outer edge and comes back on the other (drift · Keyboard & Mouse).
+    Input.PointerWrap {}
     // settings.json or session.json broken at start: one notification says so.
     StoreNotice {}
     // `drift apply` on every change of settings.json, whoever made it.

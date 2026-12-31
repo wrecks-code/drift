@@ -34,6 +34,7 @@
         "mouseScrollPercent": {"label": "Scroll speed", "options": [{"value": 50, "label": "Slow"}, {"value": 100, "label": "Normal"}, {"value": 150, "label": "Fast"}, {"value": 200, "label": "Faster"}]},
         "leftHanded": {"label": "Left-handed"},
         "noWarps": {"label": "Keep the pointer in place"},
+        "wrapPointer": {"label": "Wrap around at the outer edges"},
         "touchpadSpeed": {"label": "Touchpad speed", "min": -10, "max": 10},
         "naturalScroll": {"label": "Natural scrolling"},
         "tapToClick": {"label": "Tap to click"},
