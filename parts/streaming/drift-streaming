@@ -8,8 +8,8 @@
                              start or stop Sunshine's user unit (the tile)
 
 Sunshine says when a client comes and goes only in its log: "CLIENT CONNECTED" and "CLIENT
-DISCONNECTED", the second also when the client timed out (then Sunshine runs no "undo" of its own
-prep commands: a screen it darkened stays dark). So the service reads the log as it grows (a stat a
+DISCONNECTED"; a client that timed out is "Ping Timeout", and only some versions add the second line
+(2026.1214 does not). Sunshine runs no "undo" of its own prep commands then. So the service reads the log as it grows (a stat a
 second, no process) and, while Sunshine runs, its main pid (/proc). When the first client comes:
 - the display profile picked on the page is put into effect for now (`drift-displays use`, nothing
   chosen; `drift-displays unuse` puts the monitors back as they were);
@@ -64,6 +64,7 @@ UNITS = ("sunshine.service", "app-dev.lizardbyte.app.Sunshine.service")
 ASK_EVERY = 10
 CONNECTED = "CLIENT CONNECTED"
 DISCONNECTED = "CLIENT DISCONNECTED"
+TIMED_OUT = "Ping Timeout"
 # The first line of every Sunshine start: the clients counted before it are gone.
 STARTED = re.compile(r"Info: Sunshine version")
 
@@ -108,16 +109,30 @@ def log_path():
     return folder / "sunshine.log"
 
 
-def count(lines, clients=0):
-    """The clients connected after these log lines, from `clients` before them."""
-    for line in lines:
-        if STARTED.search(line):
-            clients = 0
-        elif CONNECTED in line and DISCONNECTED not in line:
-            clients += 1
-        elif DISCONNECTED in line:
-            clients = max(0, clients - 1)
-    return clients
+class Clients:
+    """The clients connected after the log lines so far."""
+
+    def __init__(self):
+        self.now = 0
+        self.timed_out = 0   # left already, a "CLIENT DISCONNECTED" of theirs may still follow
+
+    def read(self, lines):
+        for line in lines:
+            if STARTED.search(line):
+                self.now = self.timed_out = 0
+            elif TIMED_OUT in line:
+                if self.now:
+                    self.now -= 1
+                    self.timed_out += 1
+            elif DISCONNECTED in line:
+                if self.timed_out:
+                    self.timed_out -= 1
+                else:
+                    self.now = max(0, self.now - 1)
+            elif CONNECTED in line:
+                self.now += 1
+                self.timed_out = 0
+        return self.now
 
 
 class Log:
@@ -247,12 +262,13 @@ class Watcher:
         self.awake = None
         self.log = Log(log_path())
         self.unit, self.active, self.pid = unit_state()
+        self.counted = Clients()
         self.clients = 0
         self.asked = time.monotonic()
         self.written = None
         if self.active == "active" and self.pid:
             # Sunshine runs already: its log since this start says who is connected.
-            self.clients = count(self.log.new_lines())
+            self.clients = self.counted.read(self.log.new_lines())
         else:
             self.log.skip()
         if self.clients:
@@ -290,7 +306,10 @@ class Watcher:
             self.unit, self.active, self.pid = unit_state()
             self.asked = time.monotonic()
         before = self.clients
-        self.clients = count(lines, self.clients) if self.active in ("active", "activating", "reloading") else 0
+        if self.active not in ("active", "activating", "reloading"):
+            self.counted = Clients()
+            lines = []
+        self.clients = self.counted.read(lines)
         if before == 0 and self.clients > 0:
             darken()
         elif before > 0 and self.clients == 0:

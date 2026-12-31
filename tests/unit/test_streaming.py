@@ -167,13 +167,22 @@ class Streaming(unittest.TestCase):
         self.wait_for(lambda: self.brightness() == 0, "dark screen")
         self.say("CLIENT DISCONNECTED")
         self.wait_for(lambda: self.brightness() == 7, "the backlight back after a timeout")
+        # Since 2026.1214 only "Ping Timeout" is logged; older versions add the disconnect, counted once.
+        self.say("CLIENT CONNECTED")
+        self.wait_for(lambda: self.brightness() == 0, "dark screen")
+        self.say("192.168.0.4: Ping Timeout")
+        self.wait_for(lambda: self.brightness() == 7, "the backlight back after a ping timeout")
+        self.say("CLIENT CONNECTED", "CLIENT CONNECTED", "192.168.0.4: Ping Timeout", "CLIENT DISCONNECTED")
+        self.clients(1)
+        self.say("CLIENT DISCONNECTED")
+        self.clients(0)
         # Sunshine stopped with a client on it: no disconnect line at all.
         self.say("CLIENT CONNECTED")
         self.wait_for(lambda: self.brightness() == 0, "dark screen")
         self.ctl("stop")
         self.wait_for(lambda: self.status() == {"sunshine": "stopped", "clients": 0}, "stopped")
         self.assertEqual(self.brightness(), 7)
-        self.assertEqual(self.displays(), ["use Stream", "unuse", "use Stream", "unuse"])
+        self.assertEqual(self.displays(), ["use Stream", "unuse"] * 4)
         # Started again: a new log, counted from its start.
         self.ctl("start")
         self.wait_for(lambda: (self.status() or {}).get("sunshine") == "running", "running again")
