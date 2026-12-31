@@ -49,6 +49,13 @@ echo "$*" >>"$STUBS/displays.log"
 """
 
 
+INHIBIT = """#!/bin/sh
+echo "on $*" >>"$STUBS/inhibit.log"
+cat
+echo off >>"$STUBS/inhibit.log"
+"""
+
+
 # How long a wait may take before it fails: each step starts the stubs (systemctl, busctl,
 # drift-displays) as processes, which takes seconds on a loaded machine (several test runs at once,
 # 10 s were not enough at load 13). A pass returns as soon as its condition holds.
@@ -64,7 +71,7 @@ class Streaming(unittest.TestCase):
         self.config, self.run_dir, self.state = root / "config", root / "run", root / "state"
         for d in (self.stubs, self.config / "sunshine", self.config / "drift", self.run_dir):
             d.mkdir(parents=True)
-        for name, text in (("systemctl", SYSTEMCTL), ("busctl", BUSCTL), ("drift-displays", DISPLAYS)):
+        for name, text in (("systemctl", SYSTEMCTL), ("busctl", BUSCTL), ("drift-displays", DISPLAYS), ("systemd-inhibit", INHIBIT)):
             (self.stubs / name).write_text(text)
             (self.stubs / name).chmod(0o755)
         (self.stubs / "installed").touch()
@@ -172,6 +179,23 @@ class Streaming(unittest.TestCase):
         self.wait_for(lambda: (self.status() or {}).get("sunshine") == "running", "running again")
         self.say("CLIENT CONNECTED")
         self.clients(1)
+
+    def test_idle_is_held_off_while_sunshine_runs(self):
+        said = self.stubs / "inhibit.log"
+        lines = lambda: [line.split()[0] for line in said.read_text().splitlines()] if said.exists() else []
+        self.start()
+        self.assertEqual(lines(), [], "nothing held while Sunshine is off")
+        self.ctl("start")
+        self.tool("start")
+        self.wait_for(lambda: lines() == ["on"], "idle held off")
+        self.assertIn("--what=idle", said.read_text())
+        self.ctl("stop")
+        self.wait_for(lambda: lines() == ["on", "off"], "idle back")
+        self.ctl("start")
+        self.tool("start")
+        self.wait_for(lambda: lines() == ["on", "off", "on"], "held off again")
+        self.stop(signal.SIGKILL)
+        self.wait_for(lambda: lines()[-1] == "off", "idle back after a crash")
 
     def test_the_service_stopping_or_crashing_gives_the_screen_back(self):
         self.ctl("start")

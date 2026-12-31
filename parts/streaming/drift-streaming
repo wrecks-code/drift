@@ -19,6 +19,9 @@ When the last one leaves or times out, when Sunshine stops, and when this servic
 back. What to undo is kept in ~/.local/state/drift/streaming/restore.json, so a crash or a new login
 still finds the way back.
 
+While Sunshine runs, the service holds idle off (`systemd-inhibit --what=idle`): a client that only
+uses a pad does not count as activity here, and a screen switched off has no picture to stream.
+
 The service writes what it sees to $XDG_RUNTIME_DIR/drift/streaming/status.json (the tile watches
 it) and removes it when it stops. The settings are driftStreaming's, read at each connect.
 Sunshine's unit: sunshine.service (Arch) or app-dev.lizardbyte.app.Sunshine.service (its .deb).
@@ -241,6 +244,7 @@ def restore():
 
 class Watcher:
     def __init__(self):
+        self.awake = None
         self.log = Log(log_path())
         self.unit, self.active, self.pid = unit_state()
         self.clients = 0
@@ -260,7 +264,19 @@ class Watcher:
     def poke(self, *_):
         self.asked = 0
 
+    def keep_awake(self, on):
+        """`cat` ends with the pipe, so the lock is gone even when this service is killed."""
+        if on and self.awake is None:
+            self.awake = subprocess.Popen(
+                ["systemd-inhibit", "--what=idle", "--who=Drift", "--why=Game streaming", "--mode=block", "cat"],
+                stdin=subprocess.PIPE, stdout=subprocess.DEVNULL)
+        elif not on and self.awake is not None:
+            self.awake.stdin.close()
+            self.awake.wait()
+            self.awake = None
+
     def write(self):
+        self.keep_awake(self.active == "active")
         status = {"sunshine": shown(self.active), "clients": self.clients}
         if status != self.written:
             RUNTIME.mkdir(parents=True, exist_ok=True)
@@ -282,6 +298,7 @@ class Watcher:
         self.write()
 
     def stop(self):
+        self.keep_awake(False)
         restore()
         STATUS.unlink(missing_ok=True)
         PIDFILE.unlink(missing_ok=True)
