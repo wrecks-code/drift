@@ -151,6 +151,10 @@ Something is wrong: [HELP.md](docs/HELP.md) goes by what you see and has the way
 
 [CONTRIBUTING.md](CONTRIBUTING.md) says how a change gets in; [DEVELOPING.md](docs/DEVELOPING.md) how Drift is built. A widget of your own needs no change here: [WIDGETS.md](docs/WIDGETS.md). Coding agents start with [AGENTS.md](AGENTS.md).
 
+## Support
+
+Drift is free. If you like it, you can leave a tip on [Ko-fi](https://ko-fi.com/wreckscode).
+
 ## Licence
 
 © 2026 wreckscode, [GPL-3.0](LICENSE). You may use, change and share it; what you share has to stay under the same licence. What comes from other projects, and whose data Drift shows: [NOTICE.md](NOTICE.md).
