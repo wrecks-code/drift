@@ -2,7 +2,7 @@
 
 ## Reporting a problem
 
-Please don't open an issue for it. Use [Report a vulnerability](https://github.com/wrecks-code/drift/security/advisories/new) (the repository's Security tab): only you and the maintainer see it.
+Please don't open an issue for it. Use [Report a vulnerability](https://github.com/wreckscode/drift/security/advisories/new) (the repository's Security tab): only you and the maintainer see it.
 
 Say what somebody could do with it, and how to try it. One person maintains Drift in their free time, so there is no bounty and no promised date, but a security problem comes before anything else, and the release names you if you like.
 

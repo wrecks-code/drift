@@ -36,6 +36,6 @@ drift doctor --fix   # run those fixes, then check again; what needs root is onl
 
 ## Still wrong
 
-`drift report` writes one text file with the versions, the check and the last log lines. Your settings' values are not in it, and your home folder is shown as `~`, but a log line can hold a window title or a file name: read it through, then attach it to [a new issue](https://github.com/wrecks-code/drift/issues/new/choose).
+`drift report` writes one text file with the versions, the check and the last log lines. Your settings' values are not in it, and your home folder is shown as `~`, but a log line can hold a window title or a file name: read it through, then attach it to [a new issue](https://github.com/wreckscode/drift/issues/new/choose).
 
 What bites on particular machines (docks, NVIDIA, Ubuntu's older packages) is in [GOTCHAS.md](GOTCHAS.md#known-quirks).

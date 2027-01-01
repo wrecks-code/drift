@@ -40,7 +40,7 @@ Fine, most of Drift is written that way. [CLAUDE.md](CLAUDE.md) and [AGENTS.md](
 
 ## How we talk
 
-Be kind, and argue about the change, not about the person. Insults, harassment and publishing private things about others get a comment removed and, if it goes on, the account blocked. If somebody treats you badly here, tell the maintainer through [the private form](https://github.com/wrecks-code/drift/security/advisories/new): only the maintainer reads it.
+Be kind, and argue about the change, not about the person. Insults, harassment and publishing private things about others get a comment removed and, if it goes on, the account blocked. If somebody treats you badly here, tell the maintainer through [the private form](https://github.com/wreckscode/drift/security/advisories/new): only the maintainer reads it.
 
 ## Everything is public
 

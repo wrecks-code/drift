@@ -10,7 +10,7 @@ from pathlib import Path
 
 # Drift's address and the name it gives in every request it makes (docs/NETWORK.md). No version and
 # nothing about the machine. The QML side has the same two in kit/qs/agent.js.
-PROJECT_URL = "https://github.com/wrecks-code/drift"
+PROJECT_URL = "https://github.com/wreckscode/drift"
 USER_AGENT = f"Drift (+{PROJECT_URL})"
 
 

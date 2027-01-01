@@ -1,6 +1,6 @@
 # Example
 
-A drop-in widget on this machine ([WIDGETS.md](https://github.com/wrecks-code/drift/blob/main/docs/WIDGETS.md)): what it shows in the bar and in its popout, in a line or two.
+A drop-in widget on this machine ([WIDGETS.md](https://github.com/wreckscode/drift/blob/main/docs/WIDGETS.md)): what it shows in the bar and in its popout, in a line or two.
 
 ## Settings
 

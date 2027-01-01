@@ -87,7 +87,7 @@ Look elsewhere if you
 `drift try` opens Drift in one window on the Wayland desktop you already use. It installs nothing, and when you close the window it is gone.
 
 ```sh
-git clone https://github.com/wrecks-code/drift.git ~/Projects/drift
+git clone https://github.com/wreckscode/drift.git ~/Projects/drift
 ~/Projects/drift/bin/drift try
 ```
 
@@ -110,7 +110,7 @@ sudo apt-get install -y git python3 nodejs
 Then on both (without the first line if you tried it already):
 
 ```sh
-git clone https://github.com/wrecks-code/drift.git ~/Projects/drift
+git clone https://github.com/wreckscode/drift.git ~/Projects/drift
 ~/Projects/drift/bin/drift install
 ~/.local/bin/drift setup
 ~/.local/bin/drift deps      # names what has to be built: drift deps --build <id>
@@ -145,7 +145,7 @@ Drift has no server, no account and no telemetry. Once you have picked a place i
 
 Something is wrong: [HELP.md](docs/HELP.md) goes by what you see and has the ways back.
 
-[Open an issue](https://github.com/wrecks-code/drift/issues/new/choose). For a bug, `drift report` writes one text file with the versions, the check and the last log lines, without the values of your settings. Read it through before you attach it. A security problem goes [another way](SECURITY.md).
+[Open an issue](https://github.com/wreckscode/drift/issues/new/choose). For a bug, `drift report` writes one text file with the versions, the check and the last log lines, without the values of your settings. Read it through before you attach it. A security problem goes [another way](SECURITY.md).
 
 ## Working on it
 
@@ -153,4 +153,4 @@ Something is wrong: [HELP.md](docs/HELP.md) goes by what you see and has the way
 
 ## Licence
 
-© 2026 wrecks-code, [GPL-3.0](LICENSE). You may use, change and share it; what you share has to stay under the same licence. What comes from other projects, and whose data Drift shows: [NOTICE.md](NOTICE.md).
+© 2026 wreckscode, [GPL-3.0](LICENSE). You may use, change and share it; what you share has to stay under the same licence. What comes from other projects, and whose data Drift shows: [NOTICE.md](NOTICE.md).

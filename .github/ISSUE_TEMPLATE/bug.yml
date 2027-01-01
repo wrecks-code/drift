@@ -4,7 +4,7 @@ labels: [bug]
 body:
   - type: markdown
     attributes:
-      value: "English or German, both are fine. Everything you write here is public. Not looked yet? [HELP.md](https://github.com/wrecks-code/drift/blob/main/docs/HELP.md) goes by what you see."
+      value: "English or German, both are fine. Everything you write here is public. Not looked yet? [HELP.md](https://github.com/wreckscode/drift/blob/main/docs/HELP.md) goes by what you see."
   - type: textarea
     id: what
     attributes:

@@ -60,7 +60,7 @@ tests/install/run.py --fresh            # today's images and packages, every pro
 ```
 
 - It runs the commands of the README's own install block, line by line, as a user with sudo under the container's own systemd (no `--privileged`), from a clone with one commit and no release tags. By default that is the committed HEAD, never the working copy.
-- The clone comes from a local copy, not from the README's address; `--tree https://github.com/wrecks-code/drift.git` tests that one.
+- The clone comes from a local copy, not from the README's address; `--tree https://github.com/wreckscode/drift.git` tests that one.
 - The packages are downloaded into an image layer once and installed anew in every run.
 - What Ubuntu's long builds installed is kept in `~/.cache/drift-install-proof/built/` and put back in the next `--full` run, until the recipe in `deps.json` or the version of a package it is built with changes (Mission Center, which has no pinned version: for the calendar week). The run says which are kept and from when. So a run that failed late repeats what failed, not the builds before it.
 - Then it builds what `drift deps` names, runs `drift doctor`, loads every surface on a headless sway, lets Hyprland check the config, commits and pushes through the hooks (a new machine has no deny list), uninstalls and compares the home with the one before, and repeats the setup in a home with a `hyprland.conf` or `hyprland.lua` of its own.

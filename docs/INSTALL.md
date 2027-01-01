@@ -7,7 +7,7 @@ The commands, in order, are in the [README](../README.md#installation). This pag
 You can look at Drift before you install it, in one window on the Wayland desktop you already use:
 
 ```sh
-git clone https://github.com/wrecks-code/drift.git && cd drift
+git clone https://github.com/wreckscode/drift.git && cd drift
 bin/drift try
 ```
 

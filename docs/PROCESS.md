@@ -1,6 +1,6 @@
 # How work runs
 
-Open work lives in [GitHub issues](https://github.com/wrecks-code/drift/issues); there are no task files. If you want to send a first
+Open work lives in [GitHub issues](https://github.com/wreckscode/drift/issues); there are no task files. If you want to send a first
 change, [CONTRIBUTING.md](../CONTRIBUTING.md) is the short version of this page.
 
 ## What Drift is meant to be
