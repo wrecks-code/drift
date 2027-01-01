@@ -145,7 +145,7 @@ Item {
             Behavior on openY { Move { duration: M.moveMs(Config.motion) } }
             // 1: a plain edge behind the front card, 0: itself.
             readonly property real hidden: Math.min(1, d) * (1 - deck.fan)
-            readonly property real lag: deck.inFlight ? Flight.at(Flight.t - P.LAG * d).x - Flight.at(Flight.t).x : 0
+            readonly property real lag: deck.inFlight ? Flight.at(Flight.t - P.LAG_MS * d).x - Flight.at(Flight.t).x : 0
 
             z: -index
             width: ownW + (deck.frontW - ownW) * hidden

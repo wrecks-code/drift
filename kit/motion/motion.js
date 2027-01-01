@@ -161,6 +161,24 @@ function motion(st, entering) {
     return { curve: function (ms) { return e(Math.min(1, ms / m.dur)); }, dur: m.dur };
 }
 
+// The style for a long way (`px`, a monitor's width or more): its own character, slow enough for the
+// eye to follow. A spring still bounces at the end, but never more than TRAVEL_BOUNCE px past it:
+// the share it overshoots by on a few px would be half a monitor here.
+var TRAVEL_BOUNCE = 120;
+function travel(st, px) {
+    var far = Math.sqrt(Math.max(1, px / 2560));
+    if (!st.in.spring) {
+        var m = motion(st, true);
+        var slower = Math.max(1.3, 260 / m.dur) * far;
+        return { curve: function (ms) { return m.curve(ms / slower); }, dur: m.dur * slower };
+    }
+    var w0 = Math.sqrt(st.in.spring[0]) * 0.8 / far;
+    var z = Math.min(0.99, st.in.spring[1] / (2 * Math.sqrt(st.in.spring[0])));
+    var l = -Math.log(Math.min(Math.exp(-Math.PI * z / Math.sqrt(1 - z * z)), TRAVEL_BOUNCE / Math.max(1, px)));
+    z = Math.max(z, l / Math.sqrt(Math.PI * Math.PI + l * l));
+    return spring(w0 * w0, 2 * z * w0);
+}
+
 // Fade curve for leaving: even in and out. outCubic dropped 70% of the opacity in the first
 // third, so an exit read as a cut.
 function inOutQuad(x) {

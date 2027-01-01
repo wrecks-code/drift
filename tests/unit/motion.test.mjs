@@ -6,7 +6,7 @@ import vm from "node:vm";
 
 const src = readFileSync(new URL("../../kit/motion/motion.js", import.meta.url), "utf8").replace(/^\.pragma library\s*$/m, "");
 const M = {};
-vm.runInNewContext(src + "\nthis.M = { STYLES, MICRO, DEFAULTS, CASCADE_MS, style, styleName, speed, cascade, motion, totalMs, outCubic, inOutQuad, bezier, spring, microMs, microCurve, sizeCurve, ms, reduced, cfg };", M);
+vm.runInNewContext(src + "\nthis.M = { STYLES, MICRO, DEFAULTS, CASCADE_MS, style, styleName, speed, cascade, motion, travel, totalMs, outCubic, inOutQuad, bezier, spring, microMs, microCurve, sizeCurve, ms, reduced, cfg };", M);
 const { STYLES, MICRO, DEFAULTS, style, styleName, speed, cascade, motion, totalMs, outCubic, inOutQuad, microMs, microCurve, sizeCurve, ms, reduced, cfg } = M.M;
 const names = Object.keys(STYLES);
 
@@ -54,6 +54,17 @@ for (const name of names) {
         assert.ok(st.fadeOut <= st.fadeIn);
     });
 }
+
+test("a long way: every style arrives within half a second, a spring bounces by 120 px at most", () => {
+    for (const [name, st] of Object.entries(M.STYLES)) {
+        const m = M.travel(st, 2560);
+        const at = Array.from({ length: Math.ceil(m.dur) + 1 }, (_, i) => m.curve(i));
+        assert.ok(at.findIndex(v => v >= 0.99) <= 500, name);
+        assert.ok((Math.max(...at) - 1) * 2560 <= 121, name);
+        assert.equal(m.curve(m.dur), 1, name);
+    }
+    assert.ok(Math.max(...Array.from({ length: 700 }, (_, i) => M.travel(M.STYLES.pop, 2560).curve(i))) > 1.03);
+});
 
 test("pop overshoots and settles near 1 (the bounce)", () => {
     const m = motion(STYLES.pop, true);

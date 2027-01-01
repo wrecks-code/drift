@@ -17,8 +17,9 @@ Singleton {
     property bool flying: false
     // The monitors the way leads over, both ends included.
     property var path: []
-    // 0 at the start, 1 there; runs on a little so the cards behind arrive too (`at`).
-    property real t: 1
+    // Ms on the way, in the Drift motion (M.travel); runs on a little so the cards behind arrive too.
+    property real t: 0
+    property var way: null
     property real fromX: 0
     property real fromY: 0
     property real toX: 0
@@ -34,7 +35,7 @@ Singleton {
     }
     // That point on the way at `when`, in the desktop's coordinates.
     function at(when) {
-        const k = Math.max(0, Math.min(1, when));
+        const k = way ? way.curve(Math.max(0, when)) : 1;
         return Qt.point(fromX + (toX - fromX) * k, fromY + (toY - fromY) * k);
     }
 
@@ -45,6 +46,7 @@ Singleton {
             return false;
         to = name;
         if (!a || M.reduced(Config.motion)) {
+            way = null;
             flying = true;
             path = Array.from(new Set([home, name]));
             land();
@@ -56,29 +58,36 @@ Singleton {
         fromY = a.y + pa.y;
         toX = b.x + pb.x;
         toY = b.y + pb.y;
+        way = M.travel(M.style(Config.motion), Math.hypot(toX - fromX, toY - fromY));
         t = 0;
+        began = Date.now();
         flying = true;
         path = P.onWay(Array.from(Quickshell.screens), { x: fromX, y: fromY }, { x: toX, y: toY });
-        run.restart();
         return true;
     }
     function land() {
         home = to;
         landed();
         flying = false;
-        t = 1;
     }
 
-    // Asked for only without "Reduce motion" (fly).
-    NumberAnimation {
-        id: run
-        target: root
-        property: "t"
-        from: 0
-        to: 1 + P.LAG * 3
-        duration: M.ms(Config.motion, root.path.length > 2 ? 1100 : 820)
-        easing.type: Easing.BezierSpline
-        easing.bezierCurve: [0.42, 0.04, 0.32, 1, 1, 1]
-        onFinished: root.land()
+    // By the clock, as Appear: an animation's own time starts over when a window maps, and the next
+    // monitor's does on the way. Asked for only without "Reduce motion" (fly).
+    property double began: 0
+    readonly property real total: (way?.dur ?? 0) + P.LAG_MS * P.BEHIND
+    function step() {
+        t = (Date.now() - began) * M.speed(Config.motion);
+        if (t >= total)
+            land();
+    }
+    FrameAnimation {
+        running: root.flying && root.way !== null
+        onTriggered: root.step()
+    }
+    // Without frames (a screen that goes off) it lands all the same.
+    Timer {
+        interval: M.ms(Config.motion, root.total) + 400
+        running: root.flying && root.way !== null
+        onTriggered: root.land()
     }
 }

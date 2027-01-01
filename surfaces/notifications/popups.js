@@ -43,8 +43,8 @@ var BEHIND = 2;
 var NARROWER = 0.06;
 // A popup that comes forward, or was held, has at least this long to be read.
 var READ_MS = 3000;
-// On its way to another monitor each card behind follows this share of the way later.
-var LAG = 0.03;
+// On its way to another monitor each card behind follows this much later (ms).
+var LAG_MS = 22;
 // The names of the monitors a straight way from `a` to `b` leads over.
 function onWay(screens, a, b) {
     const names = [];
