@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Wayland
 import "kit/motion"
 import "kit/qs"
+import "popups.js" as P
 
 // The popups' windows: one per monitor, each mapped only while a popup shows there (drift ·
 // Notifications → Show on; each popup knows its monitors). Placed by Position: top right where the
@@ -12,8 +13,9 @@ import "kit/qs"
 // (critical ones, by default) switch them to the overlay layer for as long as they stay
 // (Notifs.overlay). Popups held back by fullscreen wait in the list. A reply field takes the
 // keyboard while it is open.
+// "Bottom centre" has windows of its own (NotifDecks).
 Variants {
-    model: Quickshell.screens
+    model: P.place(Config.conf.position, 0).deck ? [] : Quickshell.screens
 
     // window-exempt: one per monitor, mapped by the popups it holds (stack.busy), not opened and closed; the Variants drops it with its monitor
     PanelWindow {

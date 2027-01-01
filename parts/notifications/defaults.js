@@ -7,6 +7,7 @@ var defaults = {
     monitors: "focused",
     position: "topRight",
     offset: 0,
+    follow: true,
     cardStyle: "app",
     size: "normal",
     timerStyle: "water",

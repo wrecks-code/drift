@@ -52,9 +52,10 @@ Column {
             readonly property NotifEntry entry: Notifs.entry(key)
             readonly property bool here: stack.screen === "" || (entry?.screens ?? []).includes(stack.screen)
             // Coming, going, or its time running down (the water or the bar).
-            readonly property bool moving: ap.running || drain.running
+            readonly property bool moving: ap.running || clock.running
             readonly property bool present: here && ap.present
             readonly property bool replying: present && card.replying
+            readonly property real share: clock.share
             readonly property bool held: present && card.hovered && (entry?.popupShown ?? false)
             readonly property int gap: Math.round(Sizes.spaceM * stack.s)
 
@@ -72,85 +73,14 @@ Column {
                 cfg: Config.motion
             }
 
-            // Notifs counts the copies drawn (the popup is gone once none is left) and the ones
-            // under the pointer (its time holds while any is).
-            property bool counted: false
-            property bool holding: false
-            onPresentChanged: tell()
-            onHeldChanged: tell()
-            Component.onCompleted: tell()
-            Component.onDestruction: {
-                if (counted)
-                    Notifs.presence(key, false);
-                if (holding && entry)
-                    entry.holds = Math.max(0, entry.holds - 1);
-            }
-            function tell() {
-                if (holding !== held && entry) {
-                    holding = held;
-                    entry.holds = Math.max(0, entry.holds + (held ? 1 : -1));
-                }
-                if (counted !== present) {
-                    counted = present;
-                    Notifs.presence(key, present);
-                }
-            }
-
-            // The share of its time left, for the water or the bar (-1: none, it stays until
-            // closed). It runs down with the entry's one clock and stops with it on hover; with
-            // "Reduce motion" it drops once a second instead of sliding. Nothing runs with "off".
-            property real share: -1
-            function sync() {
-                drain.stop();
-                const e = entry;
-                if (!e || e.timeoutMs <= 0 || stack.timeLeftStyle === "off") {
-                    share = -1;
-                    return;
-                }
-                const ms = e.counting && e.since > 0 ? e.leftMs - (Date.now() - e.since) : e.leftMs;
-                share = stack.reduceMotion ? P.stepped(ms, e.timeoutMs) : P.fraction(ms, e.timeoutMs);
-                if (e.counting && !stack.reduceMotion && share > 0) {
-                    drain.from = share;
-                    drain.duration = Math.max(1, ms);
-                    drain.start();
-                }
-            }
-            // Not a transition: it lasts exactly as long as the popup's time (none with "Reduce motion", above).
-            NumberAnimation {
-                id: drain
-                target: pop
-                property: "share"
-                to: 0
-            }
-            Timer {
-                interval: P.STEP_MS
-                repeat: true
-                running: stack.reduceMotion && stack.timeLeftStyle !== "off" && (pop.entry?.counting ?? false)
-                onTriggered: pop.sync()
-            }
-            Connections {
-                target: pop.entry
-                function onCountingChanged() {
-                    pop.sync();
-                }
-                function onSinceChanged() {
-                    pop.sync();
-                }
-                function onLeftMsChanged() {
-                    pop.sync();
-                }
-                function onTimeoutMsChanged() {
-                    pop.sync();
-                }
-            }
-            Connections {
-                target: stack
-                function onReduceMotionChanged() {
-                    pop.sync();
-                }
-                function onTimeLeftStyleChanged() {
-                    pop.sync();
-                }
+            PopupClock {
+                id: clock
+                key: pop.key
+                entry: pop.entry
+                present: pop.present
+                held: pop.held
+                look: stack.timeLeftStyle
+                reduceMotion: stack.reduceMotion
             }
 
             NotifCard {
@@ -159,7 +89,7 @@ Column {
                 now: Notifs.now
                 cardStyle: stack.cardStyle
                 s: stack.s
-                timeLeft: pop.share
+                timeLeft: clock.share
                 timeLeftStyle: stack.timeLeftStyle
                 width: stack.cardWidth
                 height: implicitHeight

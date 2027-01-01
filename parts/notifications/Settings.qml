@@ -87,7 +87,9 @@ DriftPage {
         DriftSegments {
             page: page
             key: "position"
+            description: "Bottom centre stacks them: the rest opens on hover"
         }
+        DriftToggle { page: page; key: "follow"; visible: page.v("position") === "bottom" && !Array.isArray(page.v("monitors")) && page.v("monitors") !== "all"; description: "What is still showing flies over when you change monitor" }
         DriftAction {
             command: Notify.args({ summary: "Notifications work", body: "This is how a popup looks. Hover to keep it, click to close it." })
             iconName: "notifications_active"
@@ -104,6 +106,7 @@ DriftPage {
         DriftTiles {
             page: page
             key: "cardStyle"
+            visible: page.v("position") !== "bottom"
             columns: 3
             previewHeight: 54
             // A sketch of the card: picture, lines of text, the app line on top for "app".

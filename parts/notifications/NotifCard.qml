@@ -9,6 +9,9 @@ import "../../kit/bar/units.js" as Units
 //   "app"      a quiet app line on top (icon, name, age), then picture, summary, text
 //   "message"  picture with the app as a badge, summary and age on one line, text below
 //   "compact"  small picture, summary, two lines of text, no app and no age
+//   "stack"    (popups at "Bottom centre" only) a large picture or app icon, summary and text beside
+//              it, no app, no age and no cross (NotifDeck's), the buttons across the card, as wide
+//              as what it says (`naturalWidth`)
 // Progress and the app's buttons follow. Every size is multiplied by `s` (the popups' scale).
 // The same card in a popup (the Drift panel) and in the list under the bell (`inList`: flatter,
 // a dot while unread, the cross always there). Critical ones have an outline and a "!": never
@@ -38,6 +41,7 @@ Item {
     readonly property bool critical: entry?.urgency === 2
     readonly property bool appLine: cardStyle === "app"
     readonly property bool compact: cardStyle === "compact"
+    readonly property bool stacked: cardStyle === "stack"
     readonly property bool hasPic: pic.status === Image.Ready && (entry?.image ?? "") !== ""
     readonly property bool hasIcon: (entry?.appIcon ?? "") !== ""
     readonly property real pad: (compact ? Sizes.spaceM : Sizes.spaceL) * s
@@ -61,7 +65,24 @@ Item {
     signal moreRequested
 
     property bool replying: false
-    readonly property bool canReply: (entry?.canReply ?? false) && (entry?.live ?? false)
+    // The buttons. A popup that leaves keeps the ones it had: the app is gone by then, and the card
+    // would shrink on its way out.
+    readonly property bool mayReply: (entry?.canReply ?? false) && (entry?.live ?? false)
+    readonly property var liveActions: entry?.actions ?? []
+    property bool canReply: false
+    property var actions: []
+    function takeButtons() {
+        if (!inList && entry && !entry.popupShown)
+            return;
+        canReply = mayReply;
+        actions = liveActions;
+    }
+    onMayReplyChanged: Qt.callLater(takeButtons)
+    onLiveActionsChanged: Qt.callLater(takeButtons)
+    Component.onCompleted: {
+        canReply = mayReply;
+        actions = liveActions;
+    }
     onCanReplyChanged: if (!canReply)
         closeReply()
     function openReply() {
@@ -92,7 +113,35 @@ Item {
 
     // The "N more" line under everything else, and the height of the picture and the text above it.
     readonly property real footer: moreButton.visible ? moreButton.height + Sizes.spaceM * s : 0
-    readonly property real contentHeight: Math.max(body.implicitHeight, lead.visible ? lead.height : 0)
+    readonly property real contentHeight: Math.max(body.implicitHeight + (stacked ? body.y - pad : 0), lead.visible ? lead.height : 0)
+    // "stack": the summary, text and progress, what stands beside the picture.
+    readonly property real wordsHeight: titleRow.height + (words.visible ? words.height + body.spacing : 0) + (meter.visible ? meter.height + body.spacing : 0)
+    readonly property real leadGap: (stacked ? Sizes.spaceL : Sizes.spaceM) * s
+
+    // "stack": the width its words need, at most `widest`; text too long for one line shares
+    // itself out over its lines instead of leaving a word alone on the last.
+    function naturalWidth(widest) {
+        const around = 2 * pad + lead.width + leadGap;
+        const room = widest - around;
+        // A tenth more than an even share: words don't break evenly.
+        const share = w => w <= room ? w : Math.min(room, w / Math.ceil(w / room) * 1.12);
+        const buttonsWide = buttonRow.n > 0 ? buttonRow.n * buttonRow.needs + (buttonRow.n - 1) * buttonRow.spacing + 2 * pad : 0;
+        return Math.min(widest, Math.max(around + Math.max(share(titleSize.implicitWidth), share(wordsSize.implicitWidth), meter.visible ? 4 * lead.width : 0) + 1, buttonsWide, replying ? Sizes.popoutNormal * s : 0));
+    }
+    Text {
+        id: titleSize
+        visible: false
+        text: title.text
+        textFormat: Text.PlainText
+        font: title.font
+    }
+    Text {
+        id: wordsSize
+        visible: false
+        text: words.text
+        textFormat: Text.StyledText
+        font: words.font
+    }
 
     implicitHeight: contentHeight + 2 * pad + (appLine ? header.height + Sizes.spaceM * s : 0) + footer
 
@@ -267,7 +316,7 @@ Item {
         id: lead
         visible: !card.appLine || card.hasPic
         x: card.pad
-        y: card.appLine ? header.y + header.height + 12 * card.s : card.compact ? card.pad + (card.contentHeight - height) / 2 : card.pad
+        y: card.stacked ? card.pad + Math.max(0, (card.wordsHeight - height) / 2) : card.appLine ? header.y + header.height + 12 * card.s : card.compact ? card.pad + (card.contentHeight - height) / 2 : card.pad
         width: (card.compact ? 34 : card.appLine ? 42 : 44) * card.s
         height: width
 
@@ -341,13 +390,14 @@ Item {
 
     Column {
         id: body
-        x: lead.visible ? lead.x + lead.width + 12 * card.s : card.pad
-        y: card.appLine ? lead.y : card.compact ? card.pad + (card.contentHeight - height) / 2 : card.pad
+        x: lead.visible ? lead.x + lead.width + card.leadGap : card.pad
+        y: card.stacked ? card.pad + Math.max(0, (lead.height - card.wordsHeight) / 2) : card.appLine ? lead.y : card.compact ? card.pad + (card.contentHeight - height) / 2 : card.pad
         width: card.width - x - card.pad
         spacing: Sizes.spaceXXS * card.s
 
         // Summary; the age (or the cross) on its line unless the app line has it.
         Item {
+            id: titleRow
             width: parent.width
             height: Math.max(title.height, bc.visible ? bc.height : 0)
 
@@ -371,12 +421,12 @@ Item {
                 elide: Text.ElideRight
                 textFormat: Text.PlainText
                 font.family: DriftSettings.font
-                font.pixelSize: Sizes.textS * card.s
+                font.pixelSize: (card.stacked ? Sizes.textM : Sizes.textS) * card.s
                 font.weight: card.inList && !card.unread ? Font.DemiBold : Font.Bold
             }
             Corner {
                 id: bc
-                visible: !card.appLine && (card.showClose || !card.compact)
+                visible: !card.appLine && !card.stacked && (card.showClose || !card.compact)
                 withAge: !card.compact
                 anchors.right: parent.right
                 y: (Math.min(title.height, title.font.pixelSize * 1.4) - height) / 2
@@ -384,6 +434,7 @@ Item {
         }
 
         Text {
+            id: words
             width: parent.width
             visible: text !== ""
             // b, i, u and http(s)/mailto links only: StyledText would load any <img>.
@@ -411,6 +462,7 @@ Item {
 
         // Progress: a thin meter and the number.
         Item {
+            id: meter
             visible: (card.entry?.progress ?? -1) >= 0
             width: parent.width
             height: Math.max(pct.implicitHeight, 4 * card.s) + 8 * card.s
@@ -451,9 +503,10 @@ Item {
             readonly property int perLine: n > 1 && needs > (width - (n - 1) * spacing) / n ? 1 : Math.max(1, n)
             readonly property real each: (width - (perLine - 1) * spacing) / perLine
             visible: n > 0 && !card.replying
-            width: parent.width
+            x: card.stacked ? card.pad - body.x : 0
+            width: card.stacked ? card.width - 2 * card.pad : parent.width
             spacing: Sizes.spaceS * card.s
-            topPadding: Sizes.spaceS * card.s
+            topPadding: (card.stacked ? Sizes.spaceM : Sizes.spaceS) * card.s
 
             PillButton {
                 id: replyButton
@@ -469,7 +522,7 @@ Item {
             // model-exempt: the actions of one notification, fixed for it
             Repeater {
                 id: buttons
-                model: N.buttons(card.entry?.actions ?? []).slice(0, card.canReply ? 2 : 3)
+                model: N.buttons(card.actions).slice(0, card.canReply ? 2 : 3)
 
                 PillButton {
                     required property var modelData
@@ -485,7 +538,8 @@ Item {
         // The reply field: Enter sends, Escape leaves it and keeps the notification.
         Item {
             visible: card.replying
-            width: parent.width
+            x: card.stacked ? card.pad - body.x : 0
+            width: card.stacked ? card.width - 2 * card.pad : parent.width
             height: replyField.height + Sizes.spaceS * card.s
 
             DriftInput {

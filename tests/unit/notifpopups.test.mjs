@@ -8,15 +8,16 @@ import vm from "node:vm";
 
 const ctx = {};
 vm.runInNewContext(readFileSync(new URL("../../surfaces/notifications/popups.js", import.meta.url), "utf8").replace(/^\.pragma library\s*$/m, "") +
-    "\nthis.X = { POSITIONS, place, lowTimeout, fraction, stepped, STEP_MS, TIME_LEFT, timeLeftStyle };", ctx);
+    "\nthis.X = { POSITIONS, place, lowTimeout, fraction, stepped, STEP_MS, TIME_LEFT, timeLeftStyle, deckRaise, onWay };", ctx);
 const P = ctx.X;
 const plain = v => JSON.parse(JSON.stringify(v));
 
-test("position: top right, top centre, bottom right; anything else is top right", () => {
-    assert.deepEqual(plain(P.POSITIONS), ["topRight", "top", "bottomRight"]);
-    assert.deepEqual(plain(P.place("topRight")), { position: "topRight", top: true, bottom: false, right: true, newestAtBottom: false, from: "right", offset: 0 });
-    assert.deepEqual(plain(P.place("top")), { position: "top", top: true, bottom: false, right: false, newestAtBottom: false, from: "top", offset: 0 });
-    assert.deepEqual(plain(P.place("bottomRight")), { position: "bottomRight", top: false, bottom: true, right: true, newestAtBottom: true, from: "right", offset: 0 });
+test("position: top right, top centre, bottom right, bottom centre; anything else is top right", () => {
+    assert.deepEqual(plain(P.POSITIONS), ["topRight", "top", "bottomRight", "bottom"]);
+    assert.deepEqual(plain(P.place("topRight")), { position: "topRight", top: true, bottom: false, right: true, newestAtBottom: false, deck: false, from: "right", offset: 0 });
+    assert.deepEqual(plain(P.place("top")), { position: "top", top: true, bottom: false, right: false, newestAtBottom: false, deck: false, from: "top", offset: 0 });
+    assert.deepEqual(plain(P.place("bottomRight")), { position: "bottomRight", top: false, bottom: true, right: true, newestAtBottom: true, deck: false, from: "right", offset: 0 });
+    assert.deepEqual(plain(P.place("bottom")), { position: "bottom", top: false, bottom: true, right: false, newestAtBottom: false, deck: true, from: "bottom", offset: 0 });
     assert.equal(P.place("left").position, "topRight");
     assert.equal(P.place(undefined).position, "topRight");
 });
@@ -29,6 +30,19 @@ test("distance from the edge: px on top of the preset, 0 to 400, anything else 0
     assert.equal(P.place("topRight", "garbage").offset, 0);
     assert.equal(P.place("topRight").offset, 0);
     assert.equal(P.place("bottomRight", 128).bottom, true);
+});
+
+test("the stack: above the screen's edge, a taller dock pushes it up, the distance comes on top", () => {
+    assert.equal(P.deckRaise(1440, 0, 0), 274);
+    assert.equal(P.deckRaise(1440, 64, 0), 338);
+    assert.equal(P.deckRaise(1080, 0, 200), 224);
+});
+
+test("the way to another monitor leads over the ones between", () => {
+    const row = [0, 1, 2].map(i => ({ name: "M" + i, x: i * 2560, y: 0, width: 2560, height: 1440 }));
+    const at = i => ({ x: i * 2560 + 1280, y: 1195 });
+    assert.deepEqual(plain(P.onWay(row, at(0), at(1))), ["M0", "M1"]);
+    assert.deepEqual(plain(P.onWay(row, at(2), at(0))), ["M2", "M1", "M0"]);
 });
 
 test("low priority: about two thirds of Stay for, at least 3 s, never longer, until closed stays", () => {

@@ -8,6 +8,7 @@ import "kit/qs"
 SurfaceShell {
     NotifServer {}
     NotifPopups {}
+    NotifDecks {}
     NotifHub {}
 
     // qs -c notifications ipc call notifications …: `drift reload`, and scripts (the bar talks

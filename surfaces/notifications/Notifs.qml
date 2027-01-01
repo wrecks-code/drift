@@ -280,7 +280,8 @@ Singleton {
     property var waiting: []
     function request(e) {
         waiting = waiting.concat([e.key]);
-        hypr.run();
+        if (!Flight.flying)
+            hypr.run();
     }
     HyprQuery {
         id: hypr
@@ -318,11 +319,85 @@ Singleton {
             const over = N.overFullscreen(conf.overFullscreen, e.urgency);
             const on = e.live && listsOpen === 0 ? ms.filter(m => !m.fs || over) : [];
             if (on.length > 0)
-                show(e, on.map(m => m.name), on.some(m => m.fs));
+                show(e, atHome(on.map(m => m.name)), on.some(m => m.fs));
             else if (!e.inList)
                 popupGone(k);
         }
     }
+    // ---- the stack at "Bottom centre" comes along to the monitor you change to (Flight) ----
+
+    readonly property bool comesAlong: P.place(conf.position, 0).deck && conf.follow && Mon.mode(showOn) === "focused"
+    // The stack is one: a popup that comes while it still stands on the monitor before joins it there.
+    function atHome(names) {
+        if (!comesAlong)
+            return names;
+        if (entries(popups).some(x => x.popupShown) && Flight.screenOf(Flight.home)) {
+            if (Flight.home !== names[0])
+                along.restart();
+            return [Flight.home];
+        }
+        Flight.home = names[0];
+        return names;
+    }
+    // Not while the pointer is on it or a reply is open.
+    property bool pointerOn: false
+    function pointed(on) {
+        pointerOn = on;
+        if (!on)
+            along.restart();
+    }
+    // A moment on the new monitor first: a pointer that only crosses one takes nothing along.
+    Timer {
+        id: along
+        interval: 220
+        onTriggered: if (root.comesAlong && root.popups.count > 0)
+            way.run()
+    }
+    Connections {
+        target: Config
+        function onFocusedChanged() {
+            along.restart();
+        }
+    }
+    HyprQuery {
+        id: way
+        what: ["monitors", "clients"]
+        onDone: r => root.comeAlong(r)
+    }
+    function comeAlong(r) {
+        const to = targets(r)[0];
+        const shown = entries(popups).filter(x => x.popupShown);
+        if (!to || !comesAlong || shown.length === 0 || Flight.flying || pointerOn || replyingKey !== "" || to.name === Flight.home)
+            return;
+        // A fullscreen window there keeps it where it is, unless every popup may show over one.
+        if (fullscreenOn(r, to) && !shown.every(x => N.overFullscreen(conf.overFullscreen, x.urgency)))
+            return;
+        if (fullscreenOn(r, to))
+            overlay = true;
+        Flight.fly(to.name);
+    }
+    Connections {
+        target: Flight
+        function onPathChanged() {
+            if (root.comesAlong)
+                for (const x of root.entries(root.popups))
+                    if (x.popupShown)
+                        x.screens = Flight.path;
+        }
+        function onLanded() {
+            for (const x of root.entries(root.popups))
+                if (x.popupShown)
+                    x.screens = [Flight.home];
+        }
+        function onFlyingChanged() {
+            if (Flight.flying)
+                return;
+            if (root.waiting.length > 0)
+                hypr.run();
+            along.restart();
+        }
+    }
+
     // Grouped by app (drift · Notifications → Group by app, off by default): once an app's
     // popups would stand for N.GROUP_FROM or more, the new one takes the place of the app's
     // shown ones and counts them. Not one with a reply field open.
