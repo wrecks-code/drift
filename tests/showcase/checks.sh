@@ -5,7 +5,7 @@
 # Helpers (make.sh): surface, ipc, hy, pixel, and $CLICK (click.c: `$CLICK x y` clicks, `$CLICK x y
 # move` only moves). Outputs: DEMO-LEFT (x 0), DEMO-CENTRE (x 1920), DEMO-RIGHT (x 3840), 1920 × 1200.
 
-CHECKS="bar_fullscreen bar_size_crisp bar_restart_fullscreen bar_one_popout settings_below_bar power_fullscreen clipboard_fullscreen overview_fullscreen overview_keys overview_last_gone overview_drag switcher_fullscreen switcher_window_closes launcher_fullscreen desktop_fullscreen surfaces_escape surfaces_show surfaces_open notif_group_motion notif_arrive_motion notif_grouping notif_list_unblocked notif_water_buttons lock_contrast power_monitor_gone dock_item_leaves dock_follows_focus dock_switch_quiet dock_click_over_search window_move_quiet workspace_dots_slide popout_idle landing_idle surfaces_answer displays_layout_swap scratchpad_keys zoom_keys task_focus claude_sessions pick_up pick_up_ask runtime_errors"
+CHECKS="bar_fullscreen bar_size_crisp bar_restart_fullscreen bar_one_popout settings_below_bar power_fullscreen clipboard_fullscreen overview_fullscreen overview_keys overview_last_gone overview_drag switcher_fullscreen switcher_window_closes launcher_fullscreen desktop_fullscreen surfaces_escape surfaces_show surfaces_open notif_group_motion notif_arrive_motion notif_grouping notif_list_unblocked notif_water_buttons notif_comes_along lock_contrast power_monitor_gone dock_item_leaves dock_follows_focus dock_switch_quiet dock_click_over_search window_move_quiet workspace_dots_slide popout_idle landing_idle surfaces_answer displays_layout_swap scratchpad_keys zoom_keys task_focus claude_sessions pick_up pick_up_ask runtime_errors"
 
 fail() {
 	echo "check $1: FAIL $2"
@@ -728,6 +728,50 @@ notif_water_buttons() {
 	notif_set size null
 	[ $((e3 - e2)) -gt $((e2 - e1 + 60)) ] || { fail $n "the long actions did not wrap: card $((e2 - e1)) -> $((e3 - e2))"; return 1; }
 	echo "check $n: ok"
+}
+
+# The stack at "Bottom centre" goes with the pointer to the monitor it changes to, there and back,
+# also straight from the stack under it, and stays where it is while the pointer is on it.
+# DRIFT_SHOT=<folder> keeps pictures.
+glide_to() { # <x> <y> <x2> <y2>: in 20 steps, as a mouse
+	local i
+	for i in $(seq 0 20); do echo "$(($1 + ($3 - $1) * i / 20)) $(($2 + ($4 - $2) * i / 20))"; done | "$CLICK" glide
+}
+stack_only_on() {
+	layer_within "$1" drift-notifications 30 || return 1
+	local m
+	for m in DEMO-LEFT DEMO-CENTRE DEMO-RIGHT; do
+		[ "$m" = "$1" ] || layer_within "$m" drift-notifications 30 gone || return 1
+	done
+}
+notif_comes_along() {
+	local n=notif_comes_along bad=0
+	notif_fresh
+	notif_set monitors '"focused"'
+	notif_set position '"bottom"'
+	sleep 0.5
+	glide_to 2700 300 2880 400
+	notify-send -t 60000 -a Mail "Mail 1" "Body 1"
+	sleep 0.3
+	notify-send -t 60000 -a Chat "Chat 1" "A message that is longer than the one before it"
+	stack_only_on DEMO-CENTRE || { fail $n "the stack does not show on the pointer's monitor"; bad=1; }
+	glide_to 2880 400 960 400
+	stack_only_on DEMO-LEFT || { fail $n "the stack does not come along to the left: left $(names_on DEMO-LEFT), centre $(names_on DEMO-CENTRE)"; bad=1; }
+	glide_to 960 400 2880 940
+	stack_only_on DEMO-CENTRE || { fail $n "the stack does not come back"; bad=1; }
+	sleep 0.6
+	glide_to 2880 940 2890 935
+	sleep 0.6
+	[ -z "${DRIFT_SHOT:-}" ] || timeout 20 grim -o DEMO-CENTRE "$DRIFT_SHOT/$n-open.png"
+	glide_to 2890 935 4800 400
+	stack_only_on DEMO-RIGHT || { fail $n "the stack does not come along from under the pointer"; bad=1; }
+	sleep 0.6
+	[ -z "${DRIFT_SHOT:-}" ] || timeout 20 grim -o DEMO-RIGHT "$DRIFT_SHOT/$n-right.png"
+	notif_set position null
+	notif_set monitors '"all"'
+	hy 'hl.dsp.focus({ monitor = "DEMO-CENTRE" })'
+	[ $bad = 0 ] && echo "ok    $n"
+	return $bad
 }
 
 # The pid of surface $1's Quickshell in this session (not another session's, nor an `ipc call`).

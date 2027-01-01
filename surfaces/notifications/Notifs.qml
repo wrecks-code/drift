@@ -296,6 +296,7 @@ Singleton {
     }
     function targets(r) {
         const ms = r?.monitors ?? [];
+        focusedMonitor = Hypr.focused(Hyprland.focusedMonitor?.name, ms) || focusedMonitor;
         pick.monitors = ms;
         pick.focused = focusedMonitor;
         return pick.names.map(name => ms.find(m => m.name === name) ?? { name: name });
@@ -308,7 +309,6 @@ Singleton {
     // is not in the list (transient, a "popup only" rule) and cannot show now is done: closed and
     // forgotten, not kept for days in a long game.
     function place(r) {
-        focusedMonitor = Hypr.focused(Hyprland.focusedMonitor?.name, r?.monitors) || focusedMonitor;
         const ms = targets(r).map(m => ({ name: m.name, fs: fullscreenOn(r, m) }));
         const keys = waiting;
         waiting = [];
