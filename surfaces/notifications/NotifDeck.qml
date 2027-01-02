@@ -168,12 +168,13 @@ Item {
                 id: ap
                 shown: pop.inside
                 // Joined or left by the stack's flight: it is there, or gone, with no motion of its own.
-                cfg: Flight.flying ? Object.assign({}, Config.motion, { instant: true }) : Config.motion
+                // One whose time runs out on the way still leaves as always.
+                cfg: Flight.flying && (pop.entry?.popupShown ?? false) ? Object.assign({}, Config.motion, { instant: true }) : Config.motion
             }
 
             // What waits behind keeps its time, unless the front one stays until closed.
             readonly property bool waits: depth > 0 && (deck.front?.entry?.timeoutMs ?? 0) > 0
-            readonly property bool held: present && (entry?.popupShown ?? false) && (deck.open || waits || Flight.flying)
+            readonly property bool held: present && (entry?.popupShown ?? false) && (deck.open || waits)
 
             PopupClock {
                 id: clock

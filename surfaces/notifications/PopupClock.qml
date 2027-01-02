@@ -19,7 +19,7 @@ Item {
     property string look: "water"
     property bool reduceMotion: false
     property real share: -1
-    readonly property bool running: drain.running
+    readonly property bool running: present && share > 0 && !reduceMotion && look !== "off" && (entry?.counting ?? false)
 
     property bool counted: false
     property bool holding: false
@@ -49,7 +49,6 @@ Item {
     onLookChanged: sync()
 
     function sync() {
-        drain.stop();
         const e = entry;
         if (!e || e.timeoutMs <= 0 || look === "off") {
             share = -1;
@@ -57,18 +56,12 @@ Item {
         }
         const ms = e.counting && e.since > 0 ? e.leftMs - (Date.now() - e.since) : e.leftMs;
         share = reduceMotion ? P.stepped(ms, e.timeoutMs) : P.fraction(ms, e.timeoutMs);
-        if (e.counting && !reduceMotion && share > 0) {
-            drain.from = share;
-            drain.duration = Math.max(1, ms);
-            drain.start();
-        }
     }
-    // Not a transition: it lasts exactly as long as the popup's time (none with "Reduce motion", above).
-    NumberAnimation {
-        id: drain
-        target: clock
-        property: "share"
-        to: 0
+    // By the entry's clock in every frame: an animation's own time stalls or starts over when another
+    // window maps (the stack on its way to the next monitor), and every copy shows the same.
+    FrameAnimation {
+        running: clock.running
+        onTriggered: clock.sync()
     }
     Timer {
         interval: P.STEP_MS

@@ -35,18 +35,15 @@ ShaderEffect {
 
     // The wave's own roll: only for water that shows, in a window that shows.
     readonly property bool shows: kind === "water" && visible && level > 0 && Window.visibility !== Window.Hidden
-    readonly property bool rolling: rollAnim.running
+    readonly property bool rolling: shows && !M.reduced(cfg)
     property real roll: 0
     // One roll of the wave: calm, but plainly moving.
     readonly property int rollMs: 4000
     readonly property real wave: phase + roll
-    NumberAnimation on roll {
-        id: rollAnim
-        running: timeFill.shows && !M.reduced(timeFill.cfg)
-        from: 0
-        to: 2 * Math.PI
-        duration: timeFill.rollMs
-        loops: Animation.Infinite
+    // By the clock, so the copies on two monitors roll as one (a popup that crosses from one to the other).
+    FrameAnimation {
+        running: timeFill.rolling
+        onTriggered: timeFill.roll = Date.now() % timeFill.rollMs / timeFill.rollMs * 2 * Math.PI
     }
     // The window keeps painting while the wave rolls (a still screen gets no frames otherwise).
     KeepAlive {
